@@ -30,10 +30,25 @@ function getDiscordGuildId() {
   return process.env.DISCORD_GUILD_ID?.trim() || '';
 }
 
+function getDiscordClientSecret() {
+  return process.env.DISCORD_CLIENT_SECRET?.trim() || '';
+}
+
+function getDiscordRedirectUri() {
+  return process.env.DISCORD_REDIRECT_URI?.trim() || '';
+}
+
+function getSessionSecret() {
+  return process.env.SESSION_SECRET?.trim() || getDiscordClientSecret() || getDiscordToken() || '';
+}
+
 module.exports = {
   getDiscordPublicKey,
   getDiscordToken,
   getDiscordClientId,
   getDiscordGuildId,
+  getDiscordClientSecret,
+  getDiscordRedirectUri,
+  getSessionSecret,
 };
 

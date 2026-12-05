@@ -15,6 +15,15 @@ const state = {
 
 const els = {
   app: document.getElementById('app'),
+  authGate: document.getElementById('auth-gate'),
+  authGateTitle: document.getElementById('auth-gate-title'),
+  authGateMessage: document.getElementById('auth-gate-message'),
+  authUserPill: document.getElementById('auth-user-pill'),
+  authUserAvatar: document.getElementById('auth-user-avatar'),
+  authUserName: document.getElementById('auth-user-name'),
+  authLoginBtn: document.getElementById('auth-login-btn'),
+  authLogoutBtn: document.getElementById('auth-logout-btn'),
+  logoutBtn: document.getElementById('logout-btn'),
   guildsNav: document.getElementById('guilds-nav'),
   guildRailList: document.getElementById('guild-rail-list'),
   guildHomeBtn: document.getElementById('guild-home-btn'),
@@ -1494,8 +1503,103 @@ async function loadGuildData(guildId = null) {
   }
 }
 
+function showAuthGate({ title, message, isError = false, showLogin = false, showLogout = false, user = null }) {
+  els.app.classList.add('hidden');
+  els.authGate?.classList.remove('hidden');
+  if (els.authGateTitle) els.authGateTitle.textContent = title;
+  if (els.authGateMessage) {
+    els.authGateMessage.textContent = message;
+    els.authGateMessage.classList.toggle('is-error', isError);
+  }
+  if (els.authLoginBtn) els.authLoginBtn.classList.toggle('hidden', !showLogin);
+  if (els.authLogoutBtn) els.authLogoutBtn.classList.toggle('hidden', !showLogout);
+  if (els.authUserPill) {
+    els.authUserPill.classList.toggle('hidden', !user);
+    if (user) {
+      els.authUserAvatar.src = user.avatarUrl || '';
+      els.authUserName.textContent = user.displayName || user.username || '';
+    }
+  }
+}
+
+async function handleLogout() {
+  try {
+    await fetch('/auth/logout', { method: 'POST' });
+  } finally {
+    window.location.href = '/';
+  }
+}
+
+els.authLogoutBtn?.addEventListener('click', handleLogout);
+els.logoutBtn?.addEventListener('click', handleLogout);
+
+async function checkDashboardAuth() {
+  const params = new URLSearchParams(window.location.search);
+  const authError = params.get('authError');
+  if (authError) {
+    window.history.replaceState({}, '', window.location.pathname);
+  }
+
+  const res = await fetch('/api/auth/me', { cache: 'no-store' });
+  const auth = await res.json();
+
+  if (!auth.configured) {
+    showAuthGate({
+      title: 'Autenticação não configurada',
+      message: 'Configure DISCORD_CLIENT_SECRET no servidor para habilitar o login de administradores.',
+      isError: true,
+    });
+    return false;
+  }
+
+  if (!auth.authenticated) {
+    const errorMsg =
+      authError === 'invalid_state'
+        ? 'Sessão de login expirada. Tente entrar novamente.'
+        : authError === 'oauth_failed'
+          ? 'Falha ao autenticar com o Discord. Tente novamente.'
+          : 'Apenas administradores dos servidores vinculados podem acessar o dashboard.';
+    showAuthGate({
+      title: 'Corvo — Acesso Restrito',
+      message: errorMsg,
+      isError: Boolean(authError),
+      showLogin: true,
+    });
+    return false;
+  }
+
+  if (!auth.botReady) {
+    showAuthGate({
+      title: 'Conectando ao Discord…',
+      message: 'O bot ainda está inicializando. Tentando novamente em instantes…',
+      user: auth.user,
+      showLogout: true,
+    });
+    setTimeout(() => bootstrap(), 3000);
+    return false;
+  }
+
+  if (!auth.authorized) {
+    showAuthGate({
+      title: 'Acesso negado',
+      message: 'Sua conta não possui cargo de Administrador em nenhum servidor vinculado a este bot.',
+      isError: true,
+      user: auth.user,
+      showLogout: true,
+    });
+    return false;
+  }
+
+  els.authGate?.classList.add('hidden');
+  els.app.classList.remove('hidden');
+  return true;
+}
+
 async function bootstrap() {
   try {
+    const allowed = await checkDashboardAuth();
+    if (!allowed) return;
+
     setBusyHint('Conectando ao Discord…');
     initGuildRailTooltips();
     await refreshGuildsList();

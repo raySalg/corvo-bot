@@ -20,7 +20,7 @@ Exemplos:
 
 A URL do serviço (`/`) abre uma tela com canais, histórico e membros. É possível **enviar mensagens** (elas saem como o bot Corvo).
 
-**Aviso de segurança:** não há login. Qualquer pessoa com o link do Render pode ler e enviar mensagens nos canais que o bot alcança.
+**Autenticação:** o acesso ao dashboard (`/`) exige login via Discord OAuth2 e é restrito a usuários com permissão de **Administrador** em pelo menos um servidor vinculado ao bot. Cadastre a URL de callback (`https://<seu-dominio>/auth/callback` ou `http://localhost:3000/auth/callback`) em **Discord Developer Portal → OAuth2 → Redirects** e defina `DISCORD_CLIENT_SECRET`.
 
 ### Intents obrigatórios (Developer Portal → Bot)
 
@@ -52,6 +52,9 @@ cp .env.example .env
 |----------|-----------|
 | `DISCORD_TOKEN` | Token do bot (obrigatório) |
 | `DISCORD_CLIENT_ID` | Application ID (opcional — inferido automaticamente pelo token) |
+| `DISCORD_CLIENT_SECRET` | Client Secret do OAuth2 (obrigatório para login de ADM no dashboard) |
+| `DISCORD_REDIRECT_URI` | URL de callback OAuth2 (opcional — inferida automaticamente como `<origem>/auth/callback`) |
+| `SESSION_SECRET` | Segredo para assinar cookies de sessão (opcional — usa `DISCORD_CLIENT_SECRET` como fallback) |
 | `DISCORD_GUILD_ID` | ID do servidor (opcional — deixe vazio para funcionar em qualquer servidor) |
 | `DISCORD_PUBLIC_KEY` | Public Key (opcional, para endpoint HTTP de interações) |
 | `GEMINI_API_KEY` | Chave de API do Google Gemini (para análise IA, clima e boatos) |

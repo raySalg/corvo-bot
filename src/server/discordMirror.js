@@ -31,6 +31,7 @@ const {
   validateClimateInput,
   runClimateReport,
 } = require('../services/climateSchedule');
+const { registerAuthRoutes, requireDashboardAdmin } = require('../services/dashboardAuth');
 
 const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public', 'discord-mirror');
 
@@ -256,18 +257,39 @@ async function buildChannelTree(guild, me) {
   return { categories, uncategorized };
 }
 
-async function resolveGuild(client, requestedGuildId = null) {
-  const guildId = requestedGuildId || getDiscordGuildId();
-  if (guildId) {
-    let guild = client.guilds.cache.get(guildId);
+async function resolveGuild(client, requestedGuildId = null, allowedGuildIds = null) {
+  const allowedSet = Array.isArray(allowedGuildIds) ? new Set(allowedGuildIds) : null;
+
+  if (requestedGuildId && allowedSet && !allowedSet.has(String(requestedGuildId))) {
+    throw Object.assign(new Error('Você não tem permissão de administrador neste servidor.'), {
+      status: 403,
+    });
+  }
+
+  const defaultGuildId = getDiscordGuildId();
+  const preferredId =
+    requestedGuildId || (defaultGuildId && (!allowedSet || allowedSet.has(defaultGuildId)) ? defaultGuildId : null);
+
+  if (preferredId) {
+    let guild = client.guilds.cache.get(preferredId);
     if (!guild) {
       try {
-        guild = await client.guilds.fetch(guildId);
+        guild = await client.guilds.fetch(preferredId);
       } catch {
         // guild não encontrado com o ID especificado
       }
     }
-    if (guild) return guild;
+    if (guild && (!allowedSet || allowedSet.has(guild.id))) return guild;
+  }
+
+  if (allowedSet) {
+    for (const id of allowedSet) {
+      const cached = client.guilds.cache.get(id);
+      if (cached) return cached;
+    }
+    throw Object.assign(new Error('Nenhum servidor vinculado com permissão de administrador disponível.'), {
+      status: 403,
+    });
   }
 
   // Fallback para o primeiro servidor disponível no cache ou via fetch
@@ -345,19 +367,25 @@ async function buildMemberGroups(guild) {
 function createDiscordMirrorRouter(client) {
   const router = express.Router();
 
-  router.get('/api/guilds', async (_req, res) => {
+  registerAuthRoutes(router, client);
+  router.use('/api', requireDashboardAdmin(client));
+
+  router.get('/api/guilds', async (req, res) => {
     try {
       if (!client?.isReady?.()) {
         res.status(503).json({ error: 'Bot ainda conectando ao Discord.' });
         return;
       }
 
-      const guilds = client.guilds.cache.map((guild) => ({
-        id: guild.id,
-        name: guild.name,
-        iconUrl: guild.iconURL({ size: 64, extension: 'png' }),
-        memberCount: guild.memberCount,
-      }));
+      const allowedSet = new Set(req.allowedGuildIds);
+      const guilds = [...client.guilds.cache.values()]
+        .filter((guild) => allowedSet.has(guild.id))
+        .map((guild) => ({
+          id: guild.id,
+          name: guild.name,
+          iconUrl: guild.iconURL({ size: 64, extension: 'png' }),
+          memberCount: guild.memberCount,
+        }));
 
       res.json({ guilds });
     } catch (error) {
@@ -373,7 +401,7 @@ function createDiscordMirrorRouter(client) {
         return;
       }
 
-      const guild = await resolveGuild(client, req.query.guildId);
+      const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
       await guild.channels.fetch().catch(() => null);
       await guild.roles.fetch().catch(() => null);
       const me = guild.members.me ?? (await guild.members.fetchMe().catch(() => null));
@@ -420,6 +448,10 @@ function createDiscordMirrorRouter(client) {
       const guild = channel.guild || client.guilds.cache.get(channel.guildId);
       if (!guild) {
         res.status(404).json({ error: 'Servidor do canal não encontrado.' });
+        return;
+      }
+      if (!req.allowedGuildIds.includes(guild.id)) {
+        res.status(403).json({ error: 'Você não tem permissão de administrador neste servidor.' });
         return;
       }
 
@@ -506,6 +538,10 @@ function createDiscordMirrorRouter(client) {
         res.status(404).json({ error: 'Servidor do canal não encontrado.' });
         return;
       }
+      if (!req.allowedGuildIds.includes(guild.id)) {
+        res.status(403).json({ error: 'Você não tem permissão de administrador neste servidor.' });
+        return;
+      }
 
       const me = guild.members.me ?? (await guild.members.fetchMe().catch(() => null));
       if (!botCanViewChannel(channel, me) || !botCanReadHistory(channel, me)) {
@@ -576,6 +612,10 @@ function createDiscordMirrorRouter(client) {
         res.status(404).json({ error: 'Servidor do canal não encontrado.' });
         return;
       }
+      if (!req.allowedGuildIds.includes(guild.id)) {
+        res.status(403).json({ error: 'Você não tem permissão de administrador neste servidor.' });
+        return;
+      }
 
       const me = guild.members.me ?? (await guild.members.fetchMe().catch(() => null));
       if (!botCanSendInChannel(channel, me)) {
@@ -598,7 +638,7 @@ function createDiscordMirrorRouter(client) {
         return;
       }
 
-      const guild = await resolveGuild(client, req.query.guildId);
+      const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
       const groups = await buildMemberGroups(guild);
       res.json({ guildId: guild.id, groups });
     } catch (error) {
@@ -609,7 +649,7 @@ function createDiscordMirrorRouter(client) {
 
   router.get('/api/export-schedule', async (req, res) => {
     try {
-      const guild = await resolveGuild(client, req.query.guildId);
+      const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
       const config = await loadScheduleConfig(guild.id);
       res.json({
         timezone: TIME_ZONE,
@@ -624,7 +664,7 @@ function createDiscordMirrorRouter(client) {
 
   router.put('/api/export-schedule', async (req, res) => {
     try {
-      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId);
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const validated = validateScheduleInput(req.body || {});
       const config = await saveScheduleConfig(validated, guild.id);
       res.json({ timezone: TIME_ZONE, config, storage: 'mongodb', guildId: guild.id });
@@ -639,7 +679,7 @@ function createDiscordMirrorRouter(client) {
         res.status(503).json({ error: 'Bot ainda conectando ao Discord.' });
         return;
       }
-      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId);
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const result = await runScheduledExport(client, { manual: true, guildId: guild.id });
       res.json(result);
     } catch (error) {
@@ -654,7 +694,7 @@ function createDiscordMirrorRouter(client) {
         res.status(503).json({ error: 'Bot ainda conectando ao Discord.' });
         return;
       }
-      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId);
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const result = await runScheduledAiAnalysis(client, { manual: true, guildId: guild.id });
       res.json(result);
     } catch (error) {
@@ -665,7 +705,7 @@ function createDiscordMirrorRouter(client) {
 
   router.get('/api/boatos-schedule', async (req, res) => {
     try {
-      const guild = await resolveGuild(client, req.query.guildId);
+      const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
       const config = await loadBoatosConfig(guild.id);
       res.json({
         timezone: TIME_ZONE,
@@ -680,7 +720,7 @@ function createDiscordMirrorRouter(client) {
 
   router.put('/api/boatos-schedule', async (req, res) => {
     try {
-      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId);
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const validated = validateBoatosInput(req.body || {});
       const config = await saveBoatosConfig(validated, guild.id);
       res.json({ timezone: TIME_ZONE, config, storage: 'mongodb', guildId: guild.id });
@@ -695,7 +735,7 @@ function createDiscordMirrorRouter(client) {
         res.status(503).json({ error: 'Bot ainda conectando ao Discord.' });
         return;
       }
-      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId);
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const result = await runBoatosAnalysis(client, { manual: true, guildId: guild.id });
       res.json(result);
     } catch (error) {
@@ -706,7 +746,7 @@ function createDiscordMirrorRouter(client) {
 
   router.get('/api/message-schedule', async (req, res) => {
     try {
-      const guild = await resolveGuild(client, req.query.guildId);
+      const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
       const items = await listMessageSchedules(guild.id);
       res.json({
         timezone: TIME_ZONE,
@@ -721,7 +761,7 @@ function createDiscordMirrorRouter(client) {
 
   router.post('/api/message-schedule', async (req, res) => {
     try {
-      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId);
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const item = await createMessageSchedule(req.body || {}, guild.id);
       const items = await listMessageSchedules(guild.id);
       res.status(201).json({ timezone: TIME_ZONE, item, items, storage: 'mongodb', guildId: guild.id });
@@ -732,7 +772,7 @@ function createDiscordMirrorRouter(client) {
 
   router.put('/api/message-schedule/:id', async (req, res) => {
     try {
-      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId);
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const item = await updateMessageSchedule(req.params.id, req.body || {}, guild.id);
       const items = await listMessageSchedules(guild.id);
       res.json({ timezone: TIME_ZONE, item, items, storage: 'mongodb', guildId: guild.id });
@@ -743,7 +783,7 @@ function createDiscordMirrorRouter(client) {
 
   router.delete('/api/message-schedule/:id', async (req, res) => {
     try {
-      const guild = await resolveGuild(client, req.query.guildId);
+      const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
       await deleteMessageSchedule(req.params.id, guild.id);
       const items = await listMessageSchedules(guild.id);
       res.json({ timezone: TIME_ZONE, items, storage: 'mongodb', guildId: guild.id });
@@ -758,7 +798,7 @@ function createDiscordMirrorRouter(client) {
         res.status(503).json({ error: 'Bot ainda conectando ao Discord.' });
         return;
       }
-      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId);
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const result = await sendScheduledMessageById(client, req.params.id, { manual: true });
       const items = await listMessageSchedules(guild.id);
       res.json({ ...result, items });
@@ -770,7 +810,7 @@ function createDiscordMirrorRouter(client) {
 
   router.get('/api/climate-schedule', async (req, res) => {
     try {
-      const guild = await resolveGuild(client, req.query.guildId);
+      const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
       const config = await loadClimateConfig(guild.id);
       res.json({
         timezone: TIME_ZONE,
@@ -785,7 +825,7 @@ function createDiscordMirrorRouter(client) {
 
   router.put('/api/climate-schedule', async (req, res) => {
     try {
-      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId);
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const validated = validateClimateInput(req.body || {});
       const current = await loadClimateConfig(guild.id);
       const config = await saveClimateConfig({ ...current, ...validated }, guild.id);
@@ -801,7 +841,7 @@ function createDiscordMirrorRouter(client) {
         res.status(503).json({ error: 'Bot ainda conectando ao Discord.' });
         return;
       }
-      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId);
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const result = await runClimateReport(client, { manual: true, guildId: guild.id });
       res.json(result);
     } catch (error) {
