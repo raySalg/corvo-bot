@@ -2985,3 +2985,12 @@ button:not(:disabled):active,
   flex: 1;
   min-width: 0;
 }
+
+.map-crest-img {
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75));
+}
+
+.westeros-svg.mode-vassals .region-group .map-crest-img {
+  opacity: 0.35;
+}

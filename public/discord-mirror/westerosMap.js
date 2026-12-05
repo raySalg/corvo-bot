@@ -55,6 +55,31 @@
     let rpHouses = [];
     let rpByLocation = new Map();
 
+    function updateCrestBesideLabel(group, labelEl, crestUrl, size, yOffset) {
+      const crestEl = group.querySelector('.map-crest-img');
+      if (!crestEl || !labelEl) return;
+      if (!crestUrl) {
+        crestEl.classList.add('hidden');
+        crestEl.removeAttribute('href');
+        return;
+      }
+      const lx = Number(labelEl.getAttribute('x')) || 0;
+      const ly = Number(labelEl.getAttribute('y')) || 0;
+      let tw = 0;
+      try {
+        tw = labelEl.getComputedTextLength();
+      } catch {
+        tw = (labelEl.textContent || '').length * size * 0.36;
+      }
+      if (!tw) tw = (labelEl.textContent || '').length * size * 0.36;
+      crestEl.setAttribute('href', crestUrl);
+      crestEl.setAttribute('x', (lx - tw / 2 - size - 4).toFixed(1));
+      crestEl.setAttribute('y', (ly - size + yOffset).toFixed(1));
+      crestEl.setAttribute('width', String(size));
+      crestEl.setAttribute('height', String(size));
+      crestEl.classList.remove('hidden');
+    }
+
     function syncRpOverrides() {
       rpByLocation = new Map();
       for (const rh of rpHouses) {
@@ -63,9 +88,19 @@
       if (typeof regionGroups !== 'undefined') {
         for (const [id, g] of regionGroups) {
           const base = regionsById.get(id);
-          const rep = rpByLocation.get(id);
+          const rep = rpByLocation.get(id) || rpHouses.find((h) => h.regionId === id && !h.locationId);
           const lbl = g.querySelector('.region-house-label');
-          if (lbl && base) lbl.textContent = rep ? rep.name : base.houseName;
+          if (lbl && base) {
+            lbl.textContent = rep ? rep.name : base.houseName;
+            updateCrestBesideLabel(g, lbl, rep?.crestUrl || '', 18, 3);
+          }
+        }
+      }
+      if (typeof essosGroups !== 'undefined') {
+        for (const [id, g] of essosGroups) {
+          const rep = rpByLocation.get(id) || rpHouses.find((h) => h.regionId === id && !h.locationId);
+          const lbl = g.querySelector('.essos-label');
+          if (lbl) updateCrestBesideLabel(g, lbl, rep?.crestUrl || '', 20, 4);
         }
       }
       if (typeof vassalNodes !== 'undefined') {
@@ -73,7 +108,10 @@
           const base = data.vassalHouses.find((v) => v.id === id);
           const rep = rpByLocation.get(id);
           const lbl = g.querySelector('.vassal-label');
-          if (lbl && base) lbl.textContent = (rep ? rep.name : base.name).replace(/^Casa\s+/i, '');
+          if (lbl && base) {
+            lbl.textContent = (rep ? rep.name : base.name).replace(/^Casa\s+/i, '');
+            updateCrestBesideLabel(g, lbl, rep?.crestUrl || '', 13, 2);
+          }
         }
       }
     }
@@ -178,6 +216,7 @@
 
     // Layer 2.5: Essos (sem casas ainda)
     const essosGroup = createSvgEl('g', { class: 'layer-essos', filter: 'url(#land-relief)' });
+    const essosGroups = new Map();
     for (const region of data.essosRegions || []) {
       const g = createSvgEl('g', {
         class: 'essos-region',
@@ -186,6 +225,7 @@
       for (const d of region.paths) {
         g.appendChild(createSvgEl('path', { d, class: 'essos-path' }));
       }
+      g.appendChild(createSvgEl('image', { class: 'map-crest-img hidden', preserveAspectRatio: 'xMidYMid meet' }));
       const label = createSvgEl('text', {
         x: region.labelPos.x,
         y: region.labelPos.y,
@@ -204,6 +244,7 @@
         e.stopPropagation();
         selectRegion(region.id);
       });
+      essosGroups.set(region.id, g);
       essosGroup.appendChild(g);
     }
     viewport.appendChild(essosGroup);
@@ -223,6 +264,7 @@
         g.appendChild(createSvgEl('path', { d, class: 'region-path' }));
       }
 
+      g.appendChild(createSvgEl('image', { class: 'map-crest-img hidden', preserveAspectRatio: 'xMidYMid meet' }));
       const houseLabel = createSvgEl('text', {
         x: house.labelPos.x,
         y: house.labelPos.y,
@@ -356,6 +398,7 @@
         style: `--region-color: ${parent?.color || '#aaa'};`,
       });
       g.appendChild(createSvgEl('circle', { cx: vassal.x, cy: vassal.y, r: 4, class: 'vassal-dot' }));
+      g.appendChild(createSvgEl('image', { class: 'map-crest-img hidden', preserveAspectRatio: 'xMidYMid meet' }));
       const label = createSvgEl('text', { x: vassal.x, y: vassal.y - 7, class: 'vassal-label' });
       label.textContent = vassal.name.replace(/^Casa\s+/i, '');
       g.appendChild(label);
