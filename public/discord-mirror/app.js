@@ -25,6 +25,7 @@ const els = {
   authLoginBtn: document.getElementById('auth-login-btn'),
   authLogoutBtn: document.getElementById('auth-logout-btn'),
   logoutBtn: document.getElementById('logout-btn'),
+  backToHomeBtn: document.getElementById('back-to-home-btn'),
   guildsNav: document.getElementById('guilds-nav'),
   guildRailList: document.getElementById('guild-rail-list'),
   guildHomeBtn: document.getElementById('guild-home-btn'),
@@ -1535,8 +1536,26 @@ async function handleLogout() {
   }
 }
 
+let currentAuthSession = null;
+
 els.authLogoutBtn?.addEventListener('click', handleLogout);
 els.logoutBtn?.addEventListener('click', handleLogout);
+
+els.backToHomeBtn?.addEventListener('click', () => {
+  showAuthGate({
+    showLogin: true,
+    showLogout: true,
+    user: currentAuthSession?.user || null,
+  });
+});
+
+els.authLoginBtn?.addEventListener('click', (event) => {
+  if (currentAuthSession?.authorized) {
+    event.preventDefault();
+    els.authGate?.classList.add('hidden');
+    els.app.classList.remove('hidden');
+  }
+});
 
 async function checkDashboardAuth() {
   const params = new URLSearchParams(window.location.search);
@@ -1595,6 +1614,7 @@ async function checkDashboardAuth() {
     return false;
   }
 
+  currentAuthSession = auth;
   els.authGate?.classList.add('hidden');
   els.app.classList.remove('hidden');
   return true;

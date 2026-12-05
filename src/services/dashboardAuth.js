@@ -203,7 +203,7 @@ function registerAuthRoutes(router, client) {
       response_type: 'code',
       scope: 'identify guilds',
       state,
-      prompt: 'consent',
+      prompt: 'none',
     });
 
     res.redirect(`${DISCORD_OAUTH_AUTHORIZE}?${params.toString()}`);

@@ -2624,3 +2624,30 @@ button:not(:disabled):active,
 .sea-label {
   fill: rgba(24, 34, 42, 0.55);
 }
+
+/* Back to Home button (top-left of admin dashboard) */
+.admin-top-back {
+  padding: 8px 10px 4px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.back-home-btn {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid rgba(212, 180, 74, 0.3);
+  border-radius: 6px;
+  background: rgba(212, 180, 74, 0.1);
+  color: #f3e9d2;
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.back-home-btn:hover {
+  background: rgba(212, 180, 74, 0.22);
+  border-color: #d4b44a;
+}
