@@ -2584,7 +2584,7 @@ button:not(:disabled):active,
 
 /* Vintage Terrain Relief Layers */
 .layer-terrain {
-  pointer-events: none;
+  pointer-events: auto;
 }
 
 .terrain-forest {

@@ -192,19 +192,37 @@
     }
     viewport.appendChild(regionsGroup);
 
-    // Layer 3.5: Terrain Relief (Forests, Rivers, Mountains)
+    // Layer 3.5: Terrain Relief (Forests, Rivers, Mountains — with interactive tooltips)
     const terrainGroup = createSvgEl('g', { class: 'layer-terrain' });
     for (const f of data.forests || []) {
-      terrainGroup.appendChild(createSvgEl('ellipse', { cx: f.cx, cy: f.cy, rx: f.rx, ry: f.ry, class: 'terrain-forest' }));
+      const el = createSvgEl('ellipse', { cx: f.cx, cy: f.cy, rx: f.rx, ry: f.ry, class: 'terrain-forest' });
+      if (f.name) {
+        el.addEventListener('mouseenter', (e) => showTooltip(e, f.name, 'Floresta / Pântano'));
+        el.addEventListener('mousemove', moveTooltip);
+        el.addEventListener('mouseleave', hideTooltip);
+      }
+      terrainGroup.appendChild(el);
     }
-    for (const rPath of data.rivers || []) {
-      terrainGroup.appendChild(createSvgEl('path', { d: rPath, class: 'terrain-river' }));
+    for (const r of data.rivers || []) {
+      const d = typeof r === 'string' ? r : r.path;
+      const el = createSvgEl('path', { d, class: 'terrain-river' });
+      if (r.name) {
+        el.addEventListener('mouseenter', (e) => showTooltip(e, r.name, 'Rio'));
+        el.addEventListener('mousemove', moveTooltip);
+        el.addEventListener('mouseleave', hideTooltip);
+      }
+      terrainGroup.appendChild(el);
     }
     for (const m of data.mountains || []) {
       const s = m.s || 1;
       const mg = createSvgEl('g', { transform: `translate(${m.x} ${m.y}) scale(${s})`, class: 'terrain-mountain' });
       mg.appendChild(createSvgEl('path', { d: 'M -9 6 L 0 -8 L 9 6 Z', class: 'mountain-base' }));
       mg.appendChild(createSvgEl('path', { d: 'M 0 -8 L 9 6 L 2 6 L 0 -1 Z', class: 'mountain-shade' }));
+      if (m.name) {
+        mg.addEventListener('mouseenter', (e) => showTooltip(e, m.name, 'Cordilheira / Montanhas'));
+        mg.addEventListener('mousemove', moveTooltip);
+        mg.addEventListener('mouseleave', hideTooltip);
+      }
       terrainGroup.appendChild(mg);
     }
     viewport.appendChild(terrainGroup);

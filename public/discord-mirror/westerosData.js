@@ -74,12 +74,25 @@ window.WESTEROS_DATA = {
     },
     {
       id: 'ib',
-      name: 'Ib',
+      name: 'Ibben',
       color: '#dceaf5',
       stroke: '#7c92a3',
       labelPos: { x: 1225, y: 265 },
       paths: [
         'M 1145 245 L 1235 215 L 1305 225 L 1315 275 L 1255 315 L 1175 325 L 1135 285 Z',
+      ],
+    },
+    {
+      id: 'stepstones',
+      name: 'Os Degraus',
+      color: '#c9b89c',
+      stroke: '#75664e',
+      labelPos: { x: 612, y: 978 },
+      paths: [
+        'M 568 955 L 584 950 L 588 964 L 572 968 Z',
+        'M 596 966 L 614 960 L 618 974 L 600 978 Z',
+        'M 628 954 L 646 948 L 652 962 L 634 966 Z',
+        'M 642 978 L 658 974 L 662 988 L 646 992 Z',
       ],
     },
     {
@@ -123,58 +136,65 @@ window.WESTEROS_DATA = {
   ],
 
   rivers: [
-    // White Knife
-    'M 310 218 Q 326 276 334 328 Q 340 362 344 386',
-    // Green Fork & Trident
-    'M 284 486 Q 292 528 308 574 Q 326 608 368 626',
-    // Red Fork
-    'M 218 634 Q 252 626 286 616 Q 312 606 326 600',
-    // Blackwater Rush
-    'M 278 708 Q 332 716 396 716',
-    // Mander
-    'M 294 794 Q 254 834 204 868 Q 164 892 124 898',
-    // Greenblood
-    'M 365 1018 Q 434 1012 496 998',
+    // Westeros
+    { name: 'Rio Faca Branca', path: 'M 310 218 Q 326 276 334 328 Q 340 362 344 386' },
+    { name: 'Tridente (Ramo Verde)', path: 'M 284 486 Q 292 528 308 574 Q 326 608 368 626' },
+    { name: 'Tridente (Ramo Vermelho)', path: 'M 218 634 Q 252 626 286 616 Q 312 606 326 600' },
+    { name: 'Tridente (Ramo Azul)', path: 'M 244 552 Q 268 574 294 592 Q 312 598 326 600' },
+    { name: 'Torrente da Água Negra', path: 'M 278 708 Q 332 716 396 716' },
+    { name: 'Rio Vago (Mander)', path: 'M 294 794 Q 254 834 204 868 Q 164 892 124 898' },
+    { name: 'Rio Sangueverde', path: 'M 365 1018 Q 434 1012 496 998' },
+    // Essos
+    { name: 'Rio Roine (Rhoyne)', path: 'M 945 485 Q 912 555 875 628 Q 842 715 812 818' },
+    { name: 'Rio Skahazadhan', path: 'M 1495 765 Q 1425 795 1365 832 Q 1335 855 1315 875' },
   ],
 
   forests: [
-    // Haunted Forest
-    { cx: 318, cy: 132, rx: 48, ry: 16 },
-    // Wolfswood
-    { cx: 214, cy: 256, rx: 42, ry: 54 },
-    // The Neck marshes
-    { cx: 274, cy: 456, rx: 32, ry: 28 },
-    // Kingswood
-    { cx: 412, cy: 748, rx: 32, ry: 20 },
-    // Rainwood
-    { cx: 456, cy: 892, rx: 28, ry: 22 },
+    // Westeros
+    { name: 'Floresta Assombrada', cx: 318, cy: 88, rx: 48, ry: 18 },
+    { name: 'Mata de Lobos', cx: 214, cy: 256, rx: 42, ry: 54 },
+    { name: 'Pântanos do Gargalo', cx: 274, cy: 456, rx: 32, ry: 28 },
+    { name: 'Mata de Rei', cx: 412, cy: 748, rx: 32, ry: 20 },
+    { name: 'Mata de Chuva', cx: 456, cy: 892, rx: 28, ry: 22 },
+    // Essos
+    { name: 'Floresta de Qohor', cx: 1015, cy: 545, rx: 46, ry: 58 },
   ],
 
   mountains: [
-    // Frostfangs / North hills
-    { x: 235, y: 165, s: 1.0 },
-    { x: 255, y: 172, s: 0.85 },
-    { x: 365, y: 215, s: 0.9 },
-    { x: 382, y: 224, s: 0.8 },
-    // Mountains of the Moon (Vale)
-    { x: 362, y: 548, s: 1.05 },
-    { x: 382, y: 558, s: 1.15 },
-    { x: 404, y: 546, s: 1.1 },
-    { x: 424, y: 562, s: 1.0 },
-    { x: 392, y: 580, s: 0.95 },
-    { x: 446, y: 572, s: 0.9 },
-    // Westerlands hills
-    { x: 196, y: 658, s: 0.95 },
-    { x: 214, y: 672, s: 1.0 },
-    { x: 178, y: 688, s: 0.9 },
-    { x: 204, y: 706, s: 0.85 },
-    // Red Mountains of Dorne
-    { x: 256, y: 942, s: 1.1 },
-    { x: 282, y: 936, s: 1.2 },
-    { x: 308, y: 932, s: 1.15 },
-    { x: 334, y: 946, s: 1.1 },
-    { x: 294, y: 956, s: 1.0 },
-    { x: 232, y: 966, s: 0.95 },
+    // Presas de Gelo (Para Lá da Muralha)
+    { name: 'Presas de Gelo', x: 185, y: 68, s: 1.05 },
+    { name: 'Presas de Gelo', x: 208, y: 78, s: 1.0 },
+    { name: 'Presas de Gelo', x: 226, y: 84, s: 0.9 },
+    // Colinas do Norte
+    { name: 'Colinas do Norte', x: 365, y: 215, s: 0.9 },
+    { name: 'Colinas do Norte', x: 382, y: 224, s: 0.8 },
+    // Montanhas da Lua (Vale)
+    { name: 'Montanhas da Lua', x: 362, y: 548, s: 1.05 },
+    { name: 'Montanhas da Lua', x: 382, y: 558, s: 1.15 },
+    { name: 'Montanhas da Lua', x: 404, y: 546, s: 1.1 },
+    { name: 'Montanhas da Lua', x: 424, y: 562, s: 1.0 },
+    { name: 'Montanhas da Lua', x: 392, y: 580, s: 0.95 },
+    // Colinas Ocidentais
+    { name: 'Colinas Ocidentais', x: 196, y: 658, s: 0.95 },
+    { name: 'Colinas Ocidentais', x: 214, y: 672, s: 1.0 },
+    { name: 'Colinas Ocidentais', x: 178, y: 688, s: 0.9 },
+    // Montanhas Vermelhas (Dorne)
+    { name: 'Montanhas Vermelhas', x: 256, y: 942, s: 1.1 },
+    { name: 'Montanhas Vermelhas', x: 282, y: 936, s: 1.2 },
+    { name: 'Montanhas Vermelhas', x: 308, y: 932, s: 1.15 },
+    { name: 'Montanhas Vermelhas', x: 334, y: 946, s: 1.1 },
+    { name: 'Montanhas Vermelhas', x: 294, y: 956, s: 1.0 },
+    // Montanhas Pintadas (Essos)
+    { name: 'Montanhas Pintadas', x: 1035, y: 745, s: 1.25 },
+    { name: 'Montanhas Pintadas', x: 1068, y: 758, s: 1.3 },
+    { name: 'Montanhas Pintadas', x: 1102, y: 748, s: 1.2 },
+    // Montanhas dos Ossos (Essos — fronteira com Yi Ti)
+    { name: 'Montanhas dos Ossos', x: 1712, y: 475, s: 1.4 },
+    { name: 'Montanhas dos Ossos', x: 1726, y: 535, s: 1.45 },
+    { name: 'Montanhas dos Ossos', x: 1718, y: 598, s: 1.5 },
+    { name: 'Montanhas dos Ossos', x: 1732, y: 662, s: 1.45 },
+    { name: 'Montanhas dos Ossos', x: 1720, y: 728, s: 1.4 },
+    { name: 'Montanhas dos Ossos', x: 1706, y: 792, s: 1.35 },
   ],
 
   greatHouses: [
