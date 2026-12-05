@@ -54,10 +54,33 @@
     // Build SVG
     const svg = createSvgEl('svg', {
       viewBox: `0 0 ${data.viewBox.width} ${data.viewBox.height}`,
+      preserveAspectRatio: 'xMidYMin meet',
       class: 'westeros-svg',
       role: 'img',
       'aria-label': 'Mapa interativo de Westeros',
     });
+
+    // SVG Filters for antique cartographic terrain relief & coastline shadow
+    const defs = createSvgEl('defs');
+    defs.innerHTML = `
+      <filter id="land-relief" x="-8%" y="-8%" width="116%" height="116%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.4" flood-color="#1b262e" flood-opacity="0.55" result="shadow" />
+        <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="4" seed="7" result="noise" />
+        <feDiffuseLighting in="noise" lighting-color="#fff6e0" surfaceScale="1.6" result="light">
+          <feDistantLight azimuth="315" elevation="52" />
+        </feDiffuseLighting>
+        <feComposite in="light" in2="SourceAlpha" operator="in" result="clippedLight" />
+        <feBlend in="SourceGraphic" in2="clippedLight" mode="multiply" result="textured" />
+        <feMerge>
+          <feMergeNode in="shadow" />
+          <feMergeNode in="textured" />
+        </feMerge>
+      </filter>
+      <filter id="ice-relief" x="-4%" y="-4%" width="108%" height="108%">
+        <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#22323d" flood-opacity="0.45" />
+      </filter>
+    `;
+    svg.appendChild(defs);
 
     const viewport = createSvgEl('g', { class: 'map-viewport' });
     svg.appendChild(viewport);
@@ -71,8 +94,8 @@
     }
     viewport.appendChild(seasGroup);
 
-    // Layer 2: Beyond the Wall
-    const beyondGroup = createSvgEl('g', { class: 'layer-beyond' });
+    // Layer 2: Beyond the Wall (edge-to-edge ice sheet)
+    const beyondGroup = createSvgEl('g', { class: 'layer-beyond', filter: 'url(#ice-relief)' });
     for (const d of data.beyondTheWall.paths) {
       beyondGroup.appendChild(createSvgEl('path', { d, class: 'beyond-land' }));
     }
@@ -82,12 +105,12 @@
       y: data.beyondTheWall.labelPos.y,
       class: 'beyond-label',
     });
-    beyondLabel.textContent = 'Lands of Always Winter';
+    beyondLabel.textContent = data.beyondTheWall.name;
     beyondGroup.appendChild(beyondLabel);
     viewport.appendChild(beyondGroup);
 
     // Layer 3: Great House Regions
-    const regionsGroup = createSvgEl('g', { class: 'layer-regions' });
+    const regionsGroup = createSvgEl('g', { class: 'layer-regions', filter: 'url(#land-relief)' });
     const regionGroups = new Map();
 
     for (const house of data.greatHouses) {
@@ -118,7 +141,7 @@
       g.appendChild(regionSub);
 
       g.addEventListener('mouseenter', (e) => {
-        showTooltip(e, house.houseName, `${house.regionPt} · Sede: ${house.seat}`);
+        showTooltip(e, house.houseName, `${house.regionName} · Sede: ${house.seat}`);
       });
       g.addEventListener('mousemove', moveTooltip);
       g.addEventListener('mouseleave', hideTooltip);
@@ -131,6 +154,23 @@
       regionsGroup.appendChild(g);
     }
     viewport.appendChild(regionsGroup);
+
+    // Layer 3.5: Terrain Relief (Forests, Rivers, Mountains)
+    const terrainGroup = createSvgEl('g', { class: 'layer-terrain' });
+    for (const f of data.forests || []) {
+      terrainGroup.appendChild(createSvgEl('ellipse', { cx: f.cx, cy: f.cy, rx: f.rx, ry: f.ry, class: 'terrain-forest' }));
+    }
+    for (const rPath of data.rivers || []) {
+      terrainGroup.appendChild(createSvgEl('path', { d: rPath, class: 'terrain-river' }));
+    }
+    for (const m of data.mountains || []) {
+      const s = m.s || 1;
+      const mg = createSvgEl('g', { transform: `translate(${m.x} ${m.y}) scale(${s})`, class: 'terrain-mountain' });
+      mg.appendChild(createSvgEl('path', { d: 'M -9 6 L 0 -8 L 9 6 Z', class: 'mountain-base' }));
+      mg.appendChild(createSvgEl('path', { d: 'M 0 -8 L 9 6 L 2 6 L 0 -1 Z', class: 'mountain-shade' }));
+      terrainGroup.appendChild(mg);
+    }
+    viewport.appendChild(terrainGroup);
 
     // Layer 4: Royal Roads
     const roadsGroup = createSvgEl('g', { class: 'layer-roads' });
@@ -172,7 +212,7 @@
       });
       g.appendChild(createSvgEl('circle', { cx: vassal.x, cy: vassal.y, r: 4, class: 'vassal-dot' }));
       const label = createSvgEl('text', { x: vassal.x, y: vassal.y - 7, class: 'vassal-label' });
-      label.textContent = vassal.name.replace(/^House\s+/i, '');
+      label.textContent = vassal.name.replace(/^Casa\s+/i, '');
       g.appendChild(label);
 
       g.addEventListener('mouseenter', (e) => {
@@ -214,9 +254,20 @@
       tooltip?.classList.add('hidden');
     }
 
-    // Transform & Pan/Zoom
+    // Transform & Pan/Zoom (clamped so Lands of Always Winter always spans the top edge)
     let animTimer = null;
+    function clampTransform() {
+      mapState.scale = Math.min(3.8, Math.max(1, mapState.scale));
+      const minTy = data.viewBox.height * (1 - mapState.scale);
+      const maxTy = 0;
+      mapState.ty = Math.min(maxTy, Math.max(minTy, mapState.ty));
+      const maxTx = data.viewBox.width * 0.45 * mapState.scale;
+      const minTx = data.viewBox.width * (1 - 1.45 * mapState.scale);
+      mapState.tx = Math.min(maxTx, Math.max(minTx, mapState.tx));
+    }
+
     function applyTransform(animate = false) {
+      clampTransform();
       if (animate) {
         viewport.classList.add('is-animating');
         clearTimeout(animTimer);
@@ -235,7 +286,7 @@
     }
 
     function zoomBy(factor, cx = data.viewBox.width / 2, cy = data.viewBox.height / 2, animate = false) {
-      const next = Math.min(4, Math.max(0.85, mapState.scale * factor));
+      const next = Math.min(3.8, Math.max(1, mapState.scale * factor));
       const ratio = next / mapState.scale;
       mapState.tx = cx - (cx - mapState.tx) * ratio;
       mapState.ty = cy - (cy - mapState.ty) * ratio;
@@ -363,7 +414,7 @@
               <span class="legend-swatch" style="background: ${h.color}"></span>
               <span class="legend-house-info">
                 <strong>${h.houseName}</strong>
-                <small>${h.regionPt} · ${count} vassalas</small>
+                <small>${h.regionName} · ${count} vassalas</small>
               </span>
             </button>
           `;
@@ -406,7 +457,7 @@
           <span class="detail-swatch" style="background: ${house.color}"></span>
           <div>
             <h3>${activeVassal ? activeVassal.name : house.houseName}</h3>
-            <p class="detail-subtitle">${activeVassal ? `Vassala de ${house.houseName} · ${house.regionPt}` : `${house.regionPt} (${house.regionName})`}</p>
+            <p class="detail-subtitle">${activeVassal ? `Vassala de ${house.houseName} · ${house.regionName}` : house.regionName}</p>
           </div>
           <button type="button" class="detail-close" id="detail-close-btn" aria-label="Fechar">&times;</button>
         </div>
@@ -421,7 +472,7 @@
               .map(
                 (v) => `
               <button type="button" class="vassal-chip ${v.id === mapState.selectedVassalId ? 'is-active' : ''}" data-pick-vassal="${v.id}">
-                ${v.name.replace(/^House\s+/i, '')}
+                ${v.name.replace(/^Casa\s+/i, '')}
               </button>
             `,
               )
@@ -477,7 +528,6 @@
         (h) =>
           h.houseName.toLowerCase().includes(q) ||
           h.regionName.toLowerCase().includes(q) ||
-          h.regionPt.toLowerCase().includes(q) ||
           h.seat.toLowerCase().includes(q),
       );
       if (house) {

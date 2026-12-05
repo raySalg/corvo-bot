@@ -1959,7 +1959,7 @@ input {
   min-height: 0;
   overflow: hidden;
   background:
-    radial-gradient(circle at 48% 45%, #1d2d40 0%, #111b29 68%, #0a1019 100%);
+    radial-gradient(circle at 50% 48%, #7d919c 0%, #617480 62%, #465763 100%);
 }
 
 .westeros-stage {
@@ -2580,4 +2580,47 @@ button:not(:disabled):active,
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Vintage Terrain Relief Layers */
+.layer-terrain {
+  pointer-events: none;
+}
+
+.terrain-forest {
+  fill: #3d4d2c;
+  opacity: 0.34;
+  filter: blur(2px);
+}
+
+.terrain-river {
+  fill: none;
+  stroke: #4c6c7d;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.72;
+}
+
+.mountain-base {
+  fill: #7d684a;
+  stroke: #3f3322;
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+  opacity: 0.82;
+}
+
+.mountain-shade {
+  fill: #473a27;
+  opacity: 0.65;
+}
+
+.beyond-land {
+  fill: #e3e6e8;
+  stroke: #8a969e;
+  stroke-width: 1.2;
+  opacity: 0.96;
+}
+
+.sea-label {
+  fill: rgba(24, 34, 42, 0.55);
 }
