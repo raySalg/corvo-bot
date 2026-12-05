@@ -2064,9 +2064,12 @@ async function openRpSettingsModal() {
   resetRpHouseForm();
   try {
     const guildParam = state.currentGuildId ? `?guildId=${encodeURIComponent(state.currentGuildId)}` : '';
-    const res = await fetch(`/api/rp-houses${guildParam}`);
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Erro ao carregar casas.');
+    const [housesRes, settingsRes] = await Promise.all([
+      fetch(`/api/rp-houses${guildParam}`),
+      fetch(`/api/rp-settings${guildParam}`),
+    ]);
+    const data = await housesRes.json();
+    if (!housesRes.ok) throw new Error(data.error || 'Erro ao carregar casas.');
     const warn = document.getElementById('rp-storage-warning');
     if (warn) {
       const isMongo = data.storage === 'mongodb';
@@ -2076,6 +2079,19 @@ async function openRpSettingsModal() {
       }
     }
     renderRpHousesList(data.houses);
+
+    if (settingsRes.ok) {
+      const sData = await settingsRes.json();
+      const s = sData.settings || {};
+      const histTitle = document.getElementById('rp-history-title');
+      const histContent = document.getElementById('rp-history-content');
+      const sysTitle = document.getElementById('rp-systems-title');
+      const sysContent = document.getElementById('rp-systems-content');
+      if (histTitle) histTitle.value = s.historyTitle || "História — Dragon's Legacy";
+      if (histContent) histContent.value = s.historyContent || '';
+      if (sysTitle) sysTitle.value = s.systemsTitle || 'Sistemas';
+      if (sysContent) sysContent.value = s.systemsContent || '';
+    }
   } catch (err) {
     showToast(err.message, true);
   }
@@ -2232,6 +2248,55 @@ els.rpHousesList?.addEventListener('click', async (e) => {
   }
 });
 
+// RP Modal Sub-tabs (Casas, História, Sistemas)
+document.querySelectorAll('[data-rp-modal-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.rpModalTab;
+    document.querySelectorAll('[data-rp-modal-tab]').forEach((b) => b.classList.toggle('is-active', b === btn));
+    document.getElementById('rp-pane-casas')?.classList.toggle('hidden', tab !== 'casas');
+    document.getElementById('rp-pane-historia')?.classList.toggle('hidden', tab !== 'historia');
+    document.getElementById('rp-pane-sistemas')?.classList.toggle('hidden', tab !== 'sistemas');
+  });
+});
+
+async function saveRpTextSettings(payload, successMsg) {
+  try {
+    const res = await fetch('/api/rp-settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guildId: state.currentGuildId, ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao salvar configurações.');
+    if (typeof window.refreshPublicRpSettings === 'function') window.refreshPublicRpSettings();
+    showToast(successMsg, false, { durationMs: 2000, variant: 'top-success' });
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+document.getElementById('rp-history-form')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  saveRpTextSettings(
+    {
+      historyTitle: document.getElementById('rp-history-title')?.value || '',
+      historyContent: document.getElementById('rp-history-content')?.value || '',
+    },
+    'História salva com sucesso!',
+  );
+});
+
+document.getElementById('rp-systems-form')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  saveRpTextSettings(
+    {
+      systemsTitle: document.getElementById('rp-systems-title')?.value || '',
+      systemsContent: document.getElementById('rp-systems-content')?.value || '',
+    },
+    'Sistemas salvos com sucesso!',
+  );
+});
+
 // Landing Tabs (Mapa, Casas, Sistemas, História)
 let publicPlayableHouses = [];
 
@@ -2365,6 +2430,34 @@ async function renderPlayableHousesTab() {
 
 window.refreshPlayableHousesTab = renderPlayableHousesTab;
 
+async function renderPublicRpSettings() {
+  const sysTab = document.querySelector('#tab-sistemas .tab-container');
+  const histTab = document.querySelector('#tab-historia .tab-container');
+  if (!sysTab && !histTab) return;
+
+  try {
+    const res = await fetch('/api/public/rp-settings', { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    const s = data.settings || {};
+
+    if (histTab) {
+      histTab.innerHTML = s.historyContent
+        ? `<article class="house-page-card"><h2>${escapeHtml(s.historyTitle || "História — Dragon's Legacy")}</h2><div class="lore-content">${escapeHtml(s.historyContent).replace(/\n/g, '<br />')}</div></article>`
+        : `<div class="coming-soon-card"><h2>${escapeHtml(s.historyTitle || "História — Dragon's Legacy")}</h2><p>Crônicas e linha do tempo do servidor em breve.</p></div>`;
+    }
+    if (sysTab) {
+      sysTab.innerHTML = s.systemsContent
+        ? `<article class="house-page-card"><h2>${escapeHtml(s.systemsTitle || 'Sistemas')}</h2><div class="lore-content">${escapeHtml(s.systemsContent).replace(/\n/g, '<br />')}</div></article>`
+        : `<div class="coming-soon-card"><h2>${escapeHtml(s.systemsTitle || 'Sistemas')}</h2><p>Em breve</p></div>`;
+    }
+  } catch {
+    // ignore
+  }
+}
+
+window.refreshPublicRpSettings = renderPublicRpSettings;
+
 function triggerTabEnter(el) {
   if (!el) return;
   el.classList.remove('is-tab-entering');
@@ -2400,6 +2493,8 @@ function initLandingTabs() {
 
       if (target === 'casas') {
         renderPlayableHousesTab();
+      } else if (target === 'sistemas' || target === 'historia') {
+        renderPublicRpSettings();
       }
     });
   });

@@ -748,14 +748,21 @@
       <div class="modal-card rp-modal-card">
         <header class="modal-header">
           <div>
-            <h3 id="rp-settings-title">Configurações de RP — Casas</h3>
-            <p class="modal-subtitle">Gerencie as casas do servidor (brasão, nome, lema e localidade no mapa).</p>
+            <h3 id="rp-settings-title">Configurações de RP</h3>
+            <p class="modal-subtitle">Gerencie casas, história e sistemas do servidor.</p>
           </div>
           <button type="button" class="modal-close" data-close-rp-settings aria-label="Fechar">&times;</button>
         </header>
 
+        <div class="rp-modal-tabs" role="tablist">
+          <button type="button" class="rp-modal-tab-btn is-active" data-rp-modal-tab="casas">Casas</button>
+          <button type="button" class="rp-modal-tab-btn" data-rp-modal-tab="historia">História</button>
+          <button type="button" class="rp-modal-tab-btn" data-rp-modal-tab="sistemas">Sistemas</button>
+        </div>
+
         <div class="modal-body rp-settings-body">
           <p id="rp-storage-warning" class="modal-note hidden"></p>
+          <div id="rp-pane-casas" class="rp-modal-pane">
           <form id="rp-house-form" class="rp-house-form">
             <input type="hidden" id="rp-house-id" value="" />
             <div class="rp-form-grid">
@@ -861,6 +868,39 @@
               <input id="rp-houses-filter" type="search" placeholder="Filtrar por nome, sede ou região…" />
             </div>
             <div id="rp-houses-list" class="rp-houses-list"></div>
+          </div>
+          </div>
+
+          <div id="rp-pane-historia" class="rp-modal-pane hidden">
+            <form id="rp-history-form" class="rp-house-form">
+              <label class="field">
+                <span>Título da História</span>
+                <input id="rp-history-title" type="text" maxlength="120" placeholder="História — Dragon's Legacy" />
+              </label>
+              <label class="field">
+                <span>Conteúdo da História</span>
+                <textarea id="rp-history-content" rows="10" maxlength="20000" placeholder="Escreva as crônicas, contexto histórico e linha do tempo do RP…"></textarea>
+              </label>
+              <div class="modal-actions">
+                <button type="submit" class="btn-primary">Salvar História</button>
+              </div>
+            </form>
+          </div>
+
+          <div id="rp-pane-sistemas" class="rp-modal-pane hidden">
+            <form id="rp-systems-form" class="rp-house-form">
+              <label class="field">
+                <span>Título dos Sistemas</span>
+                <input id="rp-systems-title" type="text" maxlength="120" placeholder="Sistemas" />
+              </label>
+              <label class="field">
+                <span>Descrição dos Sistemas</span>
+                <textarea id="rp-systems-content" rows="10" maxlength="20000" placeholder="Descreva os sistemas de combate, economia, casas e mecânicas do servidor…"></textarea>
+              </label>
+              <div class="modal-actions">
+                <button type="submit" class="btn-primary">Salvar Sistemas</button>
+              </div>
+            </form>
           </div>
         </div>
       </div>

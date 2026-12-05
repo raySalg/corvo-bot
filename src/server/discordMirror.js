@@ -40,6 +40,7 @@ const {
   updateRpHouse,
   deleteRpHouse,
 } = require('../services/rpHouses');
+const { getRpSettings, getPublicRpSettings, saveRpSettings } = require('../services/rpSettings');
 
 const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public', 'discord-mirror');
 
@@ -383,6 +384,15 @@ function createDiscordMirrorRouter(client) {
       res.json({ houses });
     } catch (error) {
       res.status(500).json({ error: error.message ?? 'Erro ao carregar casas do RP.' });
+    }
+  });
+
+  router.get('/api/public/rp-settings', async (req, res) => {
+    try {
+      const settings = await getPublicRpSettings(req.query.guildId || null);
+      res.json({ settings });
+    } catch (error) {
+      res.status(500).json({ error: error.message ?? 'Erro ao carregar configurações do RP.' });
     }
   });
 
@@ -908,6 +918,26 @@ function createDiscordMirrorRouter(client) {
       res.json({ guildId: guild.id, houses });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao remover casa.' });
+    }
+  });
+
+  router.get('/api/rp-settings', async (req, res) => {
+    try {
+      const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
+      const settings = await getRpSettings(guild.id);
+      res.json({ guildId: guild.id, settings });
+    } catch (error) {
+      res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao carregar configurações de RP.' });
+    }
+  });
+
+  router.put('/api/rp-settings', async (req, res) => {
+    try {
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
+      const settings = await saveRpSettings(req.body || {}, guild.id);
+      res.json({ guildId: guild.id, settings });
+    } catch (error) {
+      res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao salvar configurações de RP.' });
     }
   });
 
