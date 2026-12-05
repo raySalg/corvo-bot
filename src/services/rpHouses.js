@@ -22,15 +22,91 @@ const VALID_REGION_IDS = new Set([
 ]);
 
 const DEFAULT_RP_HOUSES = [
-  { id: 'default-stark', name: 'Casa Stark', motto: 'O Inverno Está Chegando', crestUrl: '', regionId: 'stark', seat: 'Winterfell', sovereign: true, isDefault: true },
-  { id: 'default-arryn', name: 'Casa Arryn', motto: 'Tão Alto Como a Honra', crestUrl: '', regionId: 'arryn', seat: 'Ninho da Águia', sovereign: true, isDefault: true },
-  { id: 'default-tully', name: 'Casa Tully', motto: 'Família, Dever, Honra', crestUrl: '', regionId: 'tully', seat: 'Correrrio', sovereign: true, isDefault: true },
-  { id: 'default-greyjoy', name: 'Casa Greyjoy', motto: 'Nós Não Semeamos', crestUrl: '', regionId: 'greyjoy', seat: 'Pyke', sovereign: true, isDefault: true },
-  { id: 'default-lannister', name: 'Casa Lannister', motto: 'Ouça-me Rugir!', crestUrl: '', regionId: 'lannister', seat: 'Rochedo Casterly', sovereign: true, isDefault: true },
-  { id: 'default-targaryen', name: 'Casa Targaryen', motto: 'Fogo e Sangue', crestUrl: '', regionId: 'targaryen', seat: 'Porto Real', sovereign: true, isDefault: true },
-  { id: 'default-tyrell', name: 'Casa Tyrell', motto: 'Crescendo Fortes', crestUrl: '', regionId: 'tyrell', seat: 'Jardim de Cima', sovereign: true, isDefault: true },
-  { id: 'default-baratheon', name: 'Casa Baratheon', motto: 'Nossa é a Fúria', crestUrl: '', regionId: 'baratheon', seat: 'Ponta Tempestade', sovereign: true, isDefault: true },
-  { id: 'default-martell', name: 'Casa Martell', motto: 'Insubmissos, Não Curvados, Não Quebrados', crestUrl: '', regionId: 'martell', seat: 'Lançassolar', sovereign: true, isDefault: true },
+  { id: 'default-stark', name: "Casa Stark", motto: "O Inverno Está Chegando", crestUrl: "https://wiki.geloefogo.com/images/d/d9/Stark_de_Winterfell.png", regionId: 'stark', locationId: '', seat: "Winterfell", sovereign: true, isDefault: true },
+  { id: 'default-arryn', name: "Casa Arryn", motto: "Tão Alto Como a Honra", crestUrl: "https://wiki.geloefogo.com/images/9/95/Casa_Arryn_do_Ninho_da_%C3%81guia.png", regionId: 'arryn', locationId: '', seat: "Ninho da Águia", sovereign: true, isDefault: true },
+  { id: 'default-tully', name: "Casa Tully", motto: "Família, Dever, Honra", crestUrl: "https://wiki.geloefogo.com/images/7/7f/Tully_de_Correrrio.png", regionId: 'tully', locationId: '', seat: "Correrrio", sovereign: true, isDefault: true },
+  { id: 'default-greyjoy', name: "Casa Greyjoy", motto: "Nós Não Semeamos", crestUrl: "https://wiki.geloefogo.com/images/4/42/Greyjoy_de_Pyke.png", regionId: 'greyjoy', locationId: '', seat: "Pyke", sovereign: true, isDefault: true },
+  { id: 'default-lannister', name: "Casa Lannister", motto: "Ouça-me Rugir!", crestUrl: "https://wiki.geloefogo.com/images/c/c0/CLannister_de_Darry.png", regionId: 'lannister', locationId: '', seat: "Rochedo Casterly", sovereign: true, isDefault: true },
+  { id: 'default-targaryen', name: "Casa Targaryen", motto: "Fogo e Sangue", crestUrl: "https://wiki.geloefogo.com/images/0/0f/Casa_Targaryen_de_Porto_Real.png", regionId: 'targaryen', locationId: '', seat: "Porto Real", sovereign: true, isDefault: true },
+  { id: 'default-tyrell', name: "Casa Tyrell", motto: "Crescendo Fortes", crestUrl: "https://wiki.geloefogo.com/images/2/24/Tyrell_de_Fortaleza_das_%C3%81guas_Claras.png", regionId: 'tyrell', locationId: '', seat: "Jardim de Cima", sovereign: true, isDefault: true },
+  { id: 'default-baratheon', name: "Casa Baratheon", motto: "Nossa é a Fúria", crestUrl: "https://wiki.geloefogo.com/images/d/d1/Casa_Baratheon_de_Pedra_do_Drag%C3%A3o.png", regionId: 'baratheon', locationId: '', seat: "Ponta Tempestade", sovereign: true, isDefault: true },
+  { id: 'default-martell', name: "Casa Martell", motto: "Insubmissos, Não Curvados, Não Quebrados", crestUrl: "https://wiki.geloefogo.com/images/2/2d/Martell_de_Lan%C3%A7assolar.png", regionId: 'martell', locationId: '', seat: "Lançassolar", sovereign: true, isDefault: true },
+  { id: 'default-umber', name: "Casa Umber", motto: "", crestUrl: "https://wiki.geloefogo.com/images/3/33/Umber_da_%C3%9Altima_Lareira.png", regionId: 'stark', locationId: 'umber', seat: "Última Lareira", sovereign: false, isDefault: true },
+  { id: 'default-karstark', name: "Casa Karstark", motto: "", crestUrl: "https://wiki.geloefogo.com/images/a/a0/Karstark_de_Karhold.gif", regionId: 'stark', locationId: 'karstark', seat: "Karhold", sovereign: false, isDefault: true },
+  { id: 'default-bolton', name: "Casa Bolton", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/76/Bolton.png", regionId: 'stark', locationId: 'bolton', seat: "Forte do Pavor", sovereign: false, isDefault: true },
+  { id: 'default-mormont', name: "Casa Mormont", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/79/Mormont_da_Ilha_dos_Ursos.gif", regionId: 'stark', locationId: 'mormont', seat: "Ilha dos Ursos", sovereign: false, isDefault: true },
+  { id: 'default-glover', name: "Casa Glover", motto: "", crestUrl: "https://wiki.geloefogo.com/images/a/a0/Glover_de_Bosque_Profundo.png", regionId: 'stark', locationId: 'glover', seat: "Bosque Profundo", sovereign: false, isDefault: true },
+  { id: 'default-tallhart', name: "Casa Tallhart", motto: "", crestUrl: "https://wiki.geloefogo.com/images/b/b1/Tallhart_da_Pra%C3%A7a_de_Torrhen.gif", regionId: 'stark', locationId: 'tallhart', seat: "Praça de Torrhen", sovereign: false, isDefault: true },
+  { id: 'default-cerwyn', name: "Casa Cerwyn", motto: "", crestUrl: "https://wiki.geloefogo.com/images/b/b0/Cerwyn_de_Castelo_Cerwyn.gif", regionId: 'stark', locationId: 'cerwyn', seat: "Castelo Cerwyn", sovereign: false, isDefault: true },
+  { id: 'default-hornwood', name: "Casa Hornwood", motto: "", crestUrl: "https://wiki.geloefogo.com/images/6/63/Hornwood_de_Hornwood.gif", regionId: 'stark', locationId: 'hornwood', seat: "Hornwood", sovereign: false, isDefault: true },
+  { id: 'default-manderly', name: "Casa Manderly", motto: "", crestUrl: "https://wiki.geloefogo.com/images/0/0a/Manderly_de_Porto_Branco.png", regionId: 'stark', locationId: 'manderly', seat: "Porto Branco", sovereign: false, isDefault: true },
+  { id: 'default-dustin', name: "Casa Dustin", motto: "", crestUrl: "https://wiki.geloefogo.com/images/0/0f/Dustin_de_Vila_Acidentada.gif", regionId: 'stark', locationId: 'dustin', seat: "Vila Acidentada", sovereign: false, isDefault: true },
+  { id: 'default-ryswell', name: "Casa Ryswell", motto: "", crestUrl: "https://wiki.geloefogo.com/images/4/4e/Ryswell_dos_Regatos.png", regionId: 'stark', locationId: 'ryswell', seat: "Os Regatos", sovereign: false, isDefault: true },
+  { id: 'default-flint', name: "Casa Flint", motto: "", crestUrl: "https://wiki.geloefogo.com/images/b/b9/Flint_do_Dedo_de_Pederneira.gif", regionId: 'stark', locationId: 'flint', seat: "Dedo de Pederneira", sovereign: false, isDefault: true },
+  { id: 'default-reed', name: "Casa Reed", motto: "", crestUrl: "https://wiki.geloefogo.com/images/0/0e/Reed_da_Atalaia_da_%C3%81gua_Cinzenta.png", regionId: 'stark', locationId: 'reed', seat: "Atalaia da Água Cinzenta", sovereign: false, isDefault: true },
+  { id: 'default-royce', name: "Casa Royce", motto: "", crestUrl: "https://wiki.geloefogo.com/images/5/52/Royce-de_Pedrarruna.png", regionId: 'arryn', locationId: 'royce', seat: "Pedrarruna", sovereign: false, isDefault: true },
+  { id: 'default-corbray', name: "Casa Corbray", motto: "", crestUrl: "https://wiki.geloefogo.com/images/a/a0/Corbray_de_Lar_do_Cora%C3%A7%C3%A3o.png", regionId: 'arryn', locationId: 'corbray', seat: "Lar do Coração", sovereign: false, isDefault: true },
+  { id: 'default-baelish', name: "Casa Baelish", motto: "", crestUrl: "https://wiki.geloefogo.com/images/e/e5/Baelish-dos-Dedos.png", regionId: 'arryn', locationId: 'baelish', seat: "Os Dedos", sovereign: false, isDefault: true },
+  { id: 'default-hunter', name: "Casa Hunter", motto: "", crestUrl: "https://wiki.geloefogo.com/images/1/1a/Hunter_de_Solar_de_Longarco.png", regionId: 'arryn', locationId: 'hunter', seat: "Salão do Arco Longo", sovereign: false, isDefault: true },
+  { id: 'default-waynwood', name: "Casa Waynwood", motto: "", crestUrl: "https://wiki.geloefogo.com/images/c/c9/Waynwood_de_Ferrobles.png", regionId: 'arryn', locationId: 'waynwood', seat: "Ferrocarvalho", sovereign: false, isDefault: true },
+  { id: 'default-redfort', name: "Casa Redfort", motto: "", crestUrl: "https://wiki.geloefogo.com/images/f/ff/Redfort_de_Forte_Vermelho.png", regionId: 'arryn', locationId: 'redfort', seat: "Forte Vermelho", sovereign: false, isDefault: true },
+  { id: 'default-grafton', name: "Casa Grafton", motto: "", crestUrl: "https://wiki.geloefogo.com/images/2/2e/Grafton_de_Vila_Gaivota.png", regionId: 'arryn', locationId: 'grafton', seat: "Vila Gaivota", sovereign: false, isDefault: true },
+  { id: 'default-belmore', name: "Casa Belmore", motto: "", crestUrl: "https://wiki.geloefogo.com/images/f/fc/Belmore_de_Cantoforte.png", regionId: 'arryn', locationId: 'belmore', seat: "Cantoforte", sovereign: false, isDefault: true },
+  { id: 'default-frey', name: "Casa Frey", motto: "", crestUrl: "https://wiki.geloefogo.com/images/4/48/Frey_das_G%C3%AAmeas.png", regionId: 'tully', locationId: 'frey', seat: "As Gêmeas", sovereign: false, isDefault: true },
+  { id: 'default-mallister', name: "Casa Mallister", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/7f/Mallister_de_Guardamar.png", regionId: 'tully', locationId: 'mallister', seat: "Guardamar", sovereign: false, isDefault: true },
+  { id: 'default-blackwood', name: "Casa Blackwood", motto: "", crestUrl: "https://wiki.geloefogo.com/images/8/84/Blackwood_do_Solar_de_Corvarbor.png", regionId: 'tully', locationId: 'blackwood', seat: "Solar de Corvarbor", sovereign: false, isDefault: true },
+  { id: 'default-bracken', name: "Casa Bracken", motto: "", crestUrl: "https://wiki.geloefogo.com/images/8/8a/Bracken_de_Barreira_de_Pedra.png", regionId: 'tully', locationId: 'bracken', seat: "Barreira de Pedra", sovereign: false, isDefault: true },
+  { id: 'default-whent', name: "Casa Whent", motto: "", crestUrl: "https://wiki.geloefogo.com/images/f/f6/Whent_de_Harrenhall.png", regionId: 'tully', locationId: 'whent', seat: "Harrenhal", sovereign: false, isDefault: true },
+  { id: 'default-vance', name: "Casa Vance", motto: "", crestUrl: "https://wiki.geloefogo.com/images/1/13/CVance_de_Atranta.png", regionId: 'tully', locationId: 'vance', seat: "Descanso do Viajante", sovereign: false, isDefault: true },
+  { id: 'default-piper', name: "Casa Piper", motto: "", crestUrl: "https://wiki.geloefogo.com/images/e/e3/Piper_de_Donzelarosa.png", regionId: 'tully', locationId: 'piper', seat: "Donzela Rosa", sovereign: false, isDefault: true },
+  { id: 'default-darry', name: "Casa Darry", motto: "", crestUrl: "https://wiki.geloefogo.com/images/4/40/Darry_de_Darry.png", regionId: 'tully', locationId: 'darry', seat: "Castelo Darry", sovereign: false, isDefault: true },
+  { id: 'default-mooton', name: "Casa Mooton", motto: "", crestUrl: "https://wiki.geloefogo.com/images/8/8d/Mooton_de_Lagoa_da_Donzela.png", regionId: 'tully', locationId: 'mooton', seat: "Lagoa da Donzela", sovereign: false, isDefault: true },
+  { id: 'default-harlaw', name: "Casa Harlaw", motto: "", crestUrl: "https://wiki.geloefogo.com/images/d/d9/Harlaw_de_Dez_Torres.png", regionId: 'greyjoy', locationId: 'harlaw', seat: "Dez Torres", sovereign: false, isDefault: true },
+  { id: 'default-goodbrother', name: "Casa Goodbrother", motto: "", crestUrl: "https://wiki.geloefogo.com/images/3/3c/Goodbrother_de_Cornartelo.png", regionId: 'greyjoy', locationId: 'goodbrother', seat: "Chifre de Martelo", sovereign: false, isDefault: true },
+  { id: 'default-botley', name: "Casa Botley", motto: "", crestUrl: "https://wiki.geloefogo.com/images/6/68/Botley_de_Fidalporto.png", regionId: 'greyjoy', locationId: 'botley', seat: "Portolorde", sovereign: false, isDefault: true },
+  { id: 'default-blacktyde', name: "Casa Blacktyde", motto: "", crestUrl: "https://wiki.geloefogo.com/images/2/21/Blacktyde_de_Pretamare.png", regionId: 'greyjoy', locationId: 'blacktyde', seat: "Maré Negra", sovereign: false, isDefault: true },
+  { id: 'default-banefort', name: "Casa Banefort", motto: "", crestUrl: "https://wiki.geloefogo.com/images/9/92/Banefort_de_Forte_Desgra%C3%A7a.png", regionId: 'lannister', locationId: 'banefort', seat: "Forte do Terror", sovereign: false, isDefault: true },
+  { id: 'default-westerling', name: "Casa Westerling", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/70/Westerling_do_Despenhadeiro.png", regionId: 'lannister', locationId: 'westerling', seat: "O Penhasco", sovereign: false, isDefault: true },
+  { id: 'default-marbrand', name: "Casa Marbrand", motto: "", crestUrl: "https://wiki.geloefogo.com/images/d/dc/Marbrand_de_Cinzamarca.png", regionId: 'lannister', locationId: 'marbrand', seat: "Marcacinza", sovereign: false, isDefault: true },
+  { id: 'default-lefford', name: "Casa Lefford", motto: "", crestUrl: "https://wiki.geloefogo.com/images/a/af/Lefford_do_Dente_Dourado.png", regionId: 'lannister', locationId: 'lefford', seat: "Dente Dourado", sovereign: false, isDefault: true },
+  { id: 'default-brax', name: "Casa Brax", motto: "", crestUrl: "https://wiki.geloefogo.com/images/8/8d/Brax_de_Valecorno.png", regionId: 'lannister', locationId: 'brax', seat: "Vale do Chifre", sovereign: false, isDefault: true },
+  { id: 'default-lydden', name: "Casa Lydden", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/73/Lydenn_de_Covafunda.png", regionId: 'lannister', locationId: 'lydden', seat: "Covil Profundo", sovereign: false, isDefault: true },
+  { id: 'default-serrett', name: "Casa Serrett", motto: "", crestUrl: "https://wiki.geloefogo.com/images/a/ad/Serrett_de_Colina_de_Prata.png", regionId: 'lannister', locationId: 'serrett', seat: "Colina Prateada", sovereign: false, isDefault: true },
+  { id: 'default-swyft', name: "Casa Swyft", motto: "", crestUrl: "https://wiki.geloefogo.com/images/c/c3/Swyft_de_Milharal.png", regionId: 'lannister', locationId: 'swyft', seat: "Campomilho", sovereign: false, isDefault: true },
+  { id: 'default-crakehall', name: "Casa Crakehall", motto: "", crestUrl: "https://wiki.geloefogo.com/images/f/f1/Crakehall_de_Pa%C3%A7o_de_Codorniz.png", regionId: 'lannister', locationId: 'crakehall', seat: "Crakehall", sovereign: false, isDefault: true },
+  { id: 'default-clegane', name: "Casa Clegane", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/7a/CClegane.png", regionId: 'lannister', locationId: 'clegane', seat: "Torre Clegane", sovereign: false, isDefault: true },
+  { id: 'default-velaryon', name: "Casa Velaryon", motto: "", crestUrl: "https://wiki.geloefogo.com/images/6/60/Velaryon_de_Derivamarca.gif", regionId: 'targaryen', locationId: 'velaryon', seat: "Derivamarca", sovereign: false, isDefault: true },
+  { id: 'default-celtigar', name: "Casa Celtigar", motto: "", crestUrl: "https://wiki.geloefogo.com/images/5/51/Celtigar_da_Ilha_da_Garra.gif", regionId: 'targaryen', locationId: 'celtigar', seat: "Ilha da Garra", sovereign: false, isDefault: true },
+  { id: 'default-rosby', name: "Casa Rosby", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/79/Rosby.gif", regionId: 'targaryen', locationId: 'rosby', seat: "Rosby", sovereign: false, isDefault: true },
+  { id: 'default-stokeworth', name: "Casa Stokeworth", motto: "", crestUrl: "https://wiki.geloefogo.com/images/e/eb/Stokeworth.gif", regionId: 'targaryen', locationId: 'stokeworth', seat: "Stokeworth", sovereign: false, isDefault: true },
+  { id: 'default-massey', name: "Casa Massey", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/7a/Massey.gif", regionId: 'targaryen', locationId: 'massey', seat: "Dançapedra", sovereign: false, isDefault: true },
+  { id: 'default-rykker', name: "Casa Rykker", motto: "", crestUrl: "https://wiki.geloefogo.com/images/d/d1/Rykker.gif", regionId: 'targaryen', locationId: 'rykker', seat: "Valdocaso", sovereign: false, isDefault: true },
+  { id: 'default-oakheart', name: "Casa Oakheart", motto: "", crestUrl: "https://wiki.geloefogo.com/images/b/b7/Oakheart_de_Carvalho_Velho.png", regionId: 'tyrell', locationId: 'oakheart', seat: "Velho Carvalho", sovereign: false, isDefault: true },
+  { id: 'default-rowan', name: "Casa Rowan", motto: "", crestUrl: "https://wiki.geloefogo.com/images/c/c1/Rowan_de_Bosque_Dourado.png", regionId: 'tyrell', locationId: 'rowan', seat: "Bosque Dourado", sovereign: false, isDefault: true },
+  { id: 'default-crane', name: "Casa Crane", motto: "", crestUrl: "https://wiki.geloefogo.com/images/a/ab/Crane_do_Lago_Vermelho.png", regionId: 'tyrell', locationId: 'crane', seat: "Lago Vermelho", sovereign: false, isDefault: true },
+  { id: 'default-caswell', name: "Casa Caswell", motto: "", crestUrl: "https://wiki.geloefogo.com/images/3/37/Caswell_de_Ponteamarga.png", regionId: 'tyrell', locationId: 'caswell', seat: "Ponteamarga", sovereign: false, isDefault: true },
+  { id: 'default-fossoway', name: "Casa Fossoway", motto: "", crestUrl: "https://wiki.geloefogo.com/images/9/9e/Fossoway_do_Solar_de_Cidea.png", regionId: 'tyrell', locationId: 'fossoway', seat: "Salão de Cidra", sovereign: false, isDefault: true },
+  { id: 'default-florent', name: "Casa Florent", motto: "", crestUrl: "https://wiki.geloefogo.com/images/6/6a/Florent_da_Fortaleza_das_%C3%81guas_Claras.png", regionId: 'tyrell', locationId: 'florent', seat: "Fortaleza de Águas Claras", sovereign: false, isDefault: true },
+  { id: 'default-tarly', name: "Casa Tarly", motto: "", crestUrl: "https://wiki.geloefogo.com/images/5/5c/Tarly_de_Monte_Chifre.png", regionId: 'tyrell', locationId: 'tarly', seat: "Monte Chifre", sovereign: false, isDefault: true },
+  { id: 'default-hightower', name: "Casa Hightower", motto: "", crestUrl: "https://wiki.geloefogo.com/images/6/66/Hightower_de_Torralta.png", regionId: 'tyrell', locationId: 'hightower', seat: "Vilavelha", sovereign: false, isDefault: true },
+  { id: 'default-redwyne', name: "Casa Redwyne", motto: "", crestUrl: "https://wiki.geloefogo.com/images/4/46/Redwyne_da_%C3%81rvore.png", regionId: 'tyrell', locationId: 'redwyne', seat: "A Árvore", sovereign: false, isDefault: true },
+  { id: 'default-tarth', name: "Casa Tarth", motto: "", crestUrl: "https://wiki.geloefogo.com/images/4/4b/Tarth_de_Solar_do_Entardecer.png", regionId: 'baratheon', locationId: 'tarth', seat: "Solar do Entardecer", sovereign: false, isDefault: true },
+  { id: 'default-connington', name: "Casa Connington", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/75/Connington_de_Poleiro_do_Grifo.png", regionId: 'baratheon', locationId: 'connington', seat: "Poleiro do Grifo", sovereign: false, isDefault: true },
+  { id: 'default-swann', name: "Casa Swann", motto: "", crestUrl: "https://wiki.geloefogo.com/images/5/57/Swann_de_Pedrelmo.png", regionId: 'baratheon', locationId: 'swann', seat: "Pedrelmo", sovereign: false, isDefault: true },
+  { id: 'default-dondarrion', name: "Casa Dondarrion", motto: "", crestUrl: "https://wiki.geloefogo.com/images/c/c3/Dondarrion_de_Portonegro.png", regionId: 'baratheon', locationId: 'dondarrion', seat: "Portonegro", sovereign: false, isDefault: true },
+  { id: 'default-caron', name: "Casa Caron", motto: "", crestUrl: "https://wiki.geloefogo.com/images/c/c0/Caron_de_Nocticantiga.png", regionId: 'baratheon', locationId: 'caron', seat: "Nocticanção", sovereign: false, isDefault: true },
+  { id: 'default-selmy', name: "Casa Selmy", motto: "", crestUrl: "https://wiki.geloefogo.com/images/b/be/Selmy_de_Solar_de_Colheitas.png", regionId: 'baratheon', locationId: 'selmy', seat: "Solar da Colheita", sovereign: false, isDefault: true },
+  { id: 'default-estermont', name: "Casa Estermont", motto: "", crestUrl: "https://wiki.geloefogo.com/images/2/24/Estermont_de_Pedraverde.png", regionId: 'baratheon', locationId: 'estermont', seat: "Pedraverde", sovereign: false, isDefault: true },
+  { id: 'default-penrose', name: "Casa Penrose", motto: "", crestUrl: "https://wiki.geloefogo.com/images/5/56/Penrose_de_Pergaminhos.png", regionId: 'baratheon', locationId: 'penrose', seat: "Pergaminhos", sovereign: false, isDefault: true },
+  { id: 'default-yronwood', name: "Casa Yronwood", motto: "", crestUrl: "https://wiki.geloefogo.com/images/d/dc/Yronwood_de_Paloferro.png", regionId: 'martell', locationId: 'yronwood', seat: "Yronwood", sovereign: false, isDefault: true },
+  { id: 'default-dayne', name: "Casa Dayne", motto: "", crestUrl: "https://wiki.geloefogo.com/images/1/13/Dayne_de_Tombastela.png", regionId: 'martell', locationId: 'dayne', seat: "Tombastela", sovereign: false, isDefault: true },
+  { id: 'default-fowler', name: "Casa Fowler", motto: "", crestUrl: "https://wiki.geloefogo.com/images/f/fa/Fowler_de_Alcanceleste.png", regionId: 'martell', locationId: 'fowler', seat: "Tumbacéu", sovereign: false, isDefault: true },
+  { id: 'default-blackmont', name: "Casa Blackmont", motto: "", crestUrl: "https://wiki.geloefogo.com/images/e/ea/Blackmont_de_Monpreto.png", regionId: 'martell', locationId: 'blackmont', seat: "Montenegro", sovereign: false, isDefault: true },
+  { id: 'default-uller', name: "Casa Uller", motto: "", crestUrl: "https://wiki.geloefogo.com/images/5/5c/Uller_de_Toca_do_Inferno.png", regionId: 'martell', locationId: 'uller', seat: "Toca do Inferno", sovereign: false, isDefault: true },
+  { id: 'default-qorgyle', name: "Casa Qorgyle", motto: "", crestUrl: "https://wiki.geloefogo.com/images/a/a7/Qorgyle_de_Arenito.png", regionId: 'martell', locationId: 'qorgyle', seat: "Arenito", sovereign: false, isDefault: true },
+  { id: 'default-jordayne', name: "Casa Jordayne", motto: "", crestUrl: "https://wiki.geloefogo.com/images/4/42/Jordayne_de_Tor.png", regionId: 'martell', locationId: 'jordayne', seat: "O Tor", sovereign: false, isDefault: true },
+  { id: 'default-allyrion', name: "Casa Allyrion", motto: "", crestUrl: "https://wiki.geloefogo.com/images/a/a6/Allyrion.png", regionId: 'martell', locationId: 'allyrion', seat: "Graçadivina", sovereign: false, isDefault: true },
+  { id: 'default-toland', name: "Casa Toland", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/74/Toland_de_Montesp%C3%ADrito.png", regionId: 'martell', locationId: 'toland', seat: "Colina Fantasma", sovereign: false, isDefault: true },
 ];
 
 const memoryStore = new Map();
@@ -124,10 +200,43 @@ async function ensureSeeded(guildId) {
         motto: h.motto,
         crestUrl: h.crestUrl,
         regionId: h.regionId,
+        locationId: h.locationId || '',
         seat: h.seat,
         sovereign: Boolean(h.sovereign),
       })),
     );
+    return;
+  }
+
+  // Backfill missing crests on previously seeded houses
+  const existingWithoutCrest = await RpHouse.find({ guildId, $or: [{ crestUrl: '' }, { crestUrl: { $exists: false } }] }).lean();
+  for (const doc of existingWithoutCrest) {
+    const match = DEFAULT_RP_HOUSES.find(
+      (d) => (doc.locationId && d.locationId === doc.locationId) || (!doc.locationId && d.name === doc.name),
+    );
+    if (match?.crestUrl) {
+      await RpHouse.updateOne({ _id: doc._id }, { $set: { crestUrl: match.crestUrl } });
+    }
+  }
+
+  // Seed default vassals if none have been seeded yet
+  const vassalCount = await RpHouse.countDocuments({ guildId, locationId: { $ne: '' } });
+  if (vassalCount === 0) {
+    const defaultVassals = DEFAULT_RP_HOUSES.filter((h) => h.locationId);
+    if (defaultVassals.length > 0) {
+      await RpHouse.insertMany(
+        defaultVassals.map((h) => ({
+          guildId,
+          name: h.name,
+          motto: h.motto,
+          crestUrl: h.crestUrl,
+          regionId: h.regionId,
+          locationId: h.locationId,
+          seat: h.seat,
+          sovereign: false,
+        })),
+      );
+    }
   }
 }
 

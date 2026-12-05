@@ -126,7 +126,7 @@
           const lbl = g.querySelector('.vassal-label');
           if (lbl && base) {
             lbl.textContent = rep?.seat || base.seat;
-            updateCrestBesideLabel(g, lbl, rep?.crestUrl || '', 13, 2);
+            updateCrestBesideLabel(g, lbl, rep?.crestUrl || base.crestUrl || '', 13, 2);
           }
         }
       }
@@ -740,7 +740,7 @@
           : rpLoaded || isDisputedRegion
             ? ''
             : house?.motto || '';
-      const crestUrl = activeVassal ? replacingVassalRp?.crestUrl || '' : primaryRp?.crestUrl || '';
+      const crestUrl = activeVassal ? replacingVassalRp?.crestUrl || activeVassal.crestUrl || '' : primaryRp?.crestUrl || '';
       const color = house ? house.color : essosRegion.color;
 
       const rpCardsHtml =
