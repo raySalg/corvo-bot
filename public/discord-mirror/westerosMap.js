@@ -56,8 +56,19 @@
     let rpLoaded = false;
     let rpByLocation = new Map();
 
+    function getRegionSovereignState(regionId) {
+      const sovereigns = rpHouses.filter((h) => h.regionId === regionId && h.sovereign);
+      if (sovereigns.length >= 2) {
+        return { status: 'disputed', house: null, houses: sovereigns };
+      }
+      if (sovereigns.length === 1) {
+        return { status: 'sovereign', house: sovereigns[0], houses: sovereigns };
+      }
+      return { status: 'none', house: null, houses: [] };
+    }
+
     function getRegionSovereign(regionId) {
-      return rpByLocation.get(regionId) || rpHouses.find((h) => h.regionId === regionId && !h.locationId) || null;
+      return getRegionSovereignState(regionId).house;
     }
 
     function updateCrestBesideLabel(group, labelEl, crestUrl, size, yOffset) {
@@ -93,19 +104,19 @@
       if (typeof regionLabelGroups !== 'undefined') {
         for (const [id, g] of regionLabelGroups) {
           const base = regionsById.get(id);
-          const rep = rpByLocation.get(id) || rpHouses.find((h) => h.regionId === id && !h.locationId);
+          const sov = getRegionSovereignState(id);
           const lbl = g.querySelector('.region-house-label');
           if (lbl && base) {
             lbl.textContent = base.regionName;
-            updateCrestBesideLabel(g, lbl, rep?.crestUrl || '', 18, 3);
+            updateCrestBesideLabel(g, lbl, sov.status === 'sovereign' ? sov.house?.crestUrl || '' : '', 18, 3);
           }
         }
       }
       if (typeof essosLabelGroups !== 'undefined') {
         for (const [id, g] of essosLabelGroups) {
-          const rep = rpByLocation.get(id) || rpHouses.find((h) => h.regionId === id && !h.locationId);
+          const sov = getRegionSovereignState(id);
           const lbl = g.querySelector('.essos-label');
-          if (lbl) updateCrestBesideLabel(g, lbl, rep?.crestUrl || '', 20, 4);
+          if (lbl) updateCrestBesideLabel(g, lbl, sov.status === 'sovereign' ? sov.house?.crestUrl || '' : '', 20, 4);
         }
       }
       if (typeof vassalNodes !== 'undefined') {
@@ -293,9 +304,16 @@
       regionLabelsGroup.appendChild(lg);
 
       g.addEventListener('mouseenter', (e) => {
-        const rep = getRegionSovereign(house.id);
-        const houseText = rep ? rep.name : rpLoaded ? 'Sem soberano' : house.houseName;
-        showTooltip(e, house.regionName, `${houseText} · Sede: ${rep?.seat || house.seat}`);
+        const sov = getRegionSovereignState(house.id);
+        const houseText =
+          sov.status === 'disputed'
+            ? `Em disputa (${sov.houses.map((h) => h.name).join(' × ')})`
+            : sov.status === 'sovereign'
+              ? sov.house.name
+              : rpLoaded
+                ? 'Sem soberano'
+                : house.houseName;
+        showTooltip(e, house.regionName, `${houseText} · Sede: ${sov.house?.seat || house.seat}`);
       });
       g.addEventListener('mousemove', moveTooltip);
       g.addEventListener('mouseleave', hideTooltip);
@@ -619,11 +637,20 @@
       legendList.innerHTML = data.greatHouses
         .map((h) => {
           const count = vassalsByRegion.get(h.id)?.length || 0;
-          const rep = getRegionSovereign(h.id);
-          const houseText = rep ? rep.name : rpLoaded ? 'Sem soberano' : h.houseName;
-          const badge = rep?.crestUrl
-            ? `<img src="${rep.crestUrl}" alt="" class="legend-crest" />`
-            : `<span class="legend-swatch" style="background: ${h.color}"></span>`;
+          const sov = getRegionSovereignState(h.id);
+          const rep = sov.house;
+          const houseText =
+            sov.status === 'disputed'
+              ? 'Em disputa'
+              : sov.status === 'sovereign'
+                ? rep.name
+                : rpLoaded
+                  ? 'Sem soberano'
+                  : h.houseName;
+          const badge =
+            sov.status === 'sovereign' && rep?.crestUrl
+              ? `<img src="${rep.crestUrl}" alt="" class="legend-crest" />`
+              : `<span class="legend-swatch" style="background: ${h.color}"></span>`;
           return `
             <button type="button" class="legend-house-btn ${mapState.selectedRegionId === h.id ? 'is-active' : ''}" data-legend-region="${h.id}">
               ${badge}
@@ -672,33 +699,45 @@
         ? vassals.find((v) => v.id === mapState.selectedVassalId)
         : null;
       const replacingVassalRp = activeVassal ? rpByLocation.get(activeVassal.id) : null;
-      const primaryRp = !activeVassal ? getRegionSovereign(mapState.selectedRegionId) : null;
+      const sovState = getRegionSovereignState(mapState.selectedRegionId);
+      const primaryRp = !activeVassal ? sovState.house : null;
+      const isDisputedRegion = !activeVassal && sovState.status === 'disputed';
 
       const title = activeVassal
         ? replacingVassalRp
           ? replacingVassalRp.name
           : activeVassal.name
-        : primaryRp
-          ? primaryRp.name
-          : rpLoaded
-            ? 'Sem soberano'
-            : house
-              ? house.houseName
-              : essosRegion.name;
-      const regionSovereign = house ? getRegionSovereign(house.id) : null;
+        : isDisputedRegion
+          ? 'Em disputa'
+          : primaryRp
+            ? primaryRp.name
+            : rpLoaded
+              ? 'Sem soberano'
+              : house
+                ? house.houseName
+                : essosRegion.name;
+      const regionSovereignState = house ? getRegionSovereignState(house.id) : null;
+      const regionSovereignName =
+        regionSovereignState?.status === 'disputed'
+          ? 'Região em disputa'
+          : regionSovereignState?.house?.name || (rpLoaded ? 'Sem soberano' : house?.houseName || '');
       const subtitle = activeVassal
-        ? `Vassala de ${regionSovereign?.name || (rpLoaded ? 'Sem soberano' : house.houseName)} · ${house.regionName}`
+        ? `Vassala de ${regionSovereignName} · ${house.regionName}`
         : house
           ? house.regionName
           : 'Essos';
       const seat = activeVassal ? replacingVassalRp?.seat || activeVassal.seat : primaryRp?.seat || house?.seat || '—';
-      const lord = activeVassal ? replacingVassalRp?.lord || '' : primaryRp?.lord || '';
+      const lord = activeVassal
+        ? replacingVassalRp?.lord || ''
+        : isDisputedRegion
+          ? 'Em disputa'
+          : primaryRp?.lord || '';
       const isPlayable = activeVassal ? Boolean(replacingVassalRp?.playable) : Boolean(primaryRp?.playable);
       const motto = activeVassal
         ? replacingVassalRp?.motto || ''
         : primaryRp
           ? primaryRp.motto || ''
-          : rpLoaded
+          : rpLoaded || isDisputedRegion
             ? ''
             : house?.motto || '';
       const crestUrl = activeVassal ? replacingVassalRp?.crestUrl || '' : primaryRp?.crestUrl || '';
@@ -716,7 +755,7 @@
                 <div class="detail-rp-card">
                   ${rh.crestUrl ? `<img src="${rh.crestUrl}" alt="" class="detail-rp-crest" />` : `<span class="detail-rp-crest-fallback" style="background:${color}">⚔</span>`}
                   <div class="detail-rp-text">
-                    <strong>${rh.name} ${rh.playable ? '<span class="rp-playable-badge">Jogável</span>' : ''}</strong>
+                    <strong>${rh.name} ${rh.sovereign ? '<span class="rp-sovereign-badge">Soberana</span>' : ''} ${rh.playable ? '<span class="rp-playable-badge">Jogável</span>' : ''}</strong>
                     ${rh.lord ? `<small>Lorde atual: ${rh.lord}</small>` : ''}
                     ${rh.seat ? `<small>${rh.seat}</small>` : ''}
                     ${rh.motto ? `<em>"${rh.motto}"</em>` : ''}

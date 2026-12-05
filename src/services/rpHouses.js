@@ -22,15 +22,15 @@ const VALID_REGION_IDS = new Set([
 ]);
 
 const DEFAULT_RP_HOUSES = [
-  { id: 'default-stark', name: 'Casa Stark', motto: 'O Inverno Está Chegando', crestUrl: '', regionId: 'stark', seat: 'Winterfell', isDefault: true },
-  { id: 'default-arryn', name: 'Casa Arryn', motto: 'Tão Alto Como a Honra', crestUrl: '', regionId: 'arryn', seat: 'Ninho da Águia', isDefault: true },
-  { id: 'default-tully', name: 'Casa Tully', motto: 'Família, Dever, Honra', crestUrl: '', regionId: 'tully', seat: 'Correrrio', isDefault: true },
-  { id: 'default-greyjoy', name: 'Casa Greyjoy', motto: 'Nós Não Semeamos', crestUrl: '', regionId: 'greyjoy', seat: 'Pyke', isDefault: true },
-  { id: 'default-lannister', name: 'Casa Lannister', motto: 'Ouça-me Rugir!', crestUrl: '', regionId: 'lannister', seat: 'Rochedo Casterly', isDefault: true },
-  { id: 'default-targaryen', name: 'Casa Targaryen', motto: 'Fogo e Sangue', crestUrl: '', regionId: 'targaryen', seat: 'Porto Real', isDefault: true },
-  { id: 'default-tyrell', name: 'Casa Tyrell', motto: 'Crescendo Fortes', crestUrl: '', regionId: 'tyrell', seat: 'Jardim de Cima', isDefault: true },
-  { id: 'default-baratheon', name: 'Casa Baratheon', motto: 'Nossa é a Fúria', crestUrl: '', regionId: 'baratheon', seat: 'Ponta Tempestade', isDefault: true },
-  { id: 'default-martell', name: 'Casa Martell', motto: 'Insubmissos, Não Curvados, Não Quebrados', crestUrl: '', regionId: 'martell', seat: 'Lançassolar', isDefault: true },
+  { id: 'default-stark', name: 'Casa Stark', motto: 'O Inverno Está Chegando', crestUrl: '', regionId: 'stark', seat: 'Winterfell', sovereign: true, isDefault: true },
+  { id: 'default-arryn', name: 'Casa Arryn', motto: 'Tão Alto Como a Honra', crestUrl: '', regionId: 'arryn', seat: 'Ninho da Águia', sovereign: true, isDefault: true },
+  { id: 'default-tully', name: 'Casa Tully', motto: 'Família, Dever, Honra', crestUrl: '', regionId: 'tully', seat: 'Correrrio', sovereign: true, isDefault: true },
+  { id: 'default-greyjoy', name: 'Casa Greyjoy', motto: 'Nós Não Semeamos', crestUrl: '', regionId: 'greyjoy', seat: 'Pyke', sovereign: true, isDefault: true },
+  { id: 'default-lannister', name: 'Casa Lannister', motto: 'Ouça-me Rugir!', crestUrl: '', regionId: 'lannister', seat: 'Rochedo Casterly', sovereign: true, isDefault: true },
+  { id: 'default-targaryen', name: 'Casa Targaryen', motto: 'Fogo e Sangue', crestUrl: '', regionId: 'targaryen', seat: 'Porto Real', sovereign: true, isDefault: true },
+  { id: 'default-tyrell', name: 'Casa Tyrell', motto: 'Crescendo Fortes', crestUrl: '', regionId: 'tyrell', seat: 'Jardim de Cima', sovereign: true, isDefault: true },
+  { id: 'default-baratheon', name: 'Casa Baratheon', motto: 'Nossa é a Fúria', crestUrl: '', regionId: 'baratheon', seat: 'Ponta Tempestade', sovereign: true, isDefault: true },
+  { id: 'default-martell', name: 'Casa Martell', motto: 'Insubmissos, Não Curvados, Não Quebrados', crestUrl: '', regionId: 'martell', seat: 'Lançassolar', sovereign: true, isDefault: true },
 ];
 
 const memoryStore = new Map();
@@ -86,7 +86,16 @@ function validateRpHouseInput(body = {}) {
     locationId: locationId.slice(0, 60),
     crestUrl,
     playable: Boolean(body.playable),
+    sovereign: Boolean(body.sovereign),
   };
+}
+
+function isLegacyDefaultSovereign(doc) {
+  return (
+    doc.sovereign === undefined &&
+    !doc.locationId &&
+    DEFAULT_RP_HOUSES.some((d) => d.name === doc.name && d.regionId === doc.regionId)
+  );
 }
 
 function serializeDoc(doc) {
@@ -101,6 +110,7 @@ function serializeDoc(doc) {
     locationId: doc.locationId || '',
     seat: doc.seat || '',
     playable: Boolean(doc.playable),
+    sovereign: doc.sovereign === undefined ? isLegacyDefaultSovereign(doc) : Boolean(doc.sovereign),
   };
 }
 
@@ -115,6 +125,7 @@ async function ensureSeeded(guildId) {
         crestUrl: h.crestUrl,
         regionId: h.regionId,
         seat: h.seat,
+        sovereign: Boolean(h.sovereign),
       })),
     );
   }

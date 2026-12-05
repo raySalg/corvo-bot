@@ -3106,3 +3106,24 @@ button:not(:disabled):active,
   text-transform: uppercase;
   vertical-align: middle;
 }
+
+.rp-checks-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.rp-sovereign-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(212, 180, 74, 0.22);
+  border: 1px solid rgba(212, 180, 74, 0.55);
+  color: #f5df96;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}

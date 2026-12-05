@@ -11,6 +11,7 @@ const rpHouseSchema = new mongoose.Schema(
     locationId: { type: String, default: '', trim: true, maxlength: 60 },
     seat: { type: String, default: '', trim: true, maxlength: 80 },
     playable: { type: Boolean, default: false },
+    sovereign: { type: Boolean, default: false },
   },
   { timestamps: true },
 );
