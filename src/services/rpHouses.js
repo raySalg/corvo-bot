@@ -54,6 +54,7 @@ function validateRpHouseInput(body = {}) {
   const motto = typeof body.motto === 'string' ? body.motto.trim() : '';
   const seat = typeof body.seat === 'string' ? body.seat.trim() : '';
   const regionId = typeof body.regionId === 'string' ? body.regionId.trim() : '';
+  const locationId = typeof body.locationId === 'string' ? body.locationId.trim() : '';
   const crestUrl = typeof body.crestUrl === 'string' ? body.crestUrl.trim() : '';
 
   if (!name || name.length > 80) {
@@ -61,6 +62,9 @@ function validateRpHouseInput(body = {}) {
   }
   if (!VALID_REGION_IDS.has(regionId)) {
     throw Object.assign(new Error('Selecione uma localidade/região válida do mapa.'), { status: 400 });
+  }
+  if (locationId && !/^[a-z0-9-]+$/i.test(locationId)) {
+    throw Object.assign(new Error('Localidade exata inválida.'), { status: 400 });
   }
   const isHttpUrl = /^https?:\/\/\S+$/i.test(crestUrl);
   const isDataImg = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(crestUrl);
@@ -76,6 +80,7 @@ function validateRpHouseInput(body = {}) {
     motto: motto.slice(0, 160),
     seat: seat.slice(0, 80),
     regionId,
+    locationId: locationId.slice(0, 60),
     crestUrl,
   };
 }
@@ -88,6 +93,7 @@ function serializeDoc(doc) {
     motto: doc.motto || '',
     crestUrl: doc.crestUrl || '',
     regionId: doc.regionId,
+    locationId: doc.locationId || '',
     seat: doc.seat || '',
   };
 }

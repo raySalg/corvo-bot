@@ -53,12 +53,38 @@
     }
 
     let rpHouses = [];
+    let rpByLocation = new Map();
+
+    function syncRpOverrides() {
+      rpByLocation = new Map();
+      for (const rh of rpHouses) {
+        if (rh.locationId) rpByLocation.set(rh.locationId, rh);
+      }
+      if (typeof regionGroups !== 'undefined') {
+        for (const [id, g] of regionGroups) {
+          const base = regionsById.get(id);
+          const rep = rpByLocation.get(id);
+          const lbl = g.querySelector('.region-house-label');
+          if (lbl && base) lbl.textContent = rep ? rep.name : base.houseName;
+        }
+      }
+      if (typeof vassalNodes !== 'undefined') {
+        for (const [id, g] of vassalNodes) {
+          const base = data.vassalHouses.find((v) => v.id === id);
+          const rep = rpByLocation.get(id);
+          const lbl = g.querySelector('.vassal-label');
+          if (lbl && base) lbl.textContent = (rep ? rep.name : base.name).replace(/^Casa\s+/i, '');
+        }
+      }
+    }
+
     async function loadPublicRpHouses() {
       try {
         const res = await fetch('/api/public/rp-houses', { cache: 'no-store' });
         if (!res.ok) return;
         const payload = await res.json();
         rpHouses = Array.isArray(payload.houses) ? payload.houses : [];
+        syncRpOverrides();
         if (mapState.selectedRegionId) renderDetailPanel();
       } catch {
         // ignore
@@ -335,7 +361,12 @@
       g.appendChild(label);
 
       g.addEventListener('mouseenter', (e) => {
-        showTooltip(e, vassal.name, `Vassala de ${parent?.houseName || ''} · ${vassal.seat}`);
+        const rep = rpByLocation.get(vassal.id);
+        const title = rep ? rep.name : vassal.name;
+        const sub = rep
+          ? `Vassala de ${parent?.houseName || ''} · ${rep.seat || vassal.seat} (substitui ${vassal.name})`
+          : `Vassala de ${parent?.houseName || ''} · ${vassal.seat}`;
+        showTooltip(e, title, sub);
       });
       g.addEventListener('mousemove', moveTooltip);
       g.addEventListener('mouseleave', hideTooltip);
@@ -569,27 +600,34 @@
       if (!house && !essosRegion) return;
 
       const regionRpHouses = rpHouses.filter((h) => h.regionId === mapState.selectedRegionId);
-      const primaryRp = regionRpHouses[0] || null;
       const vassals = house ? vassalsByRegion.get(house.id) || [] : [];
       const activeVassal = mapState.selectedVassalId
         ? vassals.find((v) => v.id === mapState.selectedVassalId)
         : null;
+      const replacingVassalRp = activeVassal ? rpByLocation.get(activeVassal.id) : null;
+      const primaryRp = !activeVassal
+        ? rpByLocation.get(mapState.selectedRegionId) || regionRpHouses.find((h) => !h.locationId) || regionRpHouses[0] || null
+        : null;
 
       const title = activeVassal
-        ? activeVassal.name
+        ? replacingVassalRp
+          ? replacingVassalRp.name
+          : activeVassal.name
         : primaryRp
           ? primaryRp.name
           : house
             ? house.houseName
             : essosRegion.name;
       const subtitle = activeVassal
-        ? `Vassala de ${house.houseName} · ${house.regionName}`
+        ? replacingVassalRp
+          ? `Vassala de ${house.houseName} · Substitui ${activeVassal.name}`
+          : `Vassala de ${house.houseName} · ${house.regionName}`
         : house
           ? house.regionName
           : 'Essos';
-      const seat = activeVassal ? activeVassal.seat : primaryRp?.seat || house?.seat || '—';
-      const motto = activeVassal ? '' : primaryRp?.motto || house?.motto || '';
-      const crestUrl = !activeVassal && primaryRp?.crestUrl ? primaryRp.crestUrl : '';
+      const seat = activeVassal ? replacingVassalRp?.seat || activeVassal.seat : primaryRp?.seat || house?.seat || '—';
+      const motto = activeVassal ? replacingVassalRp?.motto || '' : primaryRp?.motto || house?.motto || '';
+      const crestUrl = activeVassal ? replacingVassalRp?.crestUrl || '' : primaryRp?.crestUrl || '';
       const color = house ? house.color : essosRegion.color;
 
       const rpCardsHtml =
@@ -637,13 +675,15 @@
           <h4>Casas Vassalas (${vassals.length})</h4>
           <div class="detail-vassal-chips">
             ${vassals
-              .map(
-                (v) => `
+              .map((v) => {
+                const rep = rpByLocation.get(v.id);
+                const chipName = (rep ? rep.name : v.name).replace(/^Casa\s+/i, '');
+                return `
               <button type="button" class="vassal-chip ${v.id === mapState.selectedVassalId ? 'is-active' : ''}" data-pick-vassal="${v.id}">
-                ${v.name.replace(/^Casa\s+/i, '')}
+                ${chipName}
               </button>
-            `,
-              )
+            `;
+              })
               .join('')}
           </div>
         </div>`
@@ -717,6 +757,7 @@
 
     renderLegendList();
     syncVisualState();
+    syncRpOverrides();
   }
 
   window.initWesterosMap = initWesterosMap;

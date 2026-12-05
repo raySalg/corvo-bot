@@ -73,6 +73,7 @@ const els = {
   rpHouseId: document.getElementById('rp-house-id'),
   rpHouseName: document.getElementById('rp-house-name'),
   rpHouseRegion: document.getElementById('rp-house-region'),
+  rpHouseLocation: document.getElementById('rp-house-location'),
   rpHouseMotto: document.getElementById('rp-house-motto'),
   rpHouseSeat: document.getElementById('rp-house-seat'),
   rpHouseCrest: document.getElementById('rp-house-crest'),
@@ -1883,6 +1884,32 @@ function resizeCrestFileToDataUrl(file, maxSize = 256) {
   });
 }
 
+function populateRpLocationOptions(regionId, selectedLocationId = '') {
+  if (!els.rpHouseLocation) return;
+  const data = window.WESTEROS_DATA;
+  const options = ['<option value="">Região inteira / Nova casa</option>'];
+
+  if (data) {
+    const great = data.greatHouses?.find((h) => h.id === regionId);
+    if (great) {
+      options.push(
+        `<option value="${escapeHtml(great.id)}" data-seat="${escapeHtml(great.seat)}">${escapeHtml(great.seat)} (substitui ${escapeHtml(great.houseName)})</option>`,
+      );
+    }
+    const vassals = (data.vassalHouses || [])
+      .filter((v) => v.regionId === regionId)
+      .sort((a, b) => a.seat.localeCompare(b.seat));
+    for (const v of vassals) {
+      options.push(
+        `<option value="${escapeHtml(v.id)}" data-seat="${escapeHtml(v.seat)}">${escapeHtml(v.seat)} (substitui ${escapeHtml(v.name)})</option>`,
+      );
+    }
+  }
+
+  els.rpHouseLocation.innerHTML = options.join('');
+  els.rpHouseLocation.value = selectedLocationId || '';
+}
+
 function resetRpHouseForm() {
   if (!els.rpHouseForm) return;
   els.rpHouseId.value = '';
@@ -1892,6 +1919,7 @@ function resetRpHouseForm() {
   els.rpHouseCrest.value = '';
   if (els.rpHouseCrestFile) els.rpHouseCrestFile.value = '';
   els.rpHouseRegion.value = 'stark';
+  populateRpLocationOptions('stark', '');
   syncRpCrestPreview('');
   els.rpHouseReset?.classList.add('hidden');
 }
@@ -1945,6 +1973,16 @@ els.rpSettingsModal?.addEventListener('click', (e) => {
   if (e.target.closest('[data-close-rp-settings]')) closeRpSettingsModal();
 });
 els.rpHouseReset?.addEventListener('click', resetRpHouseForm);
+els.rpHouseRegion?.addEventListener('change', () => {
+  populateRpLocationOptions(els.rpHouseRegion.value, '');
+});
+els.rpHouseLocation?.addEventListener('change', () => {
+  const opt = els.rpHouseLocation.selectedOptions?.[0];
+  const seat = opt?.getAttribute('data-seat');
+  if (seat && els.rpHouseSeat) {
+    els.rpHouseSeat.value = seat;
+  }
+});
 els.rpHouseCrest?.addEventListener('input', () => syncRpCrestPreview(els.rpHouseCrest.value));
 els.rpHouseCrestClear?.addEventListener('click', () => {
   if (els.rpHouseCrest) els.rpHouseCrest.value = '';
@@ -1970,6 +2008,7 @@ els.rpHouseForm?.addEventListener('submit', async (e) => {
     guildId: state.currentGuildId,
     name: els.rpHouseName.value.trim(),
     regionId: els.rpHouseRegion.value,
+    locationId: els.rpHouseLocation?.value || '',
     motto: els.rpHouseMotto.value.trim(),
     seat: els.rpHouseSeat.value.trim(),
     crestUrl: els.rpHouseCrest.value.trim(),
@@ -2000,6 +2039,7 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     els.rpHouseId.value = house.id;
     els.rpHouseName.value = house.name;
     els.rpHouseRegion.value = house.regionId;
+    populateRpLocationOptions(house.regionId, house.locationId || '');
     els.rpHouseMotto.value = house.motto || '';
     els.rpHouseSeat.value = house.seat || '';
     els.rpHouseCrest.value = house.crestUrl || '';

@@ -7,6 +7,7 @@ const rpHouseSchema = new mongoose.Schema(
     motto: { type: String, default: '', trim: true, maxlength: 160 },
     crestUrl: { type: String, default: '', trim: true, maxlength: 300000 },
     regionId: { type: String, required: true, trim: true, maxlength: 40 },
+    locationId: { type: String, default: '', trim: true, maxlength: 60 },
     seat: { type: String, default: '', trim: true, maxlength: 80 },
   },
   { timestamps: true },

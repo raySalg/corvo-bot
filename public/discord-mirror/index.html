@@ -721,7 +721,7 @@
                 <input id="rp-house-name" type="text" maxlength="80" placeholder="Ex.: Casa Targaryen" required />
               </label>
               <label class="field">
-                <span>Localidade / Região do Mapa</span>
+                <span>Região do Mapa</span>
                 <select id="rp-house-region" required>
                   <option value="stark">O Norte</option>
                   <option value="arryn">O Vale de Arryn</option>
@@ -738,6 +738,12 @@
                   <option value="old-ghis">Essos — Antiga Ghis</option>
                   <option value="red-waste">Essos — Deserto Vermelho e Qarth</option>
                   <option value="yi-ti">Essos — Yi Ti</option>
+                </select>
+              </label>
+              <label class="field rp-field-full">
+                <span>Localidade exata (opcional — substitui casa existente)</span>
+                <select id="rp-house-location">
+                  <option value="">Região inteira / Nova casa</option>
                 </select>
               </label>
               <label class="field">
