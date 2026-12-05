@@ -114,6 +114,9 @@
           }
         }
       }
+      if (legendList && legendList.dataset.bound === '1') {
+        renderLegendList();
+      }
     }
 
     async function loadPublicRpHouses() {
@@ -609,18 +612,24 @@
       legendList.innerHTML = data.greatHouses
         .map((h) => {
           const count = vassalsByRegion.get(h.id)?.length || 0;
+          const rep = rpByLocation.get(h.id) || rpHouses.find((r) => r.regionId === h.id && !r.locationId);
+          const badge = rep?.crestUrl
+            ? `<img src="${rep.crestUrl}" alt="" class="legend-crest" />`
+            : `<span class="legend-swatch" style="background: ${h.color}"></span>`;
           return `
-            <button type="button" class="legend-house-btn" data-legend-region="${h.id}">
-              <span class="legend-swatch" style="background: ${h.color}"></span>
+            <button type="button" class="legend-house-btn ${mapState.selectedRegionId === h.id ? 'is-active' : ''}" data-legend-region="${h.id}">
+              ${badge}
               <span class="legend-house-info">
                 <strong>${h.regionName}</strong>
-                <small>${h.houseName} · ${count} localidades</small>
+                <small>${rep ? rep.name : h.houseName} · ${count} localidades</small>
               </span>
             </button>
           `;
         })
         .join('');
 
+      if (legendList.dataset.bound === '1') return;
+      legendList.dataset.bound = '1';
       legendList.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-legend-region]');
         if (!btn) return;

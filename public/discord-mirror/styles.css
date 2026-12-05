@@ -3022,3 +3022,12 @@ button:not(:disabled):active,
 .westeros-svg.mode-vassals .layer-region-labels .map-crest-img {
   opacity: 0.35;
 }
+
+.legend-crest {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+}
