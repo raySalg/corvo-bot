@@ -143,7 +143,7 @@
     // Build SVG
     const svg = createSvgEl('svg', {
       viewBox: `0 0 ${data.viewBox.width} ${data.viewBox.height}`,
-      preserveAspectRatio: 'xMidYMid slice',
+      preserveAspectRatio: 'xMidYMin slice',
       class: 'westeros-svg',
       role: 'img',
       'aria-label': 'Mapa interativo de Westeros',
@@ -463,11 +463,11 @@
     let animTimer = null;
     function clampTransform() {
       mapState.scale = Math.min(3.8, Math.max(1, mapState.scale));
-      const minTy = data.viewBox.height * (1 - mapState.scale);
+      const minTy = data.viewBox.height * (1 - mapState.scale) - 240 * mapState.scale;
       const maxTy = 0;
       mapState.ty = Math.min(maxTy, Math.max(minTy, mapState.ty));
       const minTx = data.viewBox.width * (1 - mapState.scale);
-      const maxTx = 0;
+      const maxTx = 140 * mapState.scale;
       mapState.tx = Math.min(maxTx, Math.max(minTx, mapState.tx));
     }
 
