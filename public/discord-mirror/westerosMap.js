@@ -677,10 +677,11 @@
           : house
             ? house.houseName
             : essosRegion.name;
+      const regionSovereign = house
+        ? rpByLocation.get(house.id) || rpHouses.find((h) => h.regionId === house.id && !h.locationId)
+        : null;
       const subtitle = activeVassal
-        ? replacingVassalRp
-          ? `Vassala de ${house.houseName} · Substitui ${activeVassal.name}`
-          : `Vassala de ${house.houseName} · ${house.regionName}`
+        ? `Vassala de ${regionSovereign?.name || house.houseName} · ${house.regionName}`
         : house
           ? house.regionName
           : 'Essos';
