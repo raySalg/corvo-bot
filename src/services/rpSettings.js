@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const mongoose = require('mongoose');
@@ -9,6 +10,7 @@ const DEFAULT_SETTINGS = {
   historyContent: '',
   systemsTitle: 'Sistemas',
   systemsContent: '',
+  systemsList: [],
 };
 
 const memoryStore = new Map();
@@ -42,6 +44,33 @@ function isMongoReady() {
   return mongoose.connection?.readyState === 1;
 }
 
+function sanitizeSystemsList(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const title = typeof item.title === 'string' ? item.title.trim().slice(0, 120) : '';
+    if (!title) continue;
+    const description = typeof item.description === 'string' ? item.description.trim().slice(0, 6000) : '';
+    const bannerUrl = typeof item.bannerUrl === 'string' ? item.bannerUrl.trim() : '';
+    const isHttpUrl = /^https?:\/\/\S+$/i.test(bannerUrl);
+    const isDataImg = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(bannerUrl);
+    if (bannerUrl && !isHttpUrl && !isDataImg) {
+      throw Object.assign(new Error('Banner inválido: envie uma imagem PNG/JPG/WebP/GIF ou URL http(s).'), { status: 400 });
+    }
+    if (bannerUrl.length > 280000) {
+      throw Object.assign(new Error('A imagem do banner excede o tamanho máximo permitido.'), { status: 400 });
+    }
+    out.push({
+      id: typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 64) : crypto.randomUUID(),
+      title,
+      description,
+      bannerUrl,
+    });
+  }
+  return out;
+}
+
 function serializeSettings(doc, guildId = '') {
   return {
     guildId: doc?.guildId || guildId || '',
@@ -49,6 +78,14 @@ function serializeSettings(doc, guildId = '') {
     historyContent: doc?.historyContent || '',
     systemsTitle: (doc?.systemsTitle || DEFAULT_SETTINGS.systemsTitle).trim(),
     systemsContent: doc?.systemsContent || '',
+    systemsList: Array.isArray(doc?.systemsList)
+      ? doc.systemsList.map((s) => ({
+          id: String(s.id || ''),
+          title: s.title || '',
+          description: s.description || '',
+          bannerUrl: s.bannerUrl || '',
+        }))
+      : [],
   };
 }
 
@@ -65,8 +102,10 @@ function validateSettingsInput(body = {}, current = DEFAULT_SETTINGS) {
       : current.systemsTitle;
   const systemsContent =
     typeof body.systemsContent === 'string' ? body.systemsContent.trim().slice(0, 20000) : current.systemsContent;
+  const systemsList =
+    body.systemsList !== undefined ? sanitizeSystemsList(body.systemsList) : current.systemsList || [];
 
-  return { historyTitle, historyContent, systemsTitle, systemsContent };
+  return { historyTitle, historyContent, systemsTitle, systemsContent, systemsList };
 }
 
 async function getRpSettings(guildId) {

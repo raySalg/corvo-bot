@@ -2085,12 +2085,10 @@ async function openRpSettingsModal() {
       const s = sData.settings || {};
       const histTitle = document.getElementById('rp-history-title');
       const histContent = document.getElementById('rp-history-content');
-      const sysTitle = document.getElementById('rp-systems-title');
-      const sysContent = document.getElementById('rp-systems-content');
       if (histTitle) histTitle.value = s.historyTitle || "História — Dragon's Legacy";
       if (histContent) histContent.value = s.historyContent || '';
-      if (sysTitle) sysTitle.value = s.systemsTitle || 'Sistemas';
-      if (sysContent) sysContent.value = s.systemsContent || '';
+      renderRpSystemsList(s.systemsList || []);
+      resetRpSystemForm();
     }
   } catch (err) {
     showToast(err.message, true);
@@ -2270,8 +2268,10 @@ async function saveRpTextSettings(payload, successMsg) {
     if (!res.ok) throw new Error(data.error || 'Erro ao salvar configurações.');
     if (typeof window.refreshPublicRpSettings === 'function') window.refreshPublicRpSettings();
     showToast(successMsg, false, { durationMs: 2000, variant: 'top-success' });
+    return data.settings || true;
   } catch (err) {
     showToast(err.message, true);
+    return null;
   }
 }
 
@@ -2286,15 +2286,131 @@ document.getElementById('rp-history-form')?.addEventListener('submit', (e) => {
   );
 });
 
-document.getElementById('rp-systems-form')?.addEventListener('submit', (e) => {
+let rpSystemsCache = [];
+
+function syncSystemBannerPreview(value) {
+  const url = (value || '').trim();
+  const hasImg = Boolean(url);
+  const prev = document.getElementById('rp-system-banner-preview');
+  const empty = document.getElementById('rp-system-banner-empty');
+  const clearBtn = document.getElementById('rp-system-banner-clear');
+  if (prev) {
+    prev.src = hasImg ? url : '';
+    prev.classList.toggle('hidden', !hasImg);
+  }
+  empty?.classList.toggle('hidden', hasImg);
+  clearBtn?.classList.toggle('hidden', !hasImg);
+}
+
+function resetRpSystemForm() {
+  const idEl = document.getElementById('rp-system-id');
+  const titleEl = document.getElementById('rp-system-title');
+  const descEl = document.getElementById('rp-system-description');
+  const bannerEl = document.getElementById('rp-system-banner');
+  const fileEl = document.getElementById('rp-system-banner-file');
+  const resetBtn = document.getElementById('rp-system-reset');
+  if (idEl) idEl.value = '';
+  if (titleEl) titleEl.value = '';
+  if (descEl) descEl.value = '';
+  if (bannerEl) bannerEl.value = '';
+  if (fileEl) fileEl.value = '';
+  syncSystemBannerPreview('');
+  resetBtn?.classList.add('hidden');
+}
+
+function renderRpSystemsList(list) {
+  rpSystemsCache = Array.isArray(list) ? list : [];
+  const countEl = document.getElementById('rp-systems-count');
+  const listEl = document.getElementById('rp-systems-list');
+  if (countEl) countEl.textContent = String(rpSystemsCache.length);
+  if (!listEl) return;
+
+  listEl.innerHTML = rpSystemsCache
+    .map(
+      (sys) => `
+      <div class="rp-house-row">
+        <div class="rp-house-crest-wrap rp-banner-thumb-wrap">
+          ${sys.bannerUrl ? `<img src="${escapeHtml(sys.bannerUrl)}" alt="" class="rp-house-crest" />` : '<span class="rp-house-crest-placeholder">🖼</span>'}
+        </div>
+        <div class="rp-house-info">
+          <strong>${escapeHtml(sys.title)}</strong>
+          <small>${escapeHtml(sys.description || 'Sem descrição')}</small>
+        </div>
+        <div class="rp-house-actions">
+          <button type="button" class="btn-secondary btn-xs" data-sys-edit="${escapeHtml(sys.id)}">Editar</button>
+          <button type="button" class="btn-secondary btn-xs btn-danger-soft" data-sys-delete="${escapeHtml(sys.id)}">Excluir</button>
+        </div>
+      </div>
+    `,
+    )
+    .join('');
+}
+
+document.getElementById('rp-system-reset')?.addEventListener('click', resetRpSystemForm);
+document.getElementById('rp-system-banner')?.addEventListener('input', (e) => syncSystemBannerPreview(e.target.value));
+document.getElementById('rp-system-banner-clear')?.addEventListener('click', () => {
+  const bannerEl = document.getElementById('rp-system-banner');
+  const fileEl = document.getElementById('rp-system-banner-file');
+  if (bannerEl) bannerEl.value = '';
+  if (fileEl) fileEl.value = '';
+  syncSystemBannerPreview('');
+});
+document.getElementById('rp-system-banner-file')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const dataUrl = await resizeCrestFileToDataUrl(file, 720);
+    const bannerEl = document.getElementById('rp-system-banner');
+    if (bannerEl) bannerEl.value = dataUrl;
+    syncSystemBannerPreview(dataUrl);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+document.getElementById('rp-system-form')?.addEventListener('submit', async (e) => {
   e.preventDefault();
-  saveRpTextSettings(
-    {
-      systemsTitle: document.getElementById('rp-systems-title')?.value || '',
-      systemsContent: document.getElementById('rp-systems-content')?.value || '',
-    },
-    'Sistemas salvos com sucesso!',
-  );
+  const id = document.getElementById('rp-system-id')?.value.trim() || '';
+  const title = document.getElementById('rp-system-title')?.value.trim() || '';
+  const description = document.getElementById('rp-system-description')?.value.trim() || '';
+  const bannerUrl = document.getElementById('rp-system-banner')?.value.trim() || '';
+  if (!title) return;
+
+  const nextList = [...rpSystemsCache];
+  if (id) {
+    const idx = nextList.findIndex((s) => s.id === id);
+    if (idx !== -1) nextList[idx] = { ...nextList[idx], title, description, bannerUrl };
+  } else {
+    nextList.push({ id: `sys-${Date.now()}`, title, description, bannerUrl });
+  }
+
+  const saved = await saveRpTextSettings({ systemsList: nextList }, id ? 'Sistema atualizado!' : 'Sistema salvo com sucesso!');
+  if (saved) {
+    renderRpSystemsList(saved.systemsList || nextList);
+    resetRpSystemForm();
+  }
+});
+
+document.getElementById('rp-systems-list')?.addEventListener('click', async (e) => {
+  const editId = e.target.closest('[data-sys-edit]')?.getAttribute('data-sys-edit');
+  if (editId) {
+    const sys = rpSystemsCache.find((s) => s.id === editId);
+    if (!sys) return;
+    document.getElementById('rp-system-id').value = sys.id;
+    document.getElementById('rp-system-title').value = sys.title;
+    document.getElementById('rp-system-description').value = sys.description || '';
+    document.getElementById('rp-system-banner').value = sys.bannerUrl || '';
+    syncSystemBannerPreview(sys.bannerUrl || '');
+    document.getElementById('rp-system-reset')?.classList.remove('hidden');
+    return;
+  }
+
+  const deleteId = e.target.closest('[data-sys-delete]')?.getAttribute('data-sys-delete');
+  if (deleteId) {
+    const nextList = rpSystemsCache.filter((s) => s.id !== deleteId);
+    const saved = await saveRpTextSettings({ systemsList: nextList }, 'Sistema removido.');
+    if (saved) renderRpSystemsList(saved.systemsList || nextList);
+  }
 });
 
 // Landing Tabs (Mapa, Casas, Sistemas, História)
@@ -2430,6 +2546,25 @@ async function renderPlayableHousesTab() {
 
 window.refreshPlayableHousesTab = renderPlayableHousesTab;
 
+let publicSystemsList = [];
+
+function openSystemDetail(sysId) {
+  const sysTab = document.querySelector('#tab-sistemas .tab-container');
+  const sys = publicSystemsList.find((s) => s.id === sysId);
+  if (!sysTab || !sys) return;
+
+  sysTab.innerHTML = `
+    <button type="button" id="systems-back-btn" class="btn-secondary casas-back-btn">← Voltar para Sistemas</button>
+    <article class="house-page-card">
+      ${sys.bannerUrl ? `<img src="${escapeHtml(sys.bannerUrl)}" alt="${escapeHtml(sys.title)}" class="system-detail-banner" />` : ''}
+      <h2>${escapeHtml(sys.title)}</h2>
+      <div class="lore-content">${sys.description ? escapeHtml(sys.description).replace(/\n/g, '<br />') : 'Sem descrição cadastrada.'}</div>
+    </article>
+  `;
+  triggerTabEnter(sysTab);
+  sysTab.querySelector('#systems-back-btn')?.addEventListener('click', () => renderPublicRpSettings());
+}
+
 async function renderPublicRpSettings() {
   const sysTab = document.querySelector('#tab-sistemas .tab-container');
   const histTab = document.querySelector('#tab-historia .tab-container');
@@ -2447,9 +2582,39 @@ async function renderPublicRpSettings() {
         : `<div class="coming-soon-card"><h2>${escapeHtml(s.historyTitle || "História — Dragon's Legacy")}</h2><p>Crônicas e linha do tempo do servidor em breve.</p></div>`;
     }
     if (sysTab) {
-      sysTab.innerHTML = s.systemsContent
-        ? `<article class="house-page-card"><h2>${escapeHtml(s.systemsTitle || 'Sistemas')}</h2><div class="lore-content">${escapeHtml(s.systemsContent).replace(/\n/g, '<br />')}</div></article>`
-        : `<div class="coming-soon-card"><h2>${escapeHtml(s.systemsTitle || 'Sistemas')}</h2><p>Em breve</p></div>`;
+      publicSystemsList = Array.isArray(s.systemsList) ? s.systemsList : [];
+      if (publicSystemsList.length > 0) {
+        sysTab.innerHTML = `
+          <div class="tab-page-header">
+            <div>
+              <h2>Sistemas</h2>
+              <p>Selecione um sistema para ver suas regras e mecânicas.</p>
+            </div>
+          </div>
+          <div class="systems-cards-grid">
+            ${publicSystemsList
+              .map(
+                (sys) => `
+              <button type="button" class="system-card" data-open-system="${escapeHtml(sys.id)}">
+                <div class="system-card-banner-wrap">
+                  ${sys.bannerUrl ? `<img src="${escapeHtml(sys.bannerUrl)}" alt="${escapeHtml(sys.title)}" class="system-card-banner" />` : '<div class="system-card-banner-placeholder">⚔</div>'}
+                </div>
+                <div class="system-card-body">
+                  <strong>${escapeHtml(sys.title)}</strong>
+                  ${sys.description ? `<p>${escapeHtml(sys.description)}</p>` : ''}
+                </div>
+              </button>
+            `,
+              )
+              .join('')}
+          </div>
+        `;
+        sysTab.querySelectorAll('[data-open-system]').forEach((btn) => {
+          btn.addEventListener('click', () => openSystemDetail(btn.getAttribute('data-open-system')));
+        });
+      } else {
+        sysTab.innerHTML = `<div class="coming-soon-card"><h2>Sistemas</h2><p>Em breve</p></div>`;
+      }
     }
   } catch {
     // ignore
