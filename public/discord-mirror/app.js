@@ -76,6 +76,10 @@ const els = {
   rpHouseMotto: document.getElementById('rp-house-motto'),
   rpHouseSeat: document.getElementById('rp-house-seat'),
   rpHouseCrest: document.getElementById('rp-house-crest'),
+  rpHouseCrestFile: document.getElementById('rp-house-crest-file'),
+  rpHouseCrestPreview: document.getElementById('rp-house-crest-preview'),
+  rpHouseCrestEmpty: document.getElementById('rp-house-crest-empty'),
+  rpHouseCrestClear: document.getElementById('rp-house-crest-clear'),
   rpHouseReset: document.getElementById('rp-house-reset'),
   rpHousesCount: document.getElementById('rp-houses-count'),
   rpHousesList: document.getElementById('rp-houses-list'),
@@ -1845,6 +1849,40 @@ els.messages.addEventListener('scroll', () => {
 
 let rpHousesCache = [];
 
+function syncRpCrestPreview(value) {
+  const url = (value || '').trim();
+  const hasImg = Boolean(url);
+  if (els.rpHouseCrestPreview) {
+    els.rpHouseCrestPreview.src = hasImg ? url : '';
+    els.rpHouseCrestPreview.classList.toggle('hidden', !hasImg);
+  }
+  els.rpHouseCrestEmpty?.classList.toggle('hidden', hasImg);
+  els.rpHouseCrestClear?.classList.toggle('hidden', !hasImg);
+}
+
+function resizeCrestFileToDataUrl(file, maxSize = 256) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Não foi possível ler o arquivo.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Arquivo de imagem inválido.'));
+      img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function resetRpHouseForm() {
   if (!els.rpHouseForm) return;
   els.rpHouseId.value = '';
@@ -1852,7 +1890,9 @@ function resetRpHouseForm() {
   els.rpHouseMotto.value = '';
   els.rpHouseSeat.value = '';
   els.rpHouseCrest.value = '';
+  if (els.rpHouseCrestFile) els.rpHouseCrestFile.value = '';
   els.rpHouseRegion.value = 'stark';
+  syncRpCrestPreview('');
   els.rpHouseReset?.classList.add('hidden');
 }
 
@@ -1905,6 +1945,23 @@ els.rpSettingsModal?.addEventListener('click', (e) => {
   if (e.target.closest('[data-close-rp-settings]')) closeRpSettingsModal();
 });
 els.rpHouseReset?.addEventListener('click', resetRpHouseForm);
+els.rpHouseCrest?.addEventListener('input', () => syncRpCrestPreview(els.rpHouseCrest.value));
+els.rpHouseCrestClear?.addEventListener('click', () => {
+  if (els.rpHouseCrest) els.rpHouseCrest.value = '';
+  if (els.rpHouseCrestFile) els.rpHouseCrestFile.value = '';
+  syncRpCrestPreview('');
+});
+els.rpHouseCrestFile?.addEventListener('change', async () => {
+  const file = els.rpHouseCrestFile.files?.[0];
+  if (!file) return;
+  try {
+    const dataUrl = await resizeCrestFileToDataUrl(file, 256);
+    if (els.rpHouseCrest) els.rpHouseCrest.value = dataUrl;
+    syncRpCrestPreview(dataUrl);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
 
 els.rpHouseForm?.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -1946,6 +2003,7 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     els.rpHouseMotto.value = house.motto || '';
     els.rpHouseSeat.value = house.seat || '';
     els.rpHouseCrest.value = house.crestUrl || '';
+    syncRpCrestPreview(house.crestUrl || '');
     els.rpHouseReset?.classList.remove('hidden');
     return;
   }

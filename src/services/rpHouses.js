@@ -62,8 +62,13 @@ function validateRpHouseInput(body = {}) {
   if (!VALID_REGION_IDS.has(regionId)) {
     throw Object.assign(new Error('Selecione uma localidade/região válida do mapa.'), { status: 400 });
   }
-  if (crestUrl && !/^https?:\/\/\S+$/i.test(crestUrl)) {
-    throw Object.assign(new Error('O ícone/brasão deve ser uma URL http:// ou https:// válida.'), { status: 400 });
+  const isHttpUrl = /^https?:\/\/\S+$/i.test(crestUrl);
+  const isDataImg = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(crestUrl);
+  if (crestUrl && !isHttpUrl && !isDataImg) {
+    throw Object.assign(new Error('Envie um arquivo de imagem válido (PNG, JPG, WebP ou GIF) ou uma URL http(s).'), { status: 400 });
+  }
+  if (crestUrl.length > 280000) {
+    throw Object.assign(new Error('A imagem do brasão excede o tamanho máximo permitido.'), { status: 400 });
   }
 
   return {
@@ -71,7 +76,7 @@ function validateRpHouseInput(body = {}) {
     motto: motto.slice(0, 160),
     seat: seat.slice(0, 80),
     regionId,
-    crestUrl: crestUrl.slice(0, 500),
+    crestUrl,
   };
 }
 

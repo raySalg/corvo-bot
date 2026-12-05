@@ -914,7 +914,7 @@ function createDiscordMirrorRouter(client) {
 }
 
 function mountDiscordMirror(app, client) {
-  app.use(express.json({ limit: '32kb' }));
+  app.use(express.json({ limit: '512kb' }));
   app.use(createDiscordMirrorRouter(client));
   app.use(express.static(PUBLIC_DIR));
 

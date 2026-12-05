@@ -748,10 +748,21 @@
                 <span>Sede / Castelo</span>
                 <input id="rp-house-seat" type="text" maxlength="80" placeholder="Ex.: Pedra do Dragão" />
               </label>
-              <label class="field rp-field-full">
-                <span>Ícone / Brasão (URL da imagem)</span>
-                <input id="rp-house-crest" type="url" maxlength="500" placeholder="https://.../brasao.png" />
-              </label>
+              <div class="field rp-field-full">
+                <span>Ícone / Brasão (Arquivo ou URL)</span>
+                <div class="rp-crest-upload-row">
+                  <div class="rp-crest-preview-box">
+                    <img id="rp-house-crest-preview" class="rp-crest-preview hidden" alt="Prévia do brasão" />
+                    <span id="rp-house-crest-empty" class="rp-house-crest-placeholder">⚔</span>
+                  </div>
+                  <label class="btn-secondary rp-file-btn">
+                    Enviar imagem
+                    <input id="rp-house-crest-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+                  </label>
+                  <input id="rp-house-crest" type="text" maxlength="280000" placeholder="Ou cole uma URL (https://.../brasao.png)" />
+                  <button type="button" id="rp-house-crest-clear" class="btn-secondary btn-xs hidden" title="Remover brasão">&times;</button>
+                </div>
+              </div>
             </div>
             <div class="modal-actions">
               <button type="button" id="rp-house-reset" class="btn-secondary hidden">Cancelar edição</button>
