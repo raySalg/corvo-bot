@@ -83,7 +83,9 @@ const els = {
   rpHouseCrestPreview: document.getElementById('rp-house-crest-preview'),
   rpHouseCrestEmpty: document.getElementById('rp-house-crest-empty'),
   rpHouseCrestClear: document.getElementById('rp-house-crest-clear'),
+  rpHousePlayable: document.getElementById('rp-house-playable'),
   rpHouseReset: document.getElementById('rp-house-reset'),
+  rpHousesFilter: document.getElementById('rp-houses-filter'),
   rpHousesCount: document.getElementById('rp-houses-count'),
   rpHousesList: document.getElementById('rp-houses-list'),
   scheduleModal: document.getElementById('schedule-modal'),
@@ -1963,35 +1965,86 @@ function resetRpHouseForm() {
   els.rpHouseCrest.value = '';
   if (els.rpHouseCrestFile) els.rpHouseCrestFile.value = '';
   if (els.rpHouseLocationSearch) els.rpHouseLocationSearch.value = '';
+  if (els.rpHousePlayable) els.rpHousePlayable.checked = false;
   els.rpHouseRegion.value = 'stark';
   populateRpLocationOptions('', '');
   syncRpCrestPreview('');
   els.rpHouseReset?.classList.add('hidden');
 }
 
+function buildCombinedRpHousesList(savedHouses) {
+  const saved = Array.isArray(savedHouses) ? savedHouses : [];
+  const overriddenLocations = new Set(saved.map((h) => h.locationId).filter(Boolean));
+  const data = window.WESTEROS_DATA;
+  const combined = saved.map((h) => ({ ...h, isSaved: true }));
+
+  if (data?.vassalHouses) {
+    for (const v of data.vassalHouses) {
+      if (overriddenLocations.has(v.id)) continue;
+      combined.push({
+        id: '',
+        vassalId: v.id,
+        name: v.name,
+        lord: '',
+        motto: '',
+        crestUrl: '',
+        regionId: v.regionId,
+        locationId: v.id,
+        seat: v.seat,
+        playable: false,
+        isSaved: false,
+      });
+    }
+  }
+  return combined;
+}
+
 function renderRpHousesList(houses) {
   rpHousesCache = Array.isArray(houses) ? houses : [];
-  if (els.rpHousesCount) els.rpHousesCount.textContent = String(rpHousesCache.length);
+  const combined = buildCombinedRpHousesList(rpHousesCache);
+  const q = (els.rpHousesFilter?.value || '').trim().toLowerCase();
+  const regionNames = new Map((window.WESTEROS_DATA?.greatHouses || []).map((g) => [g.id, g.regionName]));
+
+  const filtered = q
+    ? combined.filter((h) => {
+        const regName = regionNames.get(h.regionId) || h.regionId;
+        return (
+          h.name.toLowerCase().includes(q) ||
+          (h.seat || '').toLowerCase().includes(q) ||
+          (h.lord || '').toLowerCase().includes(q) ||
+          regName.toLowerCase().includes(q)
+        );
+      })
+    : combined;
+
+  if (els.rpHousesCount) els.rpHousesCount.textContent = String(filtered.length);
   if (!els.rpHousesList) return;
 
-  els.rpHousesList.innerHTML = rpHousesCache
-    .map(
-      (h) => `
+  els.rpHousesList.innerHTML = filtered
+    .map((h) => {
+      const regName = regionNames.get(h.regionId) || h.regionId;
+      const editAttr = h.isSaved
+        ? `data-rp-edit="${escapeHtml(h.id)}"`
+        : `data-rp-edit-vassal="${escapeHtml(h.vassalId)}"`;
+      return `
       <div class="rp-house-row">
         <div class="rp-house-crest-wrap">
           ${h.crestUrl ? `<img src="${escapeHtml(h.crestUrl)}" alt="" class="rp-house-crest" />` : '<span class="rp-house-crest-placeholder">⚔</span>'}
         </div>
         <div class="rp-house-info">
-          <strong>${escapeHtml(h.name)}</strong>
-          <small>${escapeHtml(h.seat || h.regionId)}${h.lord ? ` · Lorde: ${escapeHtml(h.lord)}` : ''}${h.motto ? ` · "${escapeHtml(h.motto)}"` : ''}</small>
+          <div class="rp-house-title-line">
+            <strong>${escapeHtml(h.name)}</strong>
+            ${h.playable ? '<span class="rp-playable-badge">Jogável</span>' : ''}
+          </div>
+          <small>${escapeHtml(h.seat || regName)} · ${escapeHtml(regName)}${h.lord ? ` · Lorde: ${escapeHtml(h.lord)}` : ''}${h.motto ? ` · "${escapeHtml(h.motto)}"` : ''}</small>
         </div>
         <div class="rp-house-actions">
-          <button type="button" class="btn-secondary btn-xs" data-rp-edit="${escapeHtml(h.id)}">Editar</button>
-          <button type="button" class="btn-secondary btn-xs btn-danger-soft" data-rp-delete="${escapeHtml(h.id)}">Excluir</button>
+          <button type="button" class="btn-secondary btn-xs" ${editAttr}>Editar</button>
+          ${h.isSaved ? `<button type="button" class="btn-secondary btn-xs btn-danger-soft" data-rp-delete="${escapeHtml(h.id)}">Excluir</button>` : ''}
         </div>
       </div>
-    `,
-    )
+    `;
+    })
     .join('');
 }
 
@@ -2017,6 +2070,7 @@ els.rpSettingsBtn?.addEventListener('click', openRpSettingsModal);
 els.rpSettingsModal?.addEventListener('click', (e) => {
   if (e.target.closest('[data-close-rp-settings]')) closeRpSettingsModal();
 });
+els.rpHousesFilter?.addEventListener('input', () => renderRpHousesList(rpHousesCache));
 els.rpHouseReset?.addEventListener('click', resetRpHouseForm);
 els.rpHouseLocationSearch?.addEventListener('input', () => {
   const prev = els.rpHouseLocation?.value || '';
@@ -2064,6 +2118,7 @@ els.rpHouseForm?.addEventListener('submit', async (e) => {
     motto: els.rpHouseMotto.value.trim(),
     seat: els.rpHouseSeat.value.trim(),
     crestUrl: els.rpHouseCrest.value.trim(),
+    playable: Boolean(els.rpHousePlayable?.checked),
   };
   try {
     const url = id ? `/api/rp-houses/${encodeURIComponent(id)}` : '/api/rp-houses';
@@ -2100,7 +2155,27 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     els.rpHouseMotto.value = house.motto || '';
     els.rpHouseSeat.value = house.seat || '';
     els.rpHouseCrest.value = house.crestUrl || '';
+    if (els.rpHousePlayable) els.rpHousePlayable.checked = Boolean(house.playable);
     syncRpCrestPreview(house.crestUrl || '');
+    els.rpHouseReset?.classList.remove('hidden');
+    return;
+  }
+
+  const vassalId = e.target.closest('[data-rp-edit-vassal]')?.getAttribute('data-rp-edit-vassal');
+  if (vassalId) {
+    const v = window.WESTEROS_DATA?.vassalHouses?.find((item) => item.id === vassalId);
+    if (!v) return;
+    els.rpHouseId.value = '';
+    els.rpHouseName.value = v.name;
+    els.rpHouseRegion.value = v.regionId;
+    if (els.rpHouseLocationSearch) els.rpHouseLocationSearch.value = '';
+    populateRpLocationOptions('', v.id);
+    if (els.rpHouseLord) els.rpHouseLord.value = '';
+    els.rpHouseMotto.value = '';
+    els.rpHouseSeat.value = v.seat || '';
+    els.rpHouseCrest.value = '';
+    if (els.rpHousePlayable) els.rpHousePlayable.checked = false;
+    syncRpCrestPreview('');
     els.rpHouseReset?.classList.remove('hidden');
     return;
   }

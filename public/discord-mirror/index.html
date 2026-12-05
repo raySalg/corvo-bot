@@ -778,6 +778,12 @@
                   <button type="button" id="rp-house-crest-clear" class="btn-secondary btn-xs hidden" title="Remover brasão">&times;</button>
                 </div>
               </div>
+              <div class="field rp-field-full">
+                <label class="rp-playable-check">
+                  <input id="rp-house-playable" type="checkbox" />
+                  <span>Casa jogável (disponível para jogadores no RP)</span>
+                </label>
+              </div>
             </div>
             <div class="modal-actions">
               <button type="button" id="rp-house-reset" class="btn-secondary hidden">Cancelar edição</button>
@@ -786,7 +792,10 @@
           </form>
 
           <div class="rp-houses-list-wrap">
-            <h4>Casas cadastradas (<span id="rp-houses-count">0</span>)</h4>
+            <div class="rp-houses-list-header">
+              <h4>Casas do mapa (<span id="rp-houses-count">0</span>)</h4>
+              <input id="rp-houses-filter" type="search" placeholder="Filtrar por nome, sede ou região…" />
+            </div>
             <div id="rp-houses-list" class="rp-houses-list"></div>
           </div>
         </div>

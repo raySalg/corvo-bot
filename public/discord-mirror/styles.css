@@ -3050,3 +3050,59 @@ button:not(:disabled):active,
 .toast.is-top-success.is-visible {
   transform: translateY(0);
 }
+
+.rp-playable-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: #e6dfd3;
+  cursor: pointer;
+}
+
+.rp-houses-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.rp-houses-list-header h4 {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.rp-houses-list-header input[type="search"] {
+  flex: 1;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--input-bg);
+  color: var(--text-normal);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+}
+
+.rp-house-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rp-playable-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(35, 165, 89, 0.2);
+  border: 1px solid rgba(35, 165, 89, 0.55);
+  color: #7ee2a8;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}

@@ -686,6 +686,7 @@
           : 'Essos';
       const seat = activeVassal ? replacingVassalRp?.seat || activeVassal.seat : primaryRp?.seat || house?.seat || '—';
       const lord = activeVassal ? replacingVassalRp?.lord || '' : primaryRp?.lord || '';
+      const isPlayable = activeVassal ? Boolean(replacingVassalRp?.playable) : Boolean(primaryRp?.playable);
       const motto = activeVassal ? replacingVassalRp?.motto || '' : primaryRp?.motto || house?.motto || '';
       const crestUrl = activeVassal ? replacingVassalRp?.crestUrl || '' : primaryRp?.crestUrl || '';
       const color = house ? house.color : essosRegion.color;
@@ -702,7 +703,7 @@
                 <div class="detail-rp-card">
                   ${rh.crestUrl ? `<img src="${rh.crestUrl}" alt="" class="detail-rp-crest" />` : `<span class="detail-rp-crest-fallback" style="background:${color}">⚔</span>`}
                   <div class="detail-rp-text">
-                    <strong>${rh.name}</strong>
+                    <strong>${rh.name} ${rh.playable ? '<span class="rp-playable-badge">Jogável</span>' : ''}</strong>
                     ${rh.lord ? `<small>Lorde atual: ${rh.lord}</small>` : ''}
                     ${rh.seat ? `<small>${rh.seat}</small>` : ''}
                     ${rh.motto ? `<em>"${rh.motto}"</em>` : ''}
@@ -720,7 +721,7 @@
           <div class="detail-head-title-row">
             ${crestUrl ? `<img src="${crestUrl}" alt="" class="detail-crest-img" />` : `<span class="detail-swatch" style="background: ${color}"></span>`}
             <div>
-              <h3>${title}</h3>
+              <h3>${title} ${isPlayable ? '<span class="rp-playable-badge">Jogável</span>' : ''}</h3>
               <p class="detail-lord">Lorde atual: <strong>${lord || 'Não definido'}</strong></p>
               <p class="detail-subtitle">${subtitle}</p>
             </div>

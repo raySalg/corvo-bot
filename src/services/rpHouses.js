@@ -84,6 +84,7 @@ function validateRpHouseInput(body = {}) {
     regionId,
     locationId: locationId.slice(0, 60),
     crestUrl,
+    playable: Boolean(body.playable),
   };
 }
 
@@ -98,6 +99,7 @@ function serializeDoc(doc) {
     regionId: doc.regionId,
     locationId: doc.locationId || '',
     seat: doc.seat || '',
+    playable: Boolean(doc.playable),
   };
 }
 
