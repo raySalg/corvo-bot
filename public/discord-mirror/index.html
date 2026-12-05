@@ -26,6 +26,13 @@
           </div>
         </div>
 
+        <nav class="landing-nav" role="tablist" aria-label="Seções">
+          <button type="button" class="landing-tab-btn is-active" data-landing-tab="mapa">Mapa</button>
+          <button type="button" class="landing-tab-btn" data-landing-tab="casas">Casas</button>
+          <button type="button" class="landing-tab-btn" data-landing-tab="sistemas">Sistemas</button>
+          <button type="button" class="landing-tab-btn" data-landing-tab="historia">História</button>
+        </nav>
+
         <div class="landing-search">
           <input
             id="map-search-input"
@@ -90,6 +97,41 @@
         </div>
 
         <div id="map-tooltip" class="map-tooltip hidden" role="tooltip"></div>
+      </div>
+
+      <!-- Aba: Casas Jogáveis -->
+      <div id="tab-casas" class="landing-tab-page hidden">
+        <div id="casas-list-view" class="tab-container">
+          <div class="tab-page-header">
+            <div>
+              <h2>Casas Jogáveis</h2>
+              <p>Selecione uma casa disponível no RP para ver sua história, lordes, vagas e árvore genealógica.</p>
+            </div>
+          </div>
+          <div id="playable-houses-grid" class="playable-houses-grid"></div>
+        </div>
+
+        <div id="casas-detail-view" class="tab-container hidden"></div>
+      </div>
+
+      <!-- Aba: Sistemas -->
+      <div id="tab-sistemas" class="landing-tab-page hidden">
+        <div class="tab-container">
+          <div class="coming-soon-card">
+            <h2>Sistemas</h2>
+            <p>Em breve</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Aba: História -->
+      <div id="tab-historia" class="landing-tab-page hidden">
+        <div class="tab-container">
+          <div class="coming-soon-card">
+            <h2>História — Dragon's Legacy</h2>
+            <p>Crônicas e linha do tempo do servidor em breve.</p>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -763,6 +805,22 @@
               <label class="field">
                 <span>Sede / Castelo</span>
                 <input id="rp-house-seat" type="text" maxlength="80" placeholder="Ex.: Pedra do Dragão" />
+              </label>
+              <label class="field">
+                <span>Quantidade de vagas</span>
+                <input id="rp-house-slots" type="text" maxlength="40" placeholder="Ex.: 3 vagas (ou 2/5)" />
+              </label>
+              <label class="field rp-field-full">
+                <span>Descrição breve</span>
+                <textarea id="rp-house-description" rows="2" maxlength="1200" placeholder="Resumo da casa, cultura e papel no RP…"></textarea>
+              </label>
+              <label class="field rp-field-full">
+                <span>Lordes anteriores</span>
+                <textarea id="rp-house-previous-lords" rows="2" maxlength="600" placeholder="Ex.: Rickard Stark, Torrhen Stark, Cregan Stark…"></textarea>
+              </label>
+              <label class="field rp-field-full">
+                <span>Árvore genealógica</span>
+                <textarea id="rp-house-family-tree" rows="4" maxlength="3000" placeholder="Ex.:&#10;Lorde Rickard Stark&#10;  ├─ Brandon Stark&#10;  ├─ Eddard Stark (Atual)&#10;  └─ Benjen Stark"></textarea>
               </label>
               <div class="field rp-field-full">
                 <span>Ícone / Brasão (Arquivo ou URL)</span>

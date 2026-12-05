@@ -78,6 +78,10 @@ const els = {
   rpHouseLord: document.getElementById('rp-house-lord'),
   rpHouseMotto: document.getElementById('rp-house-motto'),
   rpHouseSeat: document.getElementById('rp-house-seat'),
+  rpHouseSlots: document.getElementById('rp-house-slots'),
+  rpHouseDescription: document.getElementById('rp-house-description'),
+  rpHousePreviousLords: document.getElementById('rp-house-previous-lords'),
+  rpHouseFamilyTree: document.getElementById('rp-house-family-tree'),
   rpHouseCrest: document.getElementById('rp-house-crest'),
   rpHouseCrestFile: document.getElementById('rp-house-crest-file'),
   rpHouseCrestPreview: document.getElementById('rp-house-crest-preview'),
@@ -1963,6 +1967,10 @@ function resetRpHouseForm() {
   if (els.rpHouseLord) els.rpHouseLord.value = '';
   els.rpHouseMotto.value = '';
   els.rpHouseSeat.value = '';
+  if (els.rpHouseSlots) els.rpHouseSlots.value = '';
+  if (els.rpHouseDescription) els.rpHouseDescription.value = '';
+  if (els.rpHousePreviousLords) els.rpHousePreviousLords.value = '';
+  if (els.rpHouseFamilyTree) els.rpHouseFamilyTree.value = '';
   els.rpHouseCrest.value = '';
   if (els.rpHouseCrestFile) els.rpHouseCrestFile.value = '';
   if (els.rpHouseLocationSearch) els.rpHouseLocationSearch.value = '';
@@ -2120,6 +2128,10 @@ els.rpHouseForm?.addEventListener('submit', async (e) => {
     lord: els.rpHouseLord?.value.trim() || '',
     motto: els.rpHouseMotto.value.trim(),
     seat: els.rpHouseSeat.value.trim(),
+    slots: els.rpHouseSlots?.value.trim() || '',
+    description: els.rpHouseDescription?.value.trim() || '',
+    previousLords: els.rpHousePreviousLords?.value.trim() || '',
+    familyTree: els.rpHouseFamilyTree?.value.trimEnd() || '',
     crestUrl: els.rpHouseCrest.value.trim(),
     playable: Boolean(els.rpHousePlayable?.checked),
     sovereign: Boolean(els.rpHouseSovereign?.checked),
@@ -2136,6 +2148,7 @@ els.rpHouseForm?.addEventListener('submit', async (e) => {
     renderRpHousesList(data.houses);
     resetRpHouseForm();
     if (typeof window.refreshWesterosRpHouses === 'function') window.refreshWesterosRpHouses();
+    if (typeof window.refreshPlayableHousesTab === 'function') window.refreshPlayableHousesTab();
     showToast(id ? 'Casa atualizada com sucesso!' : 'Casa salva com sucesso!', false, {
       durationMs: 2000,
       variant: 'top-success',
@@ -2158,6 +2171,10 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     if (els.rpHouseLord) els.rpHouseLord.value = house.lord || '';
     els.rpHouseMotto.value = house.motto || '';
     els.rpHouseSeat.value = house.seat || '';
+    if (els.rpHouseSlots) els.rpHouseSlots.value = house.slots || '';
+    if (els.rpHouseDescription) els.rpHouseDescription.value = house.description || '';
+    if (els.rpHousePreviousLords) els.rpHousePreviousLords.value = house.previousLords || '';
+    if (els.rpHouseFamilyTree) els.rpHouseFamilyTree.value = house.familyTree || '';
     els.rpHouseCrest.value = house.crestUrl || '';
     if (els.rpHouseSovereign) els.rpHouseSovereign.checked = Boolean(house.sovereign);
     if (els.rpHousePlayable) els.rpHousePlayable.checked = Boolean(house.playable);
@@ -2178,6 +2195,10 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     if (els.rpHouseLord) els.rpHouseLord.value = '';
     els.rpHouseMotto.value = '';
     els.rpHouseSeat.value = v.seat || '';
+    if (els.rpHouseSlots) els.rpHouseSlots.value = '';
+    if (els.rpHouseDescription) els.rpHouseDescription.value = '';
+    if (els.rpHousePreviousLords) els.rpHousePreviousLords.value = '';
+    if (els.rpHouseFamilyTree) els.rpHouseFamilyTree.value = '';
     els.rpHouseCrest.value = '';
     if (els.rpHouseSovereign) els.rpHouseSovereign.checked = false;
     if (els.rpHousePlayable) els.rpHousePlayable.checked = false;
@@ -2195,6 +2216,7 @@ els.rpHousesList?.addEventListener('click', async (e) => {
       if (!res.ok) throw new Error(data.error || 'Erro ao remover casa.');
       renderRpHousesList(data.houses);
       if (typeof window.refreshWesterosRpHouses === 'function') window.refreshWesterosRpHouses();
+    if (typeof window.refreshPlayableHousesTab === 'function') window.refreshPlayableHousesTab();
       showToast('Casa removida.');
     } catch (err) {
       showToast(err.message, true);
@@ -2202,4 +2224,172 @@ els.rpHousesList?.addEventListener('click', async (e) => {
   }
 });
 
+// Landing Tabs (Mapa, Casas, Sistemas, História)
+let publicPlayableHouses = [];
+
+function getRegionLabel(regionId) {
+  if (!regionId || regionId === 'none') return 'Sem território';
+  const great = window.WESTEROS_DATA?.greatHouses?.find((g) => g.id === regionId);
+  if (great) return great.regionName;
+  const essos = window.WESTEROS_DATA?.essosRegions?.find((e) => e.id === regionId);
+  return essos ? essos.name : regionId;
+}
+
+function openPlayableHouseDetail(houseId) {
+  const listView = document.getElementById('casas-list-view');
+  const detailView = document.getElementById('casas-detail-view');
+  const house = publicPlayableHouses.find((h) => h.id === houseId);
+  if (!listView || !detailView || !house) return;
+
+  const regionLabel = getRegionLabel(house.regionId);
+  detailView.innerHTML = `
+    <button type="button" id="casas-back-btn" class="btn-secondary casas-back-btn">← Voltar para Casas</button>
+    <article class="house-page-card">
+      <header class="house-page-header">
+        <div class="house-page-crest-wrap">
+          ${house.crestUrl ? `<img src="${escapeHtml(house.crestUrl)}" alt="${escapeHtml(house.name)}" class="house-page-crest" />` : '<span class="rp-house-crest-placeholder">⚔</span>'}
+        </div>
+        <div class="house-page-title-block">
+          <div class="house-page-badges">
+            ${house.sovereign ? '<span class="rp-sovereign-badge">Soberana</span>' : ''}
+            <span class="rp-playable-badge">Jogável</span>
+          </div>
+          <h2>${escapeHtml(house.name)}</h2>
+          <p class="house-page-sub">${escapeHtml(regionLabel)}${house.seat ? ` · ${escapeHtml(house.seat)}` : ''}</p>
+          ${house.motto ? `<p class="house-page-motto">"${escapeHtml(house.motto)}"</p>` : ''}
+        </div>
+      </header>
+
+      <div class="house-page-stats">
+        <div class="house-stat-box">
+          <span>Lorde atual</span>
+          <strong>${escapeHtml(house.lord || 'Não definido')}</strong>
+        </div>
+        <div class="house-stat-box">
+          <span>Quantidade de vagas</span>
+          <strong>${escapeHtml(house.slots || 'Não informado')}</strong>
+        </div>
+        <div class="house-stat-box">
+          <span>Sede / Localidade</span>
+          <strong>${escapeHtml(house.seat || regionLabel)}</strong>
+        </div>
+      </div>
+
+      <section class="house-page-section">
+        <h3>Descrição breve</h3>
+        <p>${house.description ? escapeHtml(house.description).replace(/\n/g, '<br />') : 'Nenhuma descrição cadastrada.'}</p>
+      </section>
+
+      <section class="house-page-section">
+        <h3>Lordes anteriores</h3>
+        <p>${house.previousLords ? escapeHtml(house.previousLords).replace(/\n/g, '<br />') : 'Nenhum lorde anterior registrado.'}</p>
+      </section>
+
+      <section class="house-page-section">
+        <h3>Árvore genealógica</h3>
+        ${
+          house.familyTree
+            ? `<pre class="family-tree-box">${escapeHtml(house.familyTree)}</pre>`
+            : '<p>Árvore genealógica ainda não cadastrada.</p>'
+        }
+      </section>
+    </article>
+  `;
+
+  listView.classList.add('hidden');
+  detailView.classList.remove('hidden');
+  detailView.querySelector('#casas-back-btn')?.addEventListener('click', () => {
+    detailView.classList.add('hidden');
+    listView.classList.remove('hidden');
+  });
+}
+
+async function renderPlayableHousesTab() {
+  const grid = document.getElementById('playable-houses-grid');
+  const listView = document.getElementById('casas-list-view');
+  const detailView = document.getElementById('casas-detail-view');
+  if (!grid) return;
+
+  try {
+    const res = await fetch('/api/public/rp-houses', { cache: 'no-store' });
+    const data = await res.json();
+    const houses = Array.isArray(data.houses) ? data.houses : [];
+    publicPlayableHouses = houses.filter((h) => h.playable);
+  } catch {
+    publicPlayableHouses = [];
+  }
+
+  detailView?.classList.add('hidden');
+  listView?.classList.remove('hidden');
+
+  if (publicPlayableHouses.length === 0) {
+    grid.innerHTML = '<div class="coming-soon-card"><p>Nenhuma casa marcada como jogável no momento.</p></div>';
+    return;
+  }
+
+  grid.innerHTML = publicPlayableHouses
+    .map((h) => {
+      const reg = getRegionLabel(h.regionId);
+      return `
+        <button type="button" class="playable-house-card" data-open-house="${escapeHtml(h.id)}">
+          <div class="playable-card-crest-wrap">
+            ${h.crestUrl ? `<img src="${escapeHtml(h.crestUrl)}" alt="" class="playable-card-crest" />` : '<span class="rp-house-crest-placeholder">⚔</span>'}
+          </div>
+          <div class="playable-card-body">
+            <div class="rp-house-title-line">
+              <strong>${escapeHtml(h.name)}</strong>
+              ${h.sovereign ? '<span class="rp-sovereign-badge">Soberana</span>' : ''}
+            </div>
+            <small>${escapeHtml(reg)}${h.seat ? ` · ${escapeHtml(h.seat)}` : ''}</small>
+            ${h.description ? `<p class="playable-card-desc">${escapeHtml(h.description)}</p>` : ''}
+            <div class="playable-card-meta">
+              <span>Lorde: ${escapeHtml(h.lord || 'Não definido')}</span>
+              ${h.slots ? `<span class="rp-playable-badge">${escapeHtml(h.slots)}</span>` : ''}
+            </div>
+          </div>
+        </button>
+      `;
+    })
+    .join('');
+}
+
+window.refreshPlayableHousesTab = renderPlayableHousesTab;
+
+function initLandingTabs() {
+  const btns = document.querySelectorAll('[data-landing-tab]');
+  const mapWrap = document.querySelector('.landing-map-wrap');
+  const searchBox = document.querySelector('.landing-search');
+  const pages = {
+    casas: document.getElementById('tab-casas'),
+    sistemas: document.getElementById('tab-sistemas'),
+    historia: document.getElementById('tab-historia'),
+  };
+
+  btns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.landingTab;
+      btns.forEach((b) => b.classList.toggle('is-active', b === btn));
+
+      const isMap = target === 'mapa';
+      mapWrap?.classList.toggle('hidden', !isMap);
+      searchBox?.classList.toggle('hidden', !isMap);
+
+      for (const [key, el] of Object.entries(pages)) {
+        el?.classList.toggle('hidden', key !== target);
+      }
+
+      if (target === 'casas') {
+        renderPlayableHousesTab();
+      }
+    });
+  });
+
+  document.getElementById('playable-houses-grid')?.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-open-house]');
+    if (!card) return;
+    openPlayableHouseDetail(card.getAttribute('data-open-house'));
+  });
+}
+
+initLandingTabs();
 bootstrap();

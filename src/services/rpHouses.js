@@ -134,6 +134,10 @@ function validateRpHouseInput(body = {}) {
   const regionId = typeof body.regionId === 'string' ? body.regionId.trim() : '';
   const locationId = typeof body.locationId === 'string' ? body.locationId.trim() : '';
   const crestUrl = typeof body.crestUrl === 'string' ? body.crestUrl.trim() : '';
+  const description = typeof body.description === 'string' ? body.description.trim() : '';
+  const previousLords = typeof body.previousLords === 'string' ? body.previousLords.trim() : '';
+  const slots = typeof body.slots === 'string' ? body.slots.trim() : '';
+  const familyTree = typeof body.familyTree === 'string' ? body.familyTree.trimEnd() : '';
 
   if (!name || name.length > 80) {
     throw Object.assign(new Error('Informe um nome válido para a casa (máx. 80 caracteres).'), { status: 400 });
@@ -163,6 +167,10 @@ function validateRpHouseInput(body = {}) {
     crestUrl,
     playable: Boolean(body.playable),
     sovereign: Boolean(body.sovereign),
+    description: description.slice(0, 1200),
+    previousLords: previousLords.slice(0, 600),
+    slots: slots.slice(0, 40),
+    familyTree: familyTree.slice(0, 3000),
   };
 }
 
@@ -187,6 +195,10 @@ function serializeDoc(doc) {
     seat: doc.seat || '',
     playable: Boolean(doc.playable),
     sovereign: doc.sovereign === undefined ? isLegacyDefaultSovereign(doc) : Boolean(doc.sovereign),
+    description: doc.description || '',
+    previousLords: doc.previousLords || '',
+    slots: doc.slots || '',
+    familyTree: doc.familyTree || '',
   };
 }
 

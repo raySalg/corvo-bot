@@ -12,6 +12,10 @@ const rpHouseSchema = new mongoose.Schema(
     seat: { type: String, default: '', trim: true, maxlength: 80 },
     playable: { type: Boolean, default: false },
     sovereign: { type: Boolean, default: false },
+    description: { type: String, default: '', trim: true, maxlength: 1200 },
+    previousLords: { type: String, default: '', trim: true, maxlength: 600 },
+    slots: { type: String, default: '', trim: true, maxlength: 40 },
+    familyTree: { type: String, default: '', trim: true, maxlength: 3000 },
   },
   { timestamps: true },
 );
