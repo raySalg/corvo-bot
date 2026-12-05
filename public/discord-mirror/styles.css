@@ -3127,3 +3127,9 @@ button:not(:disabled):active,
   text-transform: uppercase;
   vertical-align: middle;
 }
+
+.region-house-label.is-playable-label,
+.essos-label.is-playable-label,
+.vassal-label.is-playable-label {
+  fill: #f5cd58;
+}

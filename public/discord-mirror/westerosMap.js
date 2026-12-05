@@ -108,6 +108,7 @@
           const lbl = g.querySelector('.region-house-label');
           if (lbl && base) {
             lbl.textContent = base.regionName;
+            lbl.classList.toggle('is-playable-label', sov.status === 'sovereign' && Boolean(sov.house?.playable));
             updateCrestBesideLabel(g, lbl, sov.status === 'sovereign' ? sov.house?.crestUrl || '' : '', 18, 3);
           }
         }
@@ -116,7 +117,10 @@
         for (const [id, g] of essosLabelGroups) {
           const sov = getRegionSovereignState(id);
           const lbl = g.querySelector('.essos-label');
-          if (lbl) updateCrestBesideLabel(g, lbl, sov.status === 'sovereign' ? sov.house?.crestUrl || '' : '', 20, 4);
+          if (lbl) {
+            lbl.classList.toggle('is-playable-label', sov.status === 'sovereign' && Boolean(sov.house?.playable));
+            updateCrestBesideLabel(g, lbl, sov.status === 'sovereign' ? sov.house?.crestUrl || '' : '', 20, 4);
+          }
         }
       }
       if (typeof vassalNodes !== 'undefined') {
@@ -126,6 +130,7 @@
           const lbl = g.querySelector('.vassal-label');
           if (lbl && base) {
             lbl.textContent = rep?.seat || base.seat;
+            lbl.classList.toggle('is-playable-label', Boolean(rep?.playable));
             updateCrestBesideLabel(g, lbl, rep?.crestUrl || base.crestUrl || '', 13, 2);
           }
         }

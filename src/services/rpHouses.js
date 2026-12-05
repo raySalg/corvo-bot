@@ -26,10 +26,10 @@ const DEFAULT_RP_HOUSES = [
   { id: 'default-arryn', name: "Casa Arryn", motto: "Tão Alto Como a Honra", crestUrl: "https://wiki.geloefogo.com/images/9/95/Casa_Arryn_do_Ninho_da_%C3%81guia.png", regionId: 'arryn', locationId: '', seat: "Ninho da Águia", sovereign: true, isDefault: true },
   { id: 'default-tully', name: "Casa Tully", motto: "Família, Dever, Honra", crestUrl: "https://wiki.geloefogo.com/images/7/7f/Tully_de_Correrrio.png", regionId: 'tully', locationId: '', seat: "Correrrio", sovereign: true, isDefault: true },
   { id: 'default-greyjoy', name: "Casa Greyjoy", motto: "Nós Não Semeamos", crestUrl: "https://wiki.geloefogo.com/images/4/42/Greyjoy_de_Pyke.png", regionId: 'greyjoy', locationId: '', seat: "Pyke", sovereign: true, isDefault: true },
-  { id: 'default-lannister', name: "Casa Lannister", motto: "Ouça-me Rugir!", crestUrl: "https://wiki.geloefogo.com/images/c/c0/CLannister_de_Darry.png", regionId: 'lannister', locationId: '', seat: "Rochedo Casterly", sovereign: true, isDefault: true },
+  { id: 'default-lannister', name: "Casa Lannister", motto: "Ouça-me Rugir!", crestUrl: "https://wiki.geloefogo.com/images/c/c1/CLannister_de_Rochedo_Casterly.png", regionId: 'lannister', locationId: '', seat: "Rochedo Casterly", sovereign: true, isDefault: true },
   { id: 'default-targaryen', name: "Casa Targaryen", motto: "Fogo e Sangue", crestUrl: "https://wiki.geloefogo.com/images/0/0f/Casa_Targaryen_de_Porto_Real.png", regionId: 'targaryen', locationId: '', seat: "Porto Real", sovereign: true, isDefault: true },
   { id: 'default-tyrell', name: "Casa Tyrell", motto: "Crescendo Fortes", crestUrl: "https://wiki.geloefogo.com/images/2/24/Tyrell_de_Fortaleza_das_%C3%81guas_Claras.png", regionId: 'tyrell', locationId: '', seat: "Jardim de Cima", sovereign: true, isDefault: true },
-  { id: 'default-baratheon', name: "Casa Baratheon", motto: "Nossa é a Fúria", crestUrl: "https://wiki.geloefogo.com/images/d/d1/Casa_Baratheon_de_Pedra_do_Drag%C3%A3o.png", regionId: 'baratheon', locationId: '', seat: "Ponta Tempestade", sovereign: true, isDefault: true },
+  { id: 'default-baratheon', name: "Casa Baratheon", motto: "Nossa é a Fúria", crestUrl: "https://wiki.geloefogo.com/images/5/54/Baratheon_Ponta_Tempestade.png", regionId: 'baratheon', locationId: '', seat: "Ponta Tempestade", sovereign: true, isDefault: true },
   { id: 'default-martell', name: "Casa Martell", motto: "Insubmissos, Não Curvados, Não Quebrados", crestUrl: "https://wiki.geloefogo.com/images/2/2d/Martell_de_Lan%C3%A7assolar.png", regionId: 'martell', locationId: '', seat: "Lançassolar", sovereign: true, isDefault: true },
   { id: 'default-umber', name: "Casa Umber", motto: "", crestUrl: "https://wiki.geloefogo.com/images/3/33/Umber_da_%C3%9Altima_Lareira.png", regionId: 'stark', locationId: 'umber', seat: "Última Lareira", sovereign: false, isDefault: true },
   { id: 'default-karstark', name: "Casa Karstark", motto: "", crestUrl: "https://wiki.geloefogo.com/images/a/a0/Karstark_de_Karhold.gif", regionId: 'stark', locationId: 'karstark', seat: "Karhold", sovereign: false, isDefault: true },
@@ -218,6 +218,16 @@ async function ensureSeeded(guildId) {
       await RpHouse.updateOne({ _id: doc._id }, { $set: { crestUrl: match.crestUrl } });
     }
   }
+
+  // Upgrade legacy Baratheon/Lannister crests if still using non-traditional variants
+  await RpHouse.updateMany(
+    { guildId, crestUrl: 'https://wiki.geloefogo.com/images/d/d1/Casa_Baratheon_de_Pedra_do_Drag%C3%A3o.png' },
+    { $set: { crestUrl: 'https://wiki.geloefogo.com/images/5/54/Baratheon_Ponta_Tempestade.png' } },
+  );
+  await RpHouse.updateMany(
+    { guildId, crestUrl: 'https://wiki.geloefogo.com/images/c/c0/CLannister_de_Darry.png' },
+    { $set: { crestUrl: 'https://wiki.geloefogo.com/images/c/c1/CLannister_de_Rochedo_Casterly.png' } },
+  );
 
   // Seed default vassals if none have been seeded yet
   const vassalCount = await RpHouse.countDocuments({ guildId, locationId: { $ne: '' } });
