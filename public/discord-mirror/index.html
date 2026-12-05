@@ -4,34 +4,94 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Corvo — Espelho Discord</title>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/favicon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Noto+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <div id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-gate-title">
-      <div class="auth-card">
-        <div class="auth-logo" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="36" height="36" fill="currentColor">
-            <path d="M19.27 5.33C17.94 4.71 16.5 4.26 15 4a.09.09 0 0 0-.07.03c-.18.33-.39.76-.53 1.09a16.09 16.09 0 0 0-4.8 0c-.14-.34-.35-.76-.54-1.09-.01-.02-.04-.03-.07-.03-1.5.26-2.93.71-4.27 1.33-.01 0-.02.01-.03.02-2.72 4.07-3.47 8.03-3.1 11.95 0 .02.01.04.03.05 1.8 1.32 3.53 2.12 5.24 2.65.03.01.06 0 .07-.02.4-.55.76-1.13 1.07-1.74.02-.04 0-.08-.04-.09-.57-.22-1.11-.48-1.64-.78-.04-.02-.04-.08-.01-.11.11-.08.22-.17.33-.25.02-.02.05-.02.07-.01 3.44 1.57 7.15 1.57 10.55 0 .02-.01.05-.01.07.01.11.09.22.17.33.26.04.03.04.09-.01.11-.52.31-1.07.56-1.64.78-.04.01-.05.06-.04.09.32.61.68 1.19 1.07 1.74.03.01.06.02.09.01 1.72-.53 3.45-1.33 5.25-2.65.02-.01.03-.03.03-.05.44-4.53-.73-8.46-3.1-11.95-.01-.01-.02-.02-.04-.02zM8.52 14.91c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12 0 1.17-.84 2.12-1.89 2.12zm6.97 0c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12 0 1.17-.83 2.12-1.89 2.12z"/>
-          </svg>
+    <section id="auth-gate" class="landing-view" aria-label="Mapa Interativo de Westeros">
+      <header class="landing-header">
+        <div class="landing-brand">
+          <img src="/favicon.png" alt="Corvo" class="landing-brand-icon" />
+          <div>
+            <h1 id="auth-gate-title">WESTEROS</h1>
+            <span class="landing-subtitle">Corvo de Três Olhos</span>
+          </div>
         </div>
-        <h1 id="auth-gate-title">Corvo — Acesso Restrito</h1>
-        <p id="auth-gate-message" class="auth-gate-message">Verificando sua sessão…</p>
-        <div id="auth-user-pill" class="auth-user-pill hidden">
-          <img id="auth-user-avatar" class="avatar" alt="" />
-          <span id="auth-user-name"></span>
+
+        <div class="landing-search">
+          <input
+            id="map-search-input"
+            type="search"
+            placeholder="Buscar casa ou castelo (Enter)…"
+            aria-label="Buscar casa ou castelo"
+          />
         </div>
-        <div class="auth-actions">
+
+        <div class="landing-auth">
+          <div id="auth-user-pill" class="auth-user-pill hidden">
+            <img id="auth-user-avatar" class="avatar" alt="" />
+            <span id="auth-user-name"></span>
+          </div>
           <a id="auth-login-btn" href="/auth/login" class="auth-btn-discord hidden">Entrar com Discord</a>
-          <button type="button" id="auth-logout-btn" class="btn-secondary hidden">Sair / Trocar conta</button>
+          <button type="button" id="auth-logout-btn" class="btn-secondary hidden">Sair</button>
         </div>
+      </header>
+
+      <div id="auth-gate-banner" class="landing-banner hidden" role="status">
+        <p id="auth-gate-message" class="auth-gate-message"></p>
       </div>
-    </div>
+
+      <div class="landing-map-wrap">
+        <div id="westeros-stage" class="westeros-stage"></div>
+
+        <aside id="map-legend-panel" class="map-legend-panel" aria-label="Legenda do Mapa">
+          <div class="legend-header">
+            <h2>Legenda</h2>
+            <button type="button" id="map-legend-toggle" class="legend-toggle-btn" title="Recolher/Expandir legenda">
+              ▾
+            </button>
+          </div>
+
+          <div class="legend-body">
+            <div class="legend-mode-switch" role="tablist" aria-label="Modo de visualização">
+              <button type="button" class="mode-btn is-active" data-map-mode="dominant">Casas Dominantes</button>
+              <button type="button" class="mode-btn" data-map-mode="vassals">Casas Vassalas</button>
+            </div>
+
+            <div class="legend-layers">
+              <label class="legend-check">
+                <input type="checkbox" id="toggle-cities" checked />
+                <span>Castelos &amp; Cidades</span>
+              </label>
+              <label class="legend-check">
+                <input type="checkbox" id="toggle-roads" checked />
+                <span>Estradas Reais</span>
+              </label>
+            </div>
+
+            <div id="map-legend-list" class="map-legend-list"></div>
+          </div>
+        </aside>
+
+        <div id="map-detail-panel" class="map-detail-panel hidden" aria-live="polite"></div>
+
+        <div class="map-zoom-controls" aria-label="Controles de zoom">
+          <button type="button" id="map-zoom-in" title="Aumentar zoom">+</button>
+          <button type="button" id="map-zoom-out" title="Diminuir zoom">−</button>
+          <button type="button" id="map-zoom-reset" title="Resetar visualização">⟲</button>
+        </div>
+
+        <div id="map-tooltip" class="map-tooltip hidden" role="tooltip"></div>
+      </div>
+    </section>
 
     <div id="app" class="app is-booting hidden">
       <!-- Barra lateral de servidores (estilo Discord) -->
@@ -638,6 +698,8 @@
       <span class="floating-guild-tooltip-meta"></span>
     </div>
 
+    <script src="/westerosData.js"></script>
+    <script src="/westerosMap.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

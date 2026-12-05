@@ -1,0 +1,495 @@
+(() => {
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function createSvgEl(tag, attrs = {}) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      el.setAttribute(k, String(v));
+    }
+    return el;
+  }
+
+  function initWesterosMap() {
+    const data = window.WESTEROS_DATA;
+    const stage = document.getElementById('westeros-stage');
+    const legendList = document.getElementById('map-legend-list');
+    const detailPanel = document.getElementById('map-detail-panel');
+    const tooltip = document.getElementById('map-tooltip');
+    const searchInput = document.getElementById('map-search-input');
+    const modeBtns = document.querySelectorAll('[data-map-mode]');
+    const toggleCities = document.getElementById('toggle-cities');
+    const toggleRoads = document.getElementById('toggle-roads');
+    const zoomInBtn = document.getElementById('map-zoom-in');
+    const zoomOutBtn = document.getElementById('map-zoom-out');
+    const zoomResetBtn = document.getElementById('map-zoom-reset');
+    const legendToggleBtn = document.getElementById('map-legend-toggle');
+    const legendPanel = document.getElementById('map-legend-panel');
+
+    if (!data || !stage || stage.dataset.initialized === '1') return;
+    stage.dataset.initialized = '1';
+
+    const mapState = {
+      mode: 'dominant', // 'dominant' | 'vassals'
+      selectedRegionId: null,
+      selectedVassalId: null,
+      showCities: true,
+      showRoads: true,
+      scale: 1,
+      tx: 0,
+      ty: 0,
+      dragging: false,
+      dragStartX: 0,
+      dragStartY: 0,
+      dragOriginTx: 0,
+      dragOriginTy: 0,
+    };
+
+    const regionsById = new Map(data.greatHouses.map((h) => [h.id, h]));
+    const vassalsByRegion = new Map();
+    for (const h of data.greatHouses) vassalsByRegion.set(h.id, []);
+    for (const v of data.vassalHouses) {
+      if (vassalsByRegion.has(v.regionId)) vassalsByRegion.get(v.regionId).push(v);
+    }
+
+    // Build SVG
+    const svg = createSvgEl('svg', {
+      viewBox: `0 0 ${data.viewBox.width} ${data.viewBox.height}`,
+      class: 'westeros-svg',
+      role: 'img',
+      'aria-label': 'Mapa interativo de Westeros',
+    });
+
+    const viewport = createSvgEl('g', { class: 'map-viewport' });
+    svg.appendChild(viewport);
+
+    // Layer 1: Seas labels
+    const seasGroup = createSvgEl('g', { class: 'layer-seas' });
+    for (const sea of data.seas) {
+      const label = createSvgEl('text', { x: sea.x, y: sea.y, class: 'sea-label' });
+      label.textContent = sea.name;
+      seasGroup.appendChild(label);
+    }
+    viewport.appendChild(seasGroup);
+
+    // Layer 2: Beyond the Wall
+    const beyondGroup = createSvgEl('g', { class: 'layer-beyond' });
+    for (const d of data.beyondTheWall.paths) {
+      beyondGroup.appendChild(createSvgEl('path', { d, class: 'beyond-land' }));
+    }
+    beyondGroup.appendChild(createSvgEl('path', { d: data.beyondTheWall.wallPath, class: 'the-wall' }));
+    const beyondLabel = createSvgEl('text', {
+      x: data.beyondTheWall.labelPos.x,
+      y: data.beyondTheWall.labelPos.y,
+      class: 'beyond-label',
+    });
+    beyondLabel.textContent = 'Lands of Always Winter';
+    beyondGroup.appendChild(beyondLabel);
+    viewport.appendChild(beyondGroup);
+
+    // Layer 3: Great House Regions
+    const regionsGroup = createSvgEl('g', { class: 'layer-regions' });
+    const regionGroups = new Map();
+
+    for (const house of data.greatHouses) {
+      const g = createSvgEl('g', {
+        class: 'region-group',
+        'data-region-id': house.id,
+        style: `--region-color: ${house.color}; --region-stroke: ${house.stroke};`,
+      });
+
+      for (const d of house.paths) {
+        g.appendChild(createSvgEl('path', { d, class: 'region-path' }));
+      }
+
+      const houseLabel = createSvgEl('text', {
+        x: house.labelPos.x,
+        y: house.labelPos.y,
+        class: 'region-house-label',
+      });
+      houseLabel.textContent = house.houseName;
+      g.appendChild(houseLabel);
+
+      const regionSub = createSvgEl('text', {
+        x: house.labelPos.x,
+        y: house.labelPos.y + 13,
+        class: 'region-sub-label',
+      });
+      regionSub.textContent = house.regionName;
+      g.appendChild(regionSub);
+
+      g.addEventListener('mouseenter', (e) => {
+        showTooltip(e, house.houseName, `${house.regionPt} · Sede: ${house.seat}`);
+      });
+      g.addEventListener('mousemove', moveTooltip);
+      g.addEventListener('mouseleave', hideTooltip);
+      g.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectRegion(house.id);
+      });
+
+      regionGroups.set(house.id, g);
+      regionsGroup.appendChild(g);
+    }
+    viewport.appendChild(regionsGroup);
+
+    // Layer 4: Royal Roads
+    const roadsGroup = createSvgEl('g', { class: 'layer-roads' });
+    for (const road of data.roads) {
+      const path = createSvgEl('path', { d: road.path, class: 'road-path' });
+      path.addEventListener('mouseenter', (e) => showTooltip(e, road.name, 'Estrada Real'));
+      path.addEventListener('mousemove', moveTooltip);
+      path.addEventListener('mouseleave', hideTooltip);
+      roadsGroup.appendChild(path);
+    }
+    viewport.appendChild(roadsGroup);
+
+    // Layer 5: Cities & Castles
+    const citiesGroup = createSvgEl('g', { class: 'layer-cities' });
+    for (const city of data.cities) {
+      const g = createSvgEl('g', { class: `city-node ${city.major ? 'is-major' : ''}` });
+      g.appendChild(createSvgEl('circle', { cx: city.x, cy: city.y, r: city.major ? 3.8 : 2.6, class: 'city-dot' }));
+      const label = createSvgEl('text', { x: city.x + 6, y: city.y + 3, class: 'city-label' });
+      label.textContent = city.name;
+      g.appendChild(label);
+      g.addEventListener('mouseenter', (e) => showTooltip(e, city.name, city.major ? 'Cidade / Fortaleza Principal' : 'Castelo'));
+      g.addEventListener('mousemove', moveTooltip);
+      g.addEventListener('mouseleave', hideTooltip);
+      citiesGroup.appendChild(g);
+    }
+    viewport.appendChild(citiesGroup);
+
+    // Layer 6: Vassal Houses
+    const vassalsGroup = createSvgEl('g', { class: 'layer-vassals' });
+    const vassalNodes = new Map();
+
+    for (const vassal of data.vassalHouses) {
+      const parent = regionsById.get(vassal.regionId);
+      const g = createSvgEl('g', {
+        class: 'vassal-node',
+        'data-vassal-id': vassal.id,
+        'data-region-id': vassal.regionId,
+        style: `--region-color: ${parent?.color || '#aaa'};`,
+      });
+      g.appendChild(createSvgEl('circle', { cx: vassal.x, cy: vassal.y, r: 4, class: 'vassal-dot' }));
+      const label = createSvgEl('text', { x: vassal.x, y: vassal.y - 7, class: 'vassal-label' });
+      label.textContent = vassal.name.replace(/^House\s+/i, '');
+      g.appendChild(label);
+
+      g.addEventListener('mouseenter', (e) => {
+        showTooltip(e, vassal.name, `Vassala de ${parent?.houseName || ''} · ${vassal.seat}`);
+      });
+      g.addEventListener('mousemove', moveTooltip);
+      g.addEventListener('mouseleave', hideTooltip);
+      g.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectVassal(vassal.id);
+      });
+
+      vassalNodes.set(vassal.id, g);
+      vassalsGroup.appendChild(g);
+    }
+    viewport.appendChild(vassalsGroup);
+
+    stage.innerHTML = '';
+    stage.appendChild(svg);
+
+    // Tooltip helpers
+    function showTooltip(event, title, subtitle) {
+      if (!tooltip) return;
+      tooltip.innerHTML = `<strong>${title}</strong><span>${subtitle}</span>`;
+      tooltip.classList.remove('hidden');
+      moveTooltip(event);
+    }
+
+    function moveTooltip(event) {
+      if (!tooltip || tooltip.classList.contains('hidden')) return;
+      const offset = 14;
+      const maxX = window.innerWidth - tooltip.offsetWidth - 12;
+      const maxY = window.innerHeight - tooltip.offsetHeight - 12;
+      tooltip.style.left = `${Math.min(event.clientX + offset, maxX)}px`;
+      tooltip.style.top = `${Math.min(event.clientY + offset, maxY)}px`;
+    }
+
+    function hideTooltip() {
+      tooltip?.classList.add('hidden');
+    }
+
+    // Transform & Pan/Zoom
+    function applyTransform() {
+      viewport.setAttribute('transform', `translate(${mapState.tx} ${mapState.ty}) scale(${mapState.scale})`);
+    }
+
+    function resetView() {
+      mapState.scale = 1;
+      mapState.tx = 0;
+      mapState.ty = 0;
+      applyTransform();
+    }
+
+    function zoomBy(factor, cx = data.viewBox.width / 2, cy = data.viewBox.height / 2) {
+      const next = Math.min(4, Math.max(0.85, mapState.scale * factor));
+      const ratio = next / mapState.scale;
+      mapState.tx = cx - (cx - mapState.tx) * ratio;
+      mapState.ty = cy - (cy - mapState.ty) * ratio;
+      mapState.scale = next;
+      applyTransform();
+    }
+
+    function focusPoint(x, y, targetScale = 2.1) {
+      mapState.scale = targetScale;
+      mapState.tx = data.viewBox.width / 2 - x * targetScale;
+      mapState.ty = data.viewBox.height / 2 - y * targetScale;
+      applyTransform();
+    }
+
+    svg.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const rect = svg.getBoundingClientRect();
+        const svgX = ((e.clientX - rect.left) / rect.width) * data.viewBox.width;
+        const svgY = ((e.clientY - rect.top) / rect.height) * data.viewBox.height;
+        zoomBy(e.deltaY < 0 ? 1.18 : 0.85, svgX, svgY);
+      },
+      { passive: false },
+    );
+
+    svg.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      mapState.dragging = true;
+      mapState.dragStartX = e.clientX;
+      mapState.dragStartY = e.clientY;
+      mapState.dragOriginTx = mapState.tx;
+      mapState.dragOriginTy = mapState.ty;
+      svg.classList.add('is-dragging');
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!mapState.dragging) return;
+      const rect = svg.getBoundingClientRect();
+      const dx = ((e.clientX - mapState.dragStartX) / rect.width) * data.viewBox.width;
+      const dy = ((e.clientY - mapState.dragStartY) / rect.height) * data.viewBox.height;
+      mapState.tx = mapState.dragOriginTx + dx;
+      mapState.ty = mapState.dragOriginTy + dy;
+      applyTransform();
+    });
+
+    window.addEventListener('pointerup', () => {
+      mapState.dragging = false;
+      svg.classList.remove('is-dragging');
+    });
+
+    svg.addEventListener('click', () => {
+      mapState.selectedRegionId = null;
+      mapState.selectedVassalId = null;
+      syncVisualState();
+      renderDetailPanel();
+    });
+
+    zoomInBtn?.addEventListener('click', () => zoomBy(1.25));
+    zoomOutBtn?.addEventListener('click', () => zoomBy(0.8));
+    zoomResetBtn?.addEventListener('click', resetView);
+
+    // Visual state sync
+    function syncVisualState() {
+      svg.classList.toggle('mode-vassals', mapState.mode === 'vassals');
+      citiesGroup.classList.toggle('hidden', !mapState.showCities);
+      roadsGroup.classList.toggle('hidden', !mapState.showRoads);
+
+      for (const [id, g] of regionGroups) {
+        const isSelected = mapState.selectedRegionId === id;
+        const isDimmed = Boolean(mapState.selectedRegionId) && !isSelected;
+        g.classList.toggle('is-selected', isSelected);
+        g.classList.toggle('is-dimmed', isDimmed);
+      }
+
+      for (const [id, g] of vassalNodes) {
+        const regionId = g.getAttribute('data-region-id');
+        const isSelected = mapState.selectedVassalId === id;
+        const visibleInMode =
+          mapState.mode === 'vassals' ||
+          (mapState.selectedRegionId && regionId === mapState.selectedRegionId);
+        const isDimmed =
+          Boolean(mapState.selectedRegionId) && regionId !== mapState.selectedRegionId;
+        g.classList.toggle('is-visible', Boolean(visibleInMode));
+        g.classList.toggle('is-selected', isSelected);
+        g.classList.toggle('is-dimmed', isDimmed);
+      }
+
+      if (legendList) {
+        for (const btn of legendList.querySelectorAll('[data-legend-region]')) {
+          btn.classList.toggle('is-active', btn.dataset.legendRegion === mapState.selectedRegionId);
+        }
+      }
+    }
+
+    function selectRegion(regionId, shouldFocus = false) {
+      mapState.selectedRegionId = regionId;
+      mapState.selectedVassalId = null;
+      syncVisualState();
+      renderDetailPanel();
+      if (shouldFocus) {
+        const region = regionsById.get(regionId);
+        if (region) focusPoint(region.labelPos.x, region.labelPos.y, 1.75);
+      }
+    }
+
+    function selectVassal(vassalId, shouldFocus = false) {
+      const vassal = data.vassalHouses.find((v) => v.id === vassalId);
+      if (!vassal) return;
+      mapState.selectedRegionId = vassal.regionId;
+      mapState.selectedVassalId = vassal.id;
+      syncVisualState();
+      renderDetailPanel();
+      if (shouldFocus) focusPoint(vassal.x, vassal.y, 2.3);
+    }
+
+    // Legend list
+    function renderLegendList() {
+      if (!legendList) return;
+      legendList.innerHTML = data.greatHouses
+        .map((h) => {
+          const count = vassalsByRegion.get(h.id)?.length || 0;
+          return `
+            <button type="button" class="legend-house-btn" data-legend-region="${h.id}">
+              <span class="legend-swatch" style="background: ${h.color}"></span>
+              <span class="legend-house-info">
+                <strong>${h.houseName}</strong>
+                <small>${h.regionPt} · ${count} vassalas</small>
+              </span>
+            </button>
+          `;
+        })
+        .join('');
+
+      legendList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-legend-region]');
+        if (!btn) return;
+        const id = btn.dataset.legendRegion;
+        if (mapState.selectedRegionId === id) {
+          mapState.selectedRegionId = null;
+          mapState.selectedVassalId = null;
+          syncVisualState();
+          renderDetailPanel();
+          resetView();
+          return;
+        }
+        selectRegion(id, true);
+      });
+    }
+
+    function renderDetailPanel() {
+      if (!detailPanel) return;
+      if (!mapState.selectedRegionId) {
+        detailPanel.classList.add('hidden');
+        detailPanel.innerHTML = '';
+        return;
+      }
+
+      const house = regionsById.get(mapState.selectedRegionId);
+      if (!house) return;
+      const vassals = vassalsByRegion.get(house.id) || [];
+      const activeVassal = mapState.selectedVassalId
+        ? vassals.find((v) => v.id === mapState.selectedVassalId)
+        : null;
+
+      detailPanel.innerHTML = `
+        <div class="detail-head">
+          <span class="detail-swatch" style="background: ${house.color}"></span>
+          <div>
+            <h3>${activeVassal ? activeVassal.name : house.houseName}</h3>
+            <p class="detail-subtitle">${activeVassal ? `Vassala de ${house.houseName} · ${house.regionPt}` : `${house.regionPt} (${house.regionName})`}</p>
+          </div>
+          <button type="button" class="detail-close" id="detail-close-btn" aria-label="Fechar">&times;</button>
+        </div>
+        <div class="detail-meta">
+          <span><strong>Sede:</strong> ${activeVassal ? activeVassal.seat : house.seat}</span>
+          ${activeVassal ? '' : `<span><strong>Lema:</strong> "${house.motto}"</span>`}
+        </div>
+        <div class="detail-vassals">
+          <h4>Casas Vassalas (${vassals.length})</h4>
+          <div class="detail-vassal-chips">
+            ${vassals
+              .map(
+                (v) => `
+              <button type="button" class="vassal-chip ${v.id === mapState.selectedVassalId ? 'is-active' : ''}" data-pick-vassal="${v.id}">
+                ${v.name.replace(/^House\s+/i, '')}
+              </button>
+            `,
+              )
+              .join('')}
+          </div>
+        </div>
+      `;
+
+      detailPanel.classList.remove('hidden');
+
+      detailPanel.querySelector('#detail-close-btn')?.addEventListener('click', () => {
+        mapState.selectedRegionId = null;
+        mapState.selectedVassalId = null;
+        syncVisualState();
+        renderDetailPanel();
+      });
+
+      detailPanel.querySelectorAll('[data-pick-vassal]').forEach((chip) => {
+        chip.addEventListener('click', () => selectVassal(chip.dataset.pickVassal, true));
+      });
+    }
+
+    // Mode & Layer controls
+    modeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        mapState.mode = btn.dataset.mapMode === 'vassals' ? 'vassals' : 'dominant';
+        modeBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
+        syncVisualState();
+      });
+    });
+
+    toggleCities?.addEventListener('change', () => {
+      mapState.showCities = toggleCities.checked;
+      syncVisualState();
+    });
+
+    toggleRoads?.addEventListener('change', () => {
+      mapState.showRoads = toggleRoads.checked;
+      syncVisualState();
+    });
+
+    legendToggleBtn?.addEventListener('click', () => {
+      legendPanel?.classList.toggle('is-collapsed');
+    });
+
+    // Quick search
+    searchInput?.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const q = searchInput.value.trim().toLowerCase();
+      if (!q) return;
+
+      const house = data.greatHouses.find(
+        (h) =>
+          h.houseName.toLowerCase().includes(q) ||
+          h.regionName.toLowerCase().includes(q) ||
+          h.regionPt.toLowerCase().includes(q) ||
+          h.seat.toLowerCase().includes(q),
+      );
+      if (house) {
+        selectRegion(house.id, true);
+        return;
+      }
+
+      const vassal = data.vassalHouses.find(
+        (v) => v.name.toLowerCase().includes(q) || v.seat.toLowerCase().includes(q),
+      );
+      if (vassal) {
+        mapState.mode = 'vassals';
+        modeBtns.forEach((b) => b.classList.toggle('is-active', b.dataset.mapMode === 'vassals'));
+        selectVassal(vassal.id, true);
+      }
+    });
+
+    renderLegendList();
+    syncVisualState();
+  }
+
+  window.initWesterosMap = initWesterosMap;
+})();

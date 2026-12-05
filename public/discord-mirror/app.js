@@ -16,6 +16,7 @@ const state = {
 const els = {
   app: document.getElementById('app'),
   authGate: document.getElementById('auth-gate'),
+  authGateBanner: document.getElementById('auth-gate-banner'),
   authGateTitle: document.getElementById('auth-gate-title'),
   authGateMessage: document.getElementById('auth-gate-message'),
   authUserPill: document.getElementById('auth-user-pill'),
@@ -1503,11 +1504,15 @@ async function loadGuildData(guildId = null) {
   }
 }
 
-function showAuthGate({ title, message, isError = false, showLogin = false, showLogout = false, user = null }) {
+function showAuthGate({ message = '', isError = false, showLogin = false, showLogout = false, user = null }) {
   els.app.classList.add('hidden');
   els.authGate?.classList.remove('hidden');
-  if (els.authGateTitle) els.authGateTitle.textContent = title;
-  if (els.authGateMessage) {
+  if (typeof window.initWesterosMap === 'function') {
+    window.initWesterosMap();
+  }
+  if (els.authGateBanner && els.authGateMessage) {
+    const showBanner = Boolean(message && isError);
+    els.authGateBanner.classList.toggle('hidden', !showBanner);
     els.authGateMessage.textContent = message;
     els.authGateMessage.classList.toggle('is-error', isError);
   }
