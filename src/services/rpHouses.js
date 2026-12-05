@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const { RpHouse } = require('../models/RpHouse');
 
 const VALID_REGION_IDS = new Set([
+  'none',
   'stark',
   'arryn',
   'tully',

@@ -53,7 +53,12 @@
     }
 
     let rpHouses = [];
+    let rpLoaded = false;
     let rpByLocation = new Map();
+
+    function getRegionSovereign(regionId) {
+      return rpByLocation.get(regionId) || rpHouses.find((h) => h.regionId === regionId && !h.locationId) || null;
+    }
 
     function updateCrestBesideLabel(group, labelEl, crestUrl, size, yOffset) {
       const crestEl = group.querySelector('.map-crest-img');
@@ -125,6 +130,7 @@
         if (!res.ok) return;
         const payload = await res.json();
         rpHouses = Array.isArray(payload.houses) ? payload.houses : [];
+        rpLoaded = true;
         syncRpOverrides();
         if (mapState.selectedRegionId) renderDetailPanel();
       } catch {
@@ -287,8 +293,9 @@
       regionLabelsGroup.appendChild(lg);
 
       g.addEventListener('mouseenter', (e) => {
-        const rep = rpByLocation.get(house.id) || rpHouses.find((h) => h.regionId === house.id && !h.locationId);
-        showTooltip(e, house.regionName, `${rep ? rep.name : house.houseName} · Sede: ${rep?.seat || house.seat}`);
+        const rep = getRegionSovereign(house.id);
+        const houseText = rep ? rep.name : rpLoaded ? 'Sem soberano' : house.houseName;
+        showTooltip(e, house.regionName, `${houseText} · Sede: ${rep?.seat || house.seat}`);
       });
       g.addEventListener('mousemove', moveTooltip);
       g.addEventListener('mouseleave', hideTooltip);
@@ -612,7 +619,8 @@
       legendList.innerHTML = data.greatHouses
         .map((h) => {
           const count = vassalsByRegion.get(h.id)?.length || 0;
-          const rep = rpByLocation.get(h.id) || rpHouses.find((r) => r.regionId === h.id && !r.locationId);
+          const rep = getRegionSovereign(h.id);
+          const houseText = rep ? rep.name : rpLoaded ? 'Sem soberano' : h.houseName;
           const badge = rep?.crestUrl
             ? `<img src="${rep.crestUrl}" alt="" class="legend-crest" />`
             : `<span class="legend-swatch" style="background: ${h.color}"></span>`;
@@ -621,7 +629,7 @@
               ${badge}
               <span class="legend-house-info">
                 <strong>${h.regionName}</strong>
-                <small>${rep ? rep.name : h.houseName} · ${count} localidades</small>
+                <small>${houseText} · ${count} localidades</small>
               </span>
             </button>
           `;
@@ -664,9 +672,7 @@
         ? vassals.find((v) => v.id === mapState.selectedVassalId)
         : null;
       const replacingVassalRp = activeVassal ? rpByLocation.get(activeVassal.id) : null;
-      const primaryRp = !activeVassal
-        ? rpByLocation.get(mapState.selectedRegionId) || regionRpHouses.find((h) => !h.locationId) || regionRpHouses[0] || null
-        : null;
+      const primaryRp = !activeVassal ? getRegionSovereign(mapState.selectedRegionId) : null;
 
       const title = activeVassal
         ? replacingVassalRp
@@ -674,21 +680,27 @@
           : activeVassal.name
         : primaryRp
           ? primaryRp.name
-          : house
-            ? house.houseName
-            : essosRegion.name;
-      const regionSovereign = house
-        ? rpByLocation.get(house.id) || rpHouses.find((h) => h.regionId === house.id && !h.locationId)
-        : null;
+          : rpLoaded
+            ? 'Sem soberano'
+            : house
+              ? house.houseName
+              : essosRegion.name;
+      const regionSovereign = house ? getRegionSovereign(house.id) : null;
       const subtitle = activeVassal
-        ? `Vassala de ${regionSovereign?.name || house.houseName} · ${house.regionName}`
+        ? `Vassala de ${regionSovereign?.name || (rpLoaded ? 'Sem soberano' : house.houseName)} · ${house.regionName}`
         : house
           ? house.regionName
           : 'Essos';
       const seat = activeVassal ? replacingVassalRp?.seat || activeVassal.seat : primaryRp?.seat || house?.seat || '—';
       const lord = activeVassal ? replacingVassalRp?.lord || '' : primaryRp?.lord || '';
       const isPlayable = activeVassal ? Boolean(replacingVassalRp?.playable) : Boolean(primaryRp?.playable);
-      const motto = activeVassal ? replacingVassalRp?.motto || '' : primaryRp?.motto || house?.motto || '';
+      const motto = activeVassal
+        ? replacingVassalRp?.motto || ''
+        : primaryRp
+          ? primaryRp.motto || ''
+          : rpLoaded
+            ? ''
+            : house?.motto || '';
       const crestUrl = activeVassal ? replacingVassalRp?.crestUrl || '' : primaryRp?.crestUrl || '';
       const color = house ? house.color : essosRegion.color;
 
