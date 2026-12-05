@@ -73,6 +73,7 @@ const els = {
   rpHouseId: document.getElementById('rp-house-id'),
   rpHouseName: document.getElementById('rp-house-name'),
   rpHouseRegion: document.getElementById('rp-house-region'),
+  rpHouseLocationSearch: document.getElementById('rp-house-location-search'),
   rpHouseLocation: document.getElementById('rp-house-location'),
   rpHouseLord: document.getElementById('rp-house-lord'),
   rpHouseMotto: document.getElementById('rp-house-motto'),
@@ -1886,30 +1887,70 @@ function resizeCrestFileToDataUrl(file, maxSize = 256) {
   });
 }
 
-function populateRpLocationOptions(regionId, selectedLocationId = '') {
+function populateRpLocationOptions(filterQuery = '', selectedLocationId = '') {
   if (!els.rpHouseLocation) return;
   const data = window.WESTEROS_DATA;
-  const options = ['<option value="">Sem território</option>'];
+  const q = String(filterQuery || '').trim().toLowerCase();
+  const parts = ['<option value="">Sem território</option>'];
 
   if (data) {
-    const great = data.greatHouses?.find((h) => h.id === regionId);
-    if (great) {
-      options.push(
-        `<option value="${escapeHtml(great.id)}" data-seat="${escapeHtml(great.seat)}">${escapeHtml(great.seat)} (substitui ${escapeHtml(great.houseName)})</option>`,
-      );
+    for (const great of data.greatHouses || []) {
+      const groupOptions = [];
+      const capLabel = `${great.seat} (substitui ${great.houseName})`;
+      if (
+        !q ||
+        capLabel.toLowerCase().includes(q) ||
+        great.regionName.toLowerCase().includes(q)
+      ) {
+        groupOptions.push(
+          `<option value="${escapeHtml(great.id)}" data-region-id="${escapeHtml(great.id)}" data-seat="${escapeHtml(great.seat)}">${escapeHtml(capLabel)}</option>`,
+        );
+      }
+
+      const vassals = (data.vassalHouses || [])
+        .filter((v) => v.regionId === great.id)
+        .sort((a, b) => a.seat.localeCompare(b.seat));
+      for (const v of vassals) {
+        const vLabel = `${v.seat} (substitui ${v.name})`;
+        if (
+          !q ||
+          vLabel.toLowerCase().includes(q) ||
+          great.regionName.toLowerCase().includes(q)
+        ) {
+          groupOptions.push(
+            `<option value="${escapeHtml(v.id)}" data-region-id="${escapeHtml(v.regionId)}" data-seat="${escapeHtml(v.seat)}">${escapeHtml(vLabel)}</option>`,
+          );
+        }
+      }
+
+      if (groupOptions.length > 0) {
+        parts.push(`<optgroup label="${escapeHtml(great.regionName)}">${groupOptions.join('')}</optgroup>`);
+      }
     }
-    const vassals = (data.vassalHouses || [])
-      .filter((v) => v.regionId === regionId)
-      .sort((a, b) => a.seat.localeCompare(b.seat));
-    for (const v of vassals) {
-      options.push(
-        `<option value="${escapeHtml(v.id)}" data-seat="${escapeHtml(v.seat)}">${escapeHtml(v.seat)} (substitui ${escapeHtml(v.name)})</option>`,
-      );
+
+    const essosOptions = [];
+    for (const er of data.essosRegions || []) {
+      const eLabel = `${er.name} (Essos)`;
+      if (!q || eLabel.toLowerCase().includes(q)) {
+        essosOptions.push(
+          `<option value="${escapeHtml(er.id)}" data-region-id="${escapeHtml(er.id)}" data-seat="${escapeHtml(er.name)}">${escapeHtml(eLabel)}</option>`,
+        );
+      }
+    }
+    if (essosOptions.length > 0) {
+      parts.push(`<optgroup label="Essos">${essosOptions.join('')}</optgroup>`);
     }
   }
 
-  els.rpHouseLocation.innerHTML = options.join('');
-  els.rpHouseLocation.value = selectedLocationId || '';
+  els.rpHouseLocation.innerHTML = parts.join('');
+  if (selectedLocationId) {
+    els.rpHouseLocation.value = selectedLocationId;
+  } else if (q) {
+    const firstMatch = els.rpHouseLocation.querySelector('option[value]:not([value=""])');
+    if (firstMatch) els.rpHouseLocation.value = firstMatch.value;
+  } else {
+    els.rpHouseLocation.value = '';
+  }
 }
 
 function resetRpHouseForm() {
@@ -1921,8 +1962,9 @@ function resetRpHouseForm() {
   els.rpHouseSeat.value = '';
   els.rpHouseCrest.value = '';
   if (els.rpHouseCrestFile) els.rpHouseCrestFile.value = '';
+  if (els.rpHouseLocationSearch) els.rpHouseLocationSearch.value = '';
   els.rpHouseRegion.value = 'stark';
-  populateRpLocationOptions('stark', '');
+  populateRpLocationOptions('', '');
   syncRpCrestPreview('');
   els.rpHouseReset?.classList.add('hidden');
 }
@@ -1976,15 +2018,21 @@ els.rpSettingsModal?.addEventListener('click', (e) => {
   if (e.target.closest('[data-close-rp-settings]')) closeRpSettingsModal();
 });
 els.rpHouseReset?.addEventListener('click', resetRpHouseForm);
-els.rpHouseRegion?.addEventListener('change', () => {
-  populateRpLocationOptions(els.rpHouseRegion.value, '');
+els.rpHouseLocationSearch?.addEventListener('input', () => {
+  const prev = els.rpHouseLocation?.value || '';
+  populateRpLocationOptions(els.rpHouseLocationSearch.value, prev);
+  const opt = els.rpHouseLocation?.selectedOptions?.[0];
+  const regId = opt?.getAttribute('data-region-id');
+  const seat = opt?.getAttribute('data-seat');
+  if (regId && els.rpHouseRegion) els.rpHouseRegion.value = regId;
+  if (seat && els.rpHouseSeat) els.rpHouseSeat.value = seat;
 });
 els.rpHouseLocation?.addEventListener('change', () => {
   const opt = els.rpHouseLocation.selectedOptions?.[0];
+  const regId = opt?.getAttribute('data-region-id');
   const seat = opt?.getAttribute('data-seat');
-  if (seat && els.rpHouseSeat) {
-    els.rpHouseSeat.value = seat;
-  }
+  if (regId && els.rpHouseRegion) els.rpHouseRegion.value = regId;
+  if (seat && els.rpHouseSeat) els.rpHouseSeat.value = seat;
 });
 els.rpHouseCrest?.addEventListener('input', () => syncRpCrestPreview(els.rpHouseCrest.value));
 els.rpHouseCrestClear?.addEventListener('click', () => {
@@ -2046,7 +2094,8 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     els.rpHouseId.value = house.id;
     els.rpHouseName.value = house.name;
     els.rpHouseRegion.value = house.regionId;
-    populateRpLocationOptions(house.regionId, house.locationId || '');
+    if (els.rpHouseLocationSearch) els.rpHouseLocationSearch.value = '';
+    populateRpLocationOptions('', house.locationId || '');
     if (els.rpHouseLord) els.rpHouseLord.value = house.lord || '';
     els.rpHouseMotto.value = house.motto || '';
     els.rpHouseSeat.value = house.seat || '';

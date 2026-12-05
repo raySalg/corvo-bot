@@ -740,12 +740,17 @@
                   <option value="yi-ti">Essos — Yi Ti</option>
                 </select>
               </label>
-              <label class="field rp-field-full">
+              <div class="field rp-field-full">
                 <span>Localidade exata (opcional — substitui casa existente)</span>
+                <input
+                  id="rp-house-location-search"
+                  type="search"
+                  placeholder="Pesquisar qualquer localidade, castelo ou casa do mapa…"
+                />
                 <select id="rp-house-location">
                   <option value="">Sem território</option>
                 </select>
-              </label>
+              </div>
               <label class="field">
                 <span>Lorde atual</span>
                 <input id="rp-house-lord" type="text" maxlength="80" placeholder="Ex.: Eddard Stark" />
