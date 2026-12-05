@@ -1478,11 +1478,13 @@ async function loadGuildData(guildId = null) {
   if (els.guildSelect && !els.guildSelect.classList.contains('hidden')) {
     els.guildSelect.value = guild.id;
   }
-  if (guild.iconUrl) {
-    els.guildIcon.src = guild.iconUrl;
-    els.guildIcon.hidden = false;
-  } else {
-    els.guildIcon.hidden = true;
+  if (els.guildIcon) {
+    if (guild.iconUrl) {
+      els.guildIcon.src = guild.iconUrl;
+      els.guildIcon.hidden = false;
+    } else {
+      els.guildIcon.hidden = true;
+    }
   }
   if (guild.bot) {
     els.botAvatar.src = guild.bot.avatarUrl;
