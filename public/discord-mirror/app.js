@@ -1888,7 +1888,7 @@ function resizeCrestFileToDataUrl(file, maxSize = 256) {
 function populateRpLocationOptions(regionId, selectedLocationId = '') {
   if (!els.rpHouseLocation) return;
   const data = window.WESTEROS_DATA;
-  const options = ['<option value="">Região inteira / Nova casa</option>'];
+  const options = ['<option value="">Sem território</option>'];
 
   if (data) {
     const great = data.greatHouses?.find((h) => h.id === regionId);
