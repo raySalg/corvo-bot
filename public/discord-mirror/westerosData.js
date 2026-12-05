@@ -3,11 +3,10 @@ window.WESTEROS_DATA = {
 
   beyondTheWall: {
     name: 'Terras de Sempre Inverno',
-    labelPos: { x: 260, y: 52 },
+    labelPos: { x: 245, y: 48 },
     wallPath: 'M 248 112 Q 318 117 392 108',
-    // Estende-se além das bordas horizontais para cobrir sempre toda a largura da tela
     paths: [
-      'M -1400 -600 L 3400 -600 L 3400 84 L 445 94 L 392 108 Q 318 117 248 112 L 222 96 L 195 102 L 165 88 L 125 94 L 85 78 L -1400 78 Z',
+      'M 85 0 L 425 0 L 418 32 L 402 58 L 392 86 L 392 108 Q 318 117 248 112 L 222 96 L 195 102 L 165 88 L 125 94 L 96 72 L 78 36 Z',
     ],
   },
 
