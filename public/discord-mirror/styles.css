@@ -3431,3 +3431,29 @@ button:not(:disabled):active,
   font-size: 15px;
   color: #9ba7b8;
 }
+
+@keyframes tabViewEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.is-tab-entering {
+  animation: tabViewEnter 260ms var(--ease) both;
+}
+
+.landing-tab-btn.is-active {
+  animation: goldPulse 420ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-tab-entering,
+  .landing-tab-btn.is-active {
+    animation: none !important;
+  }
+}

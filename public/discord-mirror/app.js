@@ -2298,9 +2298,11 @@ function openPlayableHouseDetail(houseId) {
 
   listView.classList.add('hidden');
   detailView.classList.remove('hidden');
+  triggerTabEnter(detailView);
   detailView.querySelector('#casas-back-btn')?.addEventListener('click', () => {
     detailView.classList.add('hidden');
     listView.classList.remove('hidden');
+    triggerTabEnter(listView);
   });
 }
 
@@ -2355,6 +2357,13 @@ async function renderPlayableHousesTab() {
 
 window.refreshPlayableHousesTab = renderPlayableHousesTab;
 
+function triggerTabEnter(el) {
+  if (!el) return;
+  el.classList.remove('is-tab-entering');
+  void el.offsetWidth;
+  el.classList.add('is-tab-entering');
+}
+
 function initLandingTabs() {
   const btns = document.querySelectorAll('[data-landing-tab]');
   const mapWrap = document.querySelector('.landing-map-wrap');
@@ -2373,9 +2382,12 @@ function initLandingTabs() {
       const isMap = target === 'mapa';
       mapWrap?.classList.toggle('hidden', !isMap);
       searchBox?.classList.toggle('hidden', !isMap);
+      if (isMap) triggerTabEnter(mapWrap);
 
       for (const [key, el] of Object.entries(pages)) {
-        el?.classList.toggle('hidden', key !== target);
+        const active = key === target;
+        el?.classList.toggle('hidden', !active);
+        if (active) triggerTabEnter(el);
       }
 
       if (target === 'casas') {
