@@ -2932,3 +2932,16 @@ button:not(:disabled):active,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.rp-modal-card {
+  position: relative;
+  z-index: 2;
+  width: min(680px, 94vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  background: var(--bg-primary);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65);
+}
