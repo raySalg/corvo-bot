@@ -54,7 +54,7 @@
     // Build SVG
     const svg = createSvgEl('svg', {
       viewBox: `0 0 ${data.viewBox.width} ${data.viewBox.height}`,
-      preserveAspectRatio: 'xMidYMin meet',
+      preserveAspectRatio: 'xMidYMid slice',
       class: 'westeros-svg',
       role: 'img',
       'aria-label': 'Mapa interativo de Westeros',
