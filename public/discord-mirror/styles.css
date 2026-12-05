@@ -2689,3 +2689,42 @@ button:not(:disabled):active,
   fill: rgba(235, 238, 245, 0.45);
   font-size: 14px;
 }
+
+/* Hand-drawn Ink Cartographic Mountain & Forest Assets */
+.ink-mtn-outline {
+  fill: rgba(236, 224, 198, 0.72);
+  stroke: #2c1f14;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ink-mtn-shade {
+  fill: #3d2c1e;
+  opacity: 0.62;
+}
+
+.ink-mtn-ridge {
+  fill: none;
+  stroke: #2c1f14;
+  stroke-width: 0.9;
+  stroke-linecap: round;
+}
+
+.terrain-forest-cluster {
+  cursor: pointer;
+}
+
+.ink-tree-fill {
+  fill: rgba(58, 76, 46, 0.42);
+  stroke: #2b2116;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ink-tree-trunk {
+  stroke: #2b2116;
+  stroke-width: 1;
+  stroke-linecap: round;
+}

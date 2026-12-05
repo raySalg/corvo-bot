@@ -79,6 +79,21 @@
       <filter id="ice-relief" x="-4%" y="-4%" width="108%" height="108%">
         <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#22323d" flood-opacity="0.45" />
       </filter>
+      <g id="sym-mountain">
+        <path d="M -16 7 L -9 -3 L -4 1 L 1 -11 L 7 -1 L 11 -5 L 17 7" class="ink-mtn-outline" />
+        <path d="M 1 -11 L 4 -3 L 9 7 L 3 7 L 0 -1 L -2 7 L -4 7 Z" class="ink-mtn-shade" />
+        <path d="M -9 -3 L -7 2 L -4 7 L -7 7 Z" class="ink-mtn-shade" />
+        <path d="M 11 -5 L 14 2 L 16 7 L 12 7 Z" class="ink-mtn-shade" />
+        <path d="M 1 -11 L 0 -2 M -9 -3 L -8 2 M 11 -5 L 11 1 M -12 5 L -9 3 M 5 4 L 8 3" class="ink-mtn-ridge" />
+      </g>
+      <g id="sym-pine">
+        <path d="M 0 -9 L -4 -3 L -1.5 -3 L -5.5 2 L -2 2 L -6.5 7 L 6.5 7 L 2 2 L 5.5 2 L 1.5 -3 L 4 -3 Z" class="ink-tree-fill" />
+        <path d="M 0 7 L 0 9.5" class="ink-tree-trunk" />
+      </g>
+      <g id="sym-canopy">
+        <path d="M -7 3 C -9 0 -7 -4 -4 -4 C -3 -8 3 -8 4 -4 C 8 -4 9 0 7 3 C 8 5 5 7 2 6 C 0 7 -3 7 -5 5 C -7 6 -8 4 -7 3 Z" class="ink-tree-fill" />
+        <path d="M -2 6 L -2 9 M 2 6 L 2 9" class="ink-tree-trunk" />
+      </g>
     `;
     svg.appendChild(defs);
 
@@ -192,16 +207,32 @@
     }
     viewport.appendChild(regionsGroup);
 
-    // Layer 3.5: Terrain Relief (Forests, Rivers, Mountains — with interactive tooltips)
+    // Layer 3.5: Terrain Relief (Hand-drawn ink Forests, Rivers, Mountains — with tooltips)
     const terrainGroup = createSvgEl('g', { class: 'layer-terrain' });
+    const pineOffsets = [
+      [-18, -10, 0.85], [-4, -14, 0.95], [12, -9, 0.85],
+      [-22, 4, 0.9], [-8, 0, 1.05], [7, 3, 1.0], [20, 5, 0.85],
+      [-14, 15, 0.9], [2, 14, 0.95], [15, 16, 0.85],
+    ];
     for (const f of data.forests || []) {
-      const el = createSvgEl('ellipse', { cx: f.cx, cy: f.cy, rx: f.rx, ry: f.ry, class: 'terrain-forest' });
-      if (f.name) {
-        el.addEventListener('mouseenter', (e) => showTooltip(e, f.name, 'Floresta / Pântano'));
-        el.addEventListener('mousemove', moveTooltip);
-        el.addEventListener('mouseleave', hideTooltip);
+      const fg = createSvgEl('g', { class: 'terrain-forest-cluster' });
+      const isPine = /assombrada|lobos|qohor/i.test(f.name || '');
+      const sym = isPine ? '#sym-pine' : '#sym-canopy';
+      const scaleX = (f.rx || 32) / 34;
+      const scaleY = (f.ry || 24) / 24;
+      for (const [ox, oy, ts] of pineOffsets) {
+        const use = createSvgEl('use', {
+          href: sym,
+          transform: `translate(${(f.cx + ox * scaleX).toFixed(1)} ${(f.cy + oy * scaleY).toFixed(1)}) scale(${ts})`,
+        });
+        fg.appendChild(use);
       }
-      terrainGroup.appendChild(el);
+      if (f.name) {
+        fg.addEventListener('mouseenter', (e) => showTooltip(e, f.name, 'Floresta / Pântano'));
+        fg.addEventListener('mousemove', moveTooltip);
+        fg.addEventListener('mouseleave', hideTooltip);
+      }
+      terrainGroup.appendChild(fg);
     }
     for (const r of data.rivers || []) {
       const d = typeof r === 'string' ? r : r.path;
@@ -214,10 +245,9 @@
       terrainGroup.appendChild(el);
     }
     for (const m of data.mountains || []) {
-      const s = m.s || 1;
+      const s = (m.s || 1) * 1.05;
       const mg = createSvgEl('g', { transform: `translate(${m.x} ${m.y}) scale(${s})`, class: 'terrain-mountain' });
-      mg.appendChild(createSvgEl('path', { d: 'M -9 6 L 0 -8 L 9 6 Z', class: 'mountain-base' }));
-      mg.appendChild(createSvgEl('path', { d: 'M 0 -8 L 9 6 L 2 6 L 0 -1 Z', class: 'mountain-shade' }));
+      mg.appendChild(createSvgEl('use', { href: '#sym-mountain' }));
       if (m.name) {
         mg.addEventListener('mouseenter', (e) => showTooltip(e, m.name, 'Cordilheira / Montanhas'));
         mg.addEventListener('mousemove', moveTooltip);
