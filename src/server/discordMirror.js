@@ -33,6 +33,7 @@ const {
 } = require('../services/climateSchedule');
 const { registerAuthRoutes, requireDashboardAdmin } = require('../services/dashboardAuth');
 const {
+  isMongoReady,
   listRpHouses,
   listPublicRpHouses,
   createRpHouse,
@@ -871,7 +872,7 @@ function createDiscordMirrorRouter(client) {
     try {
       const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
       const houses = await listRpHouses(guild.id);
-      res.json({ guildId: guild.id, houses });
+      res.json({ guildId: guild.id, storage: isMongoReady() ? 'mongodb' : 'local', houses });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao listar casas.' });
     }

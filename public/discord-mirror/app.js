@@ -2067,6 +2067,14 @@ async function openRpSettingsModal() {
     const res = await fetch(`/api/rp-houses${guildParam}`);
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erro ao carregar casas.');
+    const warn = document.getElementById('rp-storage-warning');
+    if (warn) {
+      const isMongo = data.storage === 'mongodb';
+      warn.classList.toggle('hidden', isMongo);
+      if (!isMongo) {
+        warn.textContent = 'Aviso: MongoDB desconectado. Confira MONGODB_URI no Render para evitar perda de dados entre deploys.';
+      }
+    }
     renderRpHousesList(data.houses);
   } catch (err) {
     showToast(err.message, true);

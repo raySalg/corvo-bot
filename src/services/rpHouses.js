@@ -1,6 +1,10 @@
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const mongoose = require('mongoose');
 const { RpHouse } = require('../models/RpHouse');
+
+const FALLBACK_FILE = path.join(__dirname, '..', '..', 'data', 'rp-houses.json');
 
 const VALID_REGION_IDS = new Set([
   'none',
@@ -110,6 +114,33 @@ const DEFAULT_RP_HOUSES = [
 ];
 
 const memoryStore = new Map();
+const seededGuilds = new Set();
+
+function loadFallbackStore() {
+  try {
+    if (!fs.existsSync(FALLBACK_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(FALLBACK_FILE, 'utf8'));
+    if (raw && typeof raw === 'object') {
+      for (const [k, list] of Object.entries(raw)) {
+        if (Array.isArray(list)) memoryStore.set(k, list);
+      }
+    }
+  } catch {
+    // ignore corrupt fallback file
+  }
+}
+
+function persistFallbackStore() {
+  try {
+    fs.mkdirSync(path.dirname(FALLBACK_FILE), { recursive: true });
+    const obj = Object.fromEntries(memoryStore.entries());
+    fs.writeFileSync(FALLBACK_FILE, JSON.stringify(obj, null, 2), 'utf8');
+  } catch {
+    // ignore write error
+  }
+}
+
+loadFallbackStore();
 
 function isMongoReady() {
   return mongoose.connection?.readyState === 1;
@@ -122,6 +153,7 @@ function getMemoryGuildList(guildId) {
       key,
       DEFAULT_RP_HOUSES.map((h) => ({ ...h, guildId: key })),
     );
+    persistFallbackStore();
   }
   return memoryStore.get(key);
 }
@@ -203,6 +235,7 @@ function serializeDoc(doc) {
 }
 
 async function ensureSeeded(guildId) {
+  if (seededGuilds.has(guildId)) return;
   const count = await RpHouse.countDocuments({ guildId });
   if (count === 0) {
     await RpHouse.insertMany(
@@ -217,6 +250,7 @@ async function ensureSeeded(guildId) {
         sovereign: Boolean(h.sovereign),
       })),
     );
+    seededGuilds.add(guildId);
     return;
   }
 
@@ -241,7 +275,7 @@ async function ensureSeeded(guildId) {
     { $set: { crestUrl: 'https://wiki.geloefogo.com/images/c/c1/CLannister_de_Rochedo_Casterly.png' } },
   );
 
-  // Seed default vassals if none have been seeded yet
+  // Seed default vassals only if none have been seeded yet
   const vassalCount = await RpHouse.countDocuments({ guildId, locationId: { $ne: '' } });
   if (vassalCount === 0) {
     const defaultVassals = DEFAULT_RP_HOUSES.filter((h) => h.locationId);
@@ -260,6 +294,7 @@ async function ensureSeeded(guildId) {
       );
     }
   }
+  seededGuilds.add(guildId);
 }
 
 async function listRpHouses(guildId) {
@@ -289,6 +324,7 @@ async function createRpHouse(body, guildId) {
     const list = getMemoryGuildList(guildId);
     const item = { id: crypto.randomUUID(), guildId, ...data };
     list.push(item);
+    persistFallbackStore();
     return serializeDoc(item);
   }
   await ensureSeeded(guildId);
@@ -303,6 +339,7 @@ async function updateRpHouse(id, body, guildId) {
     const idx = list.findIndex((h) => String(h.id) === String(id));
     if (idx === -1) throw Object.assign(new Error('Casa não encontrada.'), { status: 404 });
     list[idx] = { ...list[idx], ...data };
+    persistFallbackStore();
     return serializeDoc(list[idx]);
   }
   const updated = await RpHouse.findOneAndUpdate({ _id: id, guildId }, data, { new: true }).lean();
@@ -316,6 +353,7 @@ async function deleteRpHouse(id, guildId) {
     const idx = list.findIndex((h) => String(h.id) === String(id));
     if (idx === -1) throw Object.assign(new Error('Casa não encontrada.'), { status: 404 });
     list.splice(idx, 1);
+    persistFallbackStore();
     return;
   }
   const deleted = await RpHouse.findOneAndDelete({ _id: id, guildId });
@@ -323,6 +361,7 @@ async function deleteRpHouse(id, guildId) {
 }
 
 module.exports = {
+  isMongoReady,
   listRpHouses,
   listPublicRpHouses,
   createRpHouse,
