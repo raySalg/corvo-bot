@@ -2728,3 +2728,15 @@ button:not(:disabled):active,
   stroke-width: 1;
   stroke-linecap: round;
 }
+
+.terrain-lake {
+  fill: #5a7487;
+  stroke: #344957;
+  stroke-width: 1;
+}
+
+.terrain-lake-island {
+  fill: #7d8f6b;
+  stroke: #3d4a32;
+  stroke-width: 0.7;
+}

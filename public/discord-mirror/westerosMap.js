@@ -244,6 +244,19 @@
       }
       terrainGroup.appendChild(el);
     }
+    for (const lake of data.lakes || []) {
+      const lg = createSvgEl('g', { class: 'terrain-lake-group' });
+      lg.appendChild(createSvgEl('path', { d: lake.path, class: 'terrain-lake' }));
+      if (lake.island) {
+        lg.appendChild(createSvgEl('path', { d: lake.island, class: 'terrain-lake-island' }));
+      }
+      if (lake.name) {
+        lg.addEventListener('mouseenter', (e) => showTooltip(e, lake.name, 'Lago'));
+        lg.addEventListener('mousemove', moveTooltip);
+        lg.addEventListener('mouseleave', hideTooltip);
+      }
+      terrainGroup.appendChild(lg);
+    }
     for (const m of data.mountains || []) {
       const s = (m.s || 1) * 1.05;
       const mg = createSvgEl('g', { transform: `translate(${m.x} ${m.y}) scale(${s})`, class: 'terrain-mountain' });
