@@ -85,8 +85,8 @@
       for (const rh of rpHouses) {
         if (rh.locationId) rpByLocation.set(rh.locationId, rh);
       }
-      if (typeof regionGroups !== 'undefined') {
-        for (const [id, g] of regionGroups) {
+      if (typeof regionLabelGroups !== 'undefined') {
+        for (const [id, g] of regionLabelGroups) {
           const base = regionsById.get(id);
           const rep = rpByLocation.get(id) || rpHouses.find((h) => h.regionId === id && !h.locationId);
           const lbl = g.querySelector('.region-house-label');
@@ -96,8 +96,8 @@
           }
         }
       }
-      if (typeof essosGroups !== 'undefined') {
-        for (const [id, g] of essosGroups) {
+      if (typeof essosLabelGroups !== 'undefined') {
+        for (const [id, g] of essosLabelGroups) {
           const rep = rpByLocation.get(id) || rpHouses.find((h) => h.regionId === id && !h.locationId);
           const lbl = g.querySelector('.essos-label');
           if (lbl) updateCrestBesideLabel(g, lbl, rep?.crestUrl || '', 20, 4);
@@ -214,9 +214,13 @@
     beyondGroup.appendChild(beyondLabel);
     viewport.appendChild(beyondGroup);
 
-    // Layer 2.5: Essos (sem casas ainda)
+    // Layer 2.5: Essos
     const essosGroup = createSvgEl('g', { class: 'layer-essos', filter: 'url(#land-relief)' });
     const essosGroups = new Map();
+    const regionLabelsGroup = createSvgEl('g', { class: 'layer-region-labels' });
+    const regionLabelGroups = new Map();
+    const essosLabelGroups = new Map();
+
     for (const region of data.essosRegions || []) {
       const g = createSvgEl('g', {
         class: 'essos-region',
@@ -225,14 +229,17 @@
       for (const d of region.paths) {
         g.appendChild(createSvgEl('path', { d, class: 'essos-path' }));
       }
-      g.appendChild(createSvgEl('image', { class: 'map-crest-img hidden', preserveAspectRatio: 'xMidYMid meet' }));
+      const lg = createSvgEl('g', { class: 'region-label-group' });
+      lg.appendChild(createSvgEl('image', { class: 'map-crest-img hidden', preserveAspectRatio: 'xMidYMid meet' }));
       const label = createSvgEl('text', {
         x: region.labelPos.x,
         y: region.labelPos.y,
         class: 'essos-label',
       });
       label.textContent = region.name;
-      g.appendChild(label);
+      lg.appendChild(label);
+      essosLabelGroups.set(region.id, lg);
+      regionLabelsGroup.appendChild(lg);
 
       g.addEventListener('mouseenter', (e) => {
         const count = rpHouses.filter((h) => h.regionId === region.id).length;
@@ -264,14 +271,17 @@
         g.appendChild(createSvgEl('path', { d, class: 'region-path' }));
       }
 
-      g.appendChild(createSvgEl('image', { class: 'map-crest-img hidden', preserveAspectRatio: 'xMidYMid meet' }));
+      const lg = createSvgEl('g', { class: 'region-label-group' });
+      lg.appendChild(createSvgEl('image', { class: 'map-crest-img hidden', preserveAspectRatio: 'xMidYMid meet' }));
       const houseLabel = createSvgEl('text', {
         x: house.labelPos.x,
         y: house.labelPos.y,
         class: 'region-house-label',
       });
       houseLabel.textContent = house.regionName;
-      g.appendChild(houseLabel);
+      lg.appendChild(houseLabel);
+      regionLabelGroups.set(house.id, lg);
+      regionLabelsGroup.appendChild(lg);
 
       g.addEventListener('mouseenter', (e) => {
         const rep = rpByLocation.get(house.id) || rpHouses.find((h) => h.regionId === house.id && !h.locationId);
@@ -413,6 +423,7 @@
       vassalsGroup.appendChild(g);
     }
     viewport.appendChild(vassalsGroup);
+    viewport.appendChild(regionLabelsGroup);
 
     stage.innerHTML = '';
     stage.appendChild(svg);
@@ -544,6 +555,11 @@
         const isDimmed = Boolean(mapState.selectedRegionId) && !isSelected;
         g.classList.toggle('is-selected', isSelected);
         g.classList.toggle('is-dimmed', isDimmed);
+        const lg = regionLabelGroups.get(id);
+        if (lg) {
+          lg.classList.toggle('is-selected', isSelected);
+          lg.classList.toggle('is-dimmed', isDimmed);
+        }
       }
 
       for (const [id, g] of vassalNodes) {
