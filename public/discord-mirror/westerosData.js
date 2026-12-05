@@ -1,27 +1,126 @@
 window.WESTEROS_DATA = {
-  viewBox: { width: 600, height: 1120 },
+  viewBox: { width: 1800, height: 1120 },
 
   beyondTheWall: {
     name: 'Terras de Sempre Inverno',
-    labelPos: { x: 240, y: 54 },
+    labelPos: { x: 260, y: 52 },
     wallPath: 'M 248 112 Q 318 117 392 108',
-    // Estende-se de x=-1400 até x=2000 para cobrir sempre toda a largura da tela
+    // Estende-se além das bordas horizontais para cobrir sempre toda a largura da tela
     paths: [
-      'M -1400 -600 L 2000 -600 L 2000 94 L 445 94 L 392 108 Q 318 117 248 112 L 222 96 L 195 102 L 165 88 L 125 94 L 85 78 L -1400 78 Z',
+      'M -1400 -600 L 3400 -600 L 3400 84 L 445 94 L 392 108 Q 318 117 248 112 L 222 96 L 195 102 L 165 88 L 125 94 L 85 78 L -1400 78 Z',
     ],
   },
+
+  essosRegions: [
+    {
+      id: 'free-cities',
+      name: 'As Cidades Livres',
+      color: '#cfe6dd',
+      stroke: '#6c857c',
+      labelPos: { x: 875, y: 635 },
+      paths: [
+        'M 695 455 L 745 435 L 805 452 L 865 445 L 945 458 L 1035 455 L 1085 495 L 1075 595 L 1055 685 L 995 735 L 905 745 L 855 805 L 805 845 L 745 832 L 712 785 L 685 725 L 705 665 L 675 612 L 685 535 Z',
+      ],
+    },
+    {
+      id: 'old-valyria',
+      name: 'Antiga Valíria',
+      color: '#eba9a2',
+      stroke: '#8a5853',
+      labelPos: { x: 965, y: 845 },
+      paths: [
+        'M 855 805 L 905 745 L 995 735 L 1055 685 L 1145 715 L 1185 775 L 1145 825 L 1065 825 L 995 855 L 955 925 L 915 965 L 875 945 L 895 885 L 835 885 L 805 845 Z',
+        'M 885 985 L 915 980 L 925 1025 L 892 1032 Z',
+      ],
+    },
+    {
+      id: 'dothraki-sea',
+      name: 'O Mar Dothraki',
+      color: '#eee6cc',
+      stroke: '#8c8369',
+      labelPos: { x: 1365, y: 585 },
+      paths: [
+        'M 1035 455 L 1145 415 L 1265 375 L 1385 365 L 1515 385 L 1635 415 L 1765 395 L 1860 420 L 1860 725 L 1725 715 L 1605 695 L 1465 705 L 1355 755 L 1245 775 L 1185 775 L 1145 715 L 1055 685 L 1075 595 L 1085 495 Z',
+      ],
+    },
+    {
+      id: 'old-ghis',
+      name: 'Antiga Ghis e Baía dos Escravos',
+      color: '#f2dd8a',
+      stroke: '#948342',
+      labelPos: { x: 1295, y: 955 },
+      paths: [
+        'M 1115 865 L 1225 855 L 1325 875 L 1415 845 L 1515 855 L 1545 925 L 1465 985 L 1345 1015 L 1215 1025 L 1135 975 L 1095 915 Z',
+      ],
+    },
+    {
+      id: 'red-waste',
+      name: 'Deserto Vermelho e Qarth',
+      color: '#f0c4a0',
+      stroke: '#966d4c',
+      labelPos: { x: 1585, y: 805 },
+      paths: [
+        'M 1465 705 L 1605 695 L 1725 715 L 1745 815 L 1685 915 L 1585 955 L 1515 925 L 1465 855 L 1415 845 L 1435 765 Z',
+      ],
+    },
+    {
+      id: 'yi-ti',
+      name: 'Yi Ti',
+      color: '#e8e6df',
+      stroke: '#88867f',
+      labelPos: { x: 1765, y: 885 },
+      paths: [
+        'M 1725 715 L 1860 725 L 1860 1045 L 1715 1035 L 1685 915 L 1745 815 Z',
+      ],
+    },
+    {
+      id: 'ib',
+      name: 'Ib',
+      color: '#dceaf5',
+      stroke: '#7c92a3',
+      labelPos: { x: 1225, y: 265 },
+      paths: [
+        'M 1145 245 L 1235 215 L 1305 225 L 1315 275 L 1255 315 L 1175 325 L 1135 285 Z',
+      ],
+    },
+    {
+      id: 'summer-islands',
+      name: 'Ilhas de Verão',
+      color: '#b0d4a4',
+      stroke: '#5e7d54',
+      labelPos: { x: 475, y: 1085 },
+      paths: [
+        'M 405 1072 L 455 1065 L 478 1088 L 435 1105 L 395 1095 Z',
+        'M 488 1078 L 535 1072 L 548 1096 L 502 1106 Z',
+      ],
+    },
+    {
+      id: 'great-moraq',
+      name: 'Grande Moraq',
+      color: '#a8cf9e',
+      stroke: '#5a7a52',
+      labelPos: { x: 1555, y: 1065 },
+      paths: [
+        'M 1465 1045 L 1565 1015 L 1635 1055 L 1615 1110 L 1485 1112 L 1445 1085 Z',
+      ],
+    },
+  ],
 
   seas: [
     { name: 'Baía de Gelo', x: 165, y: 142 },
     { name: 'Baía das Focas', x: 478, y: 162 },
+    { name: 'Mar Trêmulo', x: 865, y: 275 },
+    { name: 'Mar Trêmulo', x: 1545, y: 185 },
     { name: 'Baía da Água Ardente', x: 96, y: 422 },
     { name: 'A Mordida', x: 405, y: 446 },
     { name: 'Mar do Poente', x: 52, y: 690 },
-    { name: 'Mar Estreito', x: 542, y: 715 },
+    { name: 'Mar Estreito', x: 605, y: 715 },
     { name: 'Baía da Água Negra', x: 454, y: 706 },
     { name: 'Baía dos Naufrágios', x: 522, y: 868 },
     { name: 'Mar de Dorne', x: 418, y: 954 },
-    { name: 'Mar de Verão', x: 355, y: 1094 },
+    { name: 'Mar de Verão', x: 565, y: 1025 },
+    { name: 'Baía dos Escravos', x: 1295, y: 825 },
+    { name: 'Mar de Jade', x: 1685, y: 1065 },
   ],
 
   rivers: [

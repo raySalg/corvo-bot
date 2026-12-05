@@ -1959,7 +1959,7 @@ input {
   min-height: 0;
   overflow: hidden;
   background:
-    radial-gradient(circle at 50% 48%, #7d919c 0%, #617480 62%, #465763 100%);
+    radial-gradient(circle at 50% 48%, #73757f 0%, #62646e 64%, #52545e 100%);
 }
 
 .westeros-stage {
@@ -2650,4 +2650,42 @@ button:not(:disabled):active,
 .back-home-btn:hover {
   background: rgba(212, 180, 74, 0.22);
   border-color: #d4b44a;
+}
+
+/* Known World Grid & Essos Styling */
+.layer-grid {
+  pointer-events: none;
+}
+
+.map-grid-line {
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 1;
+}
+
+.essos-path {
+  fill: var(--region-color);
+  stroke: var(--region-stroke);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+  fill-opacity: 0.92;
+  transition: filter 160ms ease;
+}
+
+.essos-region:hover .essos-path {
+  filter: brightness(1.06);
+}
+
+.essos-label {
+  fill: rgba(34, 38, 44, 0.82);
+  font-family: var(--font);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.sea-label {
+  fill: rgba(235, 238, 245, 0.45);
+  font-size: 14px;
 }

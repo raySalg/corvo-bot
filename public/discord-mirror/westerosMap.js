@@ -85,6 +85,16 @@
     const viewport = createSvgEl('g', { class: 'map-viewport' });
     svg.appendChild(viewport);
 
+    // Layer 0: Subtle Cartographic Lat/Lon Grid
+    const gridGroup = createSvgEl('g', { class: 'layer-grid' });
+    for (let x = 0; x <= data.viewBox.width; x += 200) {
+      gridGroup.appendChild(createSvgEl('line', { x1: x, y1: 0, x2: x, y2: data.viewBox.height, class: 'map-grid-line' }));
+    }
+    for (let y = 0; y <= data.viewBox.height; y += 200) {
+      gridGroup.appendChild(createSvgEl('line', { x1: 0, y1: y, x2: data.viewBox.width, y2: y, class: 'map-grid-line' }));
+    }
+    viewport.appendChild(gridGroup);
+
     // Layer 1: Seas labels
     const seasGroup = createSvgEl('g', { class: 'layer-seas' });
     for (const sea of data.seas) {
@@ -108,6 +118,33 @@
     beyondLabel.textContent = data.beyondTheWall.name;
     beyondGroup.appendChild(beyondLabel);
     viewport.appendChild(beyondGroup);
+
+    // Layer 2.5: Essos (sem casas ainda)
+    const essosGroup = createSvgEl('g', { class: 'layer-essos', filter: 'url(#land-relief)' });
+    for (const region of data.essosRegions || []) {
+      const g = createSvgEl('g', {
+        class: 'essos-region',
+        style: `--region-color: ${region.color}; --region-stroke: ${region.stroke};`,
+      });
+      for (const d of region.paths) {
+        g.appendChild(createSvgEl('path', { d, class: 'essos-path' }));
+      }
+      const label = createSvgEl('text', {
+        x: region.labelPos.x,
+        y: region.labelPos.y,
+        class: 'essos-label',
+      });
+      label.textContent = region.name;
+      g.appendChild(label);
+
+      g.addEventListener('mouseenter', (e) => {
+        showTooltip(e, region.name, 'Essos · Casas em breve');
+      });
+      g.addEventListener('mousemove', moveTooltip);
+      g.addEventListener('mouseleave', hideTooltip);
+      essosGroup.appendChild(g);
+    }
+    viewport.appendChild(essosGroup);
 
     // Layer 3: Great House Regions
     const regionsGroup = createSvgEl('g', { class: 'layer-regions', filter: 'url(#land-relief)' });
