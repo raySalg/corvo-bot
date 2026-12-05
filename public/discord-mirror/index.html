@@ -146,6 +146,9 @@
             <button type="button" id="tools-btn" class="header-btn schedule-btn" title="Abrir ferramentas do espelho">
               Ferramentas
             </button>
+            <button type="button" id="rp-settings-btn" class="header-btn" title="Configurações de RP do servidor">
+              Configurações
+            </button>
           </div>
         </header>
         <nav id="channel-list" class="channel-list" aria-label="Canais"></nav>
@@ -695,6 +698,73 @@
             </button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <!-- Modal: Configurações de RP (Casas) -->
+    <div id="rp-settings-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rp-settings-title">
+      <div class="modal-backdrop" data-close-rp-settings></div>
+      <div class="modal-dialog modal-dialog-wide">
+        <header class="modal-header">
+          <div>
+            <h3 id="rp-settings-title">Configurações de RP — Casas</h3>
+            <p class="modal-subtitle">Gerencie as casas do servidor (brasão, nome, lema e localidade no mapa).</p>
+          </div>
+          <button type="button" class="modal-close" data-close-rp-settings aria-label="Fechar">&times;</button>
+        </header>
+
+        <div class="modal-body rp-settings-body">
+          <form id="rp-house-form" class="rp-house-form">
+            <input type="hidden" id="rp-house-id" value="" />
+            <div class="rp-form-grid">
+              <label class="field">
+                <span>Nome da Casa</span>
+                <input id="rp-house-name" type="text" maxlength="80" placeholder="Ex.: Casa Targaryen" required />
+              </label>
+              <label class="field">
+                <span>Localidade / Região do Mapa</span>
+                <select id="rp-house-region" required>
+                  <option value="stark">O Norte</option>
+                  <option value="arryn">O Vale de Arryn</option>
+                  <option value="tully">Terras Fluviais</option>
+                  <option value="greyjoy">Ilhas de Ferro</option>
+                  <option value="lannister">Terras Ocidentais</option>
+                  <option value="targaryen">Terras da Coroa</option>
+                  <option value="tyrell">A Campina</option>
+                  <option value="baratheon">Terras da Tempestade</option>
+                  <option value="martell">Dorne</option>
+                  <option value="free-cities">Essos — As Cidades Livres</option>
+                  <option value="old-valyria">Essos — Antiga Valíria</option>
+                  <option value="dothraki-sea">Essos — O Mar Dothraki</option>
+                  <option value="old-ghis">Essos — Antiga Ghis</option>
+                  <option value="red-waste">Essos — Deserto Vermelho e Qarth</option>
+                  <option value="yi-ti">Essos — Yi Ti</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Lema</span>
+                <input id="rp-house-motto" type="text" maxlength="160" placeholder="Ex.: Fogo e Sangue" />
+              </label>
+              <label class="field">
+                <span>Sede / Castelo</span>
+                <input id="rp-house-seat" type="text" maxlength="80" placeholder="Ex.: Pedra do Dragão" />
+              </label>
+              <label class="field rp-field-full">
+                <span>Ícone / Brasão (URL da imagem)</span>
+                <input id="rp-house-crest" type="url" maxlength="500" placeholder="https://.../brasao.png" />
+              </label>
+            </div>
+            <div class="modal-actions">
+              <button type="button" id="rp-house-reset" class="btn-secondary hidden">Cancelar edição</button>
+              <button type="submit" id="rp-house-submit" class="btn-primary">Salvar Casa</button>
+            </div>
+          </form>
+
+          <div class="rp-houses-list-wrap">
+            <h4>Casas cadastradas (<span id="rp-houses-count">0</span>)</h4>
+            <div id="rp-houses-list" class="rp-houses-list"></div>
+          </div>
+        </div>
       </div>
     </div>
 

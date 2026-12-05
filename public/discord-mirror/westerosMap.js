@@ -45,11 +45,27 @@
     };
 
     const regionsById = new Map(data.greatHouses.map((h) => [h.id, h]));
+    const essosById = new Map((data.essosRegions || []).map((r) => [r.id, r]));
     const vassalsByRegion = new Map();
     for (const h of data.greatHouses) vassalsByRegion.set(h.id, []);
     for (const v of data.vassalHouses) {
       if (vassalsByRegion.has(v.regionId)) vassalsByRegion.get(v.regionId).push(v);
     }
+
+    let rpHouses = [];
+    async function loadPublicRpHouses() {
+      try {
+        const res = await fetch('/api/public/rp-houses', { cache: 'no-store' });
+        if (!res.ok) return;
+        const payload = await res.json();
+        rpHouses = Array.isArray(payload.houses) ? payload.houses : [];
+        if (mapState.selectedRegionId) renderDetailPanel();
+      } catch {
+        // ignore
+      }
+    }
+    window.refreshWesterosRpHouses = loadPublicRpHouses;
+    loadPublicRpHouses();
 
     // Build SVG
     const svg = createSvgEl('svg', {
@@ -153,10 +169,15 @@
       g.appendChild(label);
 
       g.addEventListener('mouseenter', (e) => {
-        showTooltip(e, region.name, 'Essos · Casas em breve');
+        const count = rpHouses.filter((h) => h.regionId === region.id).length;
+        showTooltip(e, region.name, count > 0 ? `Essos · ${count} casa(s) no RP` : 'Essos · Clique para ver detalhes');
       });
       g.addEventListener('mousemove', moveTooltip);
       g.addEventListener('mouseleave', hideTooltip);
+      g.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectRegion(region.id);
+      });
       essosGroup.appendChild(g);
     }
     viewport.appendChild(essosGroup);
@@ -544,25 +565,74 @@
       }
 
       const house = regionsById.get(mapState.selectedRegionId);
-      if (!house) return;
-      const vassals = vassalsByRegion.get(house.id) || [];
+      const essosRegion = !house ? essosById.get(mapState.selectedRegionId) : null;
+      if (!house && !essosRegion) return;
+
+      const regionRpHouses = rpHouses.filter((h) => h.regionId === mapState.selectedRegionId);
+      const primaryRp = regionRpHouses[0] || null;
+      const vassals = house ? vassalsByRegion.get(house.id) || [] : [];
       const activeVassal = mapState.selectedVassalId
         ? vassals.find((v) => v.id === mapState.selectedVassalId)
         : null;
 
+      const title = activeVassal
+        ? activeVassal.name
+        : primaryRp
+          ? primaryRp.name
+          : house
+            ? house.houseName
+            : essosRegion.name;
+      const subtitle = activeVassal
+        ? `Vassala de ${house.houseName} · ${house.regionName}`
+        : house
+          ? house.regionName
+          : 'Essos';
+      const seat = activeVassal ? activeVassal.seat : primaryRp?.seat || house?.seat || '—';
+      const motto = activeVassal ? '' : primaryRp?.motto || house?.motto || '';
+      const crestUrl = !activeVassal && primaryRp?.crestUrl ? primaryRp.crestUrl : '';
+      const color = house ? house.color : essosRegion.color;
+
+      const rpCardsHtml =
+        regionRpHouses.length > 0
+          ? `
+          <div class="detail-rp-houses">
+            <h4>Casas do RP (${regionRpHouses.length})</h4>
+            <div class="detail-rp-list">
+              ${regionRpHouses
+                .map(
+                  (rh) => `
+                <div class="detail-rp-card">
+                  ${rh.crestUrl ? `<img src="${rh.crestUrl}" alt="" class="detail-rp-crest" />` : `<span class="detail-rp-crest-fallback" style="background:${color}">⚔</span>`}
+                  <div class="detail-rp-text">
+                    <strong>${rh.name}</strong>
+                    ${rh.seat ? `<small>${rh.seat}</small>` : ''}
+                    ${rh.motto ? `<em>"${rh.motto}"</em>` : ''}
+                  </div>
+                </div>
+              `,
+                )
+                .join('')}
+            </div>
+          </div>`
+          : '';
+
       detailPanel.innerHTML = `
         <div class="detail-head">
-          <span class="detail-swatch" style="background: ${house.color}"></span>
+          ${crestUrl ? `<img src="${crestUrl}" alt="" class="detail-crest-img" />` : `<span class="detail-swatch" style="background: ${color}"></span>`}
           <div>
-            <h3>${activeVassal ? activeVassal.name : house.houseName}</h3>
-            <p class="detail-subtitle">${activeVassal ? `Vassala de ${house.houseName} · ${house.regionName}` : house.regionName}</p>
+            <h3>${title}</h3>
+            <p class="detail-subtitle">${subtitle}</p>
           </div>
           <button type="button" class="detail-close" id="detail-close-btn" aria-label="Fechar">&times;</button>
         </div>
         <div class="detail-meta">
-          <span><strong>Sede:</strong> ${activeVassal ? activeVassal.seat : house.seat}</span>
-          ${activeVassal ? '' : `<span><strong>Lema:</strong> "${house.motto}"</span>`}
+          <span><strong>Localidade / Sede:</strong> ${seat}</span>
+          ${motto ? `<span><strong>Lema:</strong> "${motto}"</span>` : ''}
         </div>
+        ${rpCardsHtml}
+        ${
+          vassals.length > 0
+            ? `
         <div class="detail-vassals">
           <h4>Casas Vassalas (${vassals.length})</h4>
           <div class="detail-vassal-chips">
@@ -576,7 +646,9 @@
               )
               .join('')}
           </div>
-        </div>
+        </div>`
+            : ''
+        }
       `;
 
       detailPanel.classList.remove('hidden');

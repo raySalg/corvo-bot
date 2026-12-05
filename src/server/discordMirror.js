@@ -32,6 +32,13 @@ const {
   runClimateReport,
 } = require('../services/climateSchedule');
 const { registerAuthRoutes, requireDashboardAdmin } = require('../services/dashboardAuth');
+const {
+  listRpHouses,
+  listPublicRpHouses,
+  createRpHouse,
+  updateRpHouse,
+  deleteRpHouse,
+} = require('../services/rpHouses');
 
 const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public', 'discord-mirror');
 
@@ -368,6 +375,16 @@ function createDiscordMirrorRouter(client) {
   const router = express.Router();
 
   registerAuthRoutes(router, client);
+
+  router.get('/api/public/rp-houses', async (req, res) => {
+    try {
+      const houses = await listPublicRpHouses(req.query.guildId || null);
+      res.json({ houses });
+    } catch (error) {
+      res.status(500).json({ error: error.message ?? 'Erro ao carregar casas do RP.' });
+    }
+  });
+
   router.use('/api', requireDashboardAdmin(client));
 
   router.get('/api/guilds', async (req, res) => {
@@ -847,6 +864,49 @@ function createDiscordMirrorRouter(client) {
     } catch (error) {
       console.error('[Corvo] POST /api/climate-schedule/run:', error);
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao gerar clima.' });
+    }
+  });
+
+  router.get('/api/rp-houses', async (req, res) => {
+    try {
+      const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
+      const houses = await listRpHouses(guild.id);
+      res.json({ guildId: guild.id, houses });
+    } catch (error) {
+      res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao listar casas.' });
+    }
+  });
+
+  router.post('/api/rp-houses', async (req, res) => {
+    try {
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
+      const house = await createRpHouse(req.body || {}, guild.id);
+      const houses = await listRpHouses(guild.id);
+      res.status(201).json({ guildId: guild.id, house, houses });
+    } catch (error) {
+      res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao criar casa.' });
+    }
+  });
+
+  router.put('/api/rp-houses/:id', async (req, res) => {
+    try {
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
+      const house = await updateRpHouse(req.params.id, req.body || {}, guild.id);
+      const houses = await listRpHouses(guild.id);
+      res.json({ guildId: guild.id, house, houses });
+    } catch (error) {
+      res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao atualizar casa.' });
+    }
+  });
+
+  router.delete('/api/rp-houses/:id', async (req, res) => {
+    try {
+      const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
+      await deleteRpHouse(req.params.id, guild.id);
+      const houses = await listRpHouses(guild.id);
+      res.json({ guildId: guild.id, houses });
+    } catch (error) {
+      res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao remover casa.' });
     }
   });
 

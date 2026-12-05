@@ -67,6 +67,18 @@ const els = {
   exportSubmit: document.getElementById('export-submit'),
   toolsBtn: document.getElementById('tools-btn'),
   toolsModal: document.getElementById('tools-modal'),
+  rpSettingsBtn: document.getElementById('rp-settings-btn'),
+  rpSettingsModal: document.getElementById('rp-settings-modal'),
+  rpHouseForm: document.getElementById('rp-house-form'),
+  rpHouseId: document.getElementById('rp-house-id'),
+  rpHouseName: document.getElementById('rp-house-name'),
+  rpHouseRegion: document.getElementById('rp-house-region'),
+  rpHouseMotto: document.getElementById('rp-house-motto'),
+  rpHouseSeat: document.getElementById('rp-house-seat'),
+  rpHouseCrest: document.getElementById('rp-house-crest'),
+  rpHouseReset: document.getElementById('rp-house-reset'),
+  rpHousesCount: document.getElementById('rp-houses-count'),
+  rpHousesList: document.getElementById('rp-houses-list'),
   scheduleModal: document.getElementById('schedule-modal'),
   scheduleForm: document.getElementById('schedule-form'),
   scheduleEnabled: document.getElementById('schedule-enabled'),
@@ -1827,6 +1839,129 @@ els.messages.addEventListener('scroll', () => {
       loadMessages({ older: true });
     }
   }, 80);
+});
+
+let rpHousesCache = [];
+
+function resetRpHouseForm() {
+  if (!els.rpHouseForm) return;
+  els.rpHouseId.value = '';
+  els.rpHouseName.value = '';
+  els.rpHouseMotto.value = '';
+  els.rpHouseSeat.value = '';
+  els.rpHouseCrest.value = '';
+  els.rpHouseRegion.value = 'stark';
+  els.rpHouseReset?.classList.add('hidden');
+}
+
+function renderRpHousesList(houses) {
+  rpHousesCache = Array.isArray(houses) ? houses : [];
+  if (els.rpHousesCount) els.rpHousesCount.textContent = String(rpHousesCache.length);
+  if (!els.rpHousesList) return;
+
+  els.rpHousesList.innerHTML = rpHousesCache
+    .map(
+      (h) => `
+      <div class="rp-house-row">
+        <div class="rp-house-crest-wrap">
+          ${h.crestUrl ? `<img src="${escapeHtml(h.crestUrl)}" alt="" class="rp-house-crest" />` : '<span class="rp-house-crest-placeholder">⚔</span>'}
+        </div>
+        <div class="rp-house-info">
+          <strong>${escapeHtml(h.name)}</strong>
+          <small>${escapeHtml(h.seat || h.regionId)}${h.motto ? ` · "${escapeHtml(h.motto)}"` : ''}</small>
+        </div>
+        <div class="rp-house-actions">
+          <button type="button" class="btn-secondary btn-xs" data-rp-edit="${escapeHtml(h.id)}">Editar</button>
+          <button type="button" class="btn-secondary btn-xs btn-danger-soft" data-rp-delete="${escapeHtml(h.id)}">Excluir</button>
+        </div>
+      </div>
+    `,
+    )
+    .join('');
+}
+
+async function openRpSettingsModal() {
+  els.rpSettingsModal?.classList.remove('hidden');
+  resetRpHouseForm();
+  try {
+    const guildParam = state.currentGuildId ? `?guildId=${encodeURIComponent(state.currentGuildId)}` : '';
+    const res = await fetch(`/api/rp-houses${guildParam}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao carregar casas.');
+    renderRpHousesList(data.houses);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+function closeRpSettingsModal() {
+  els.rpSettingsModal?.classList.add('hidden');
+}
+
+els.rpSettingsBtn?.addEventListener('click', openRpSettingsModal);
+els.rpSettingsModal?.addEventListener('click', (e) => {
+  if (e.target.closest('[data-close-rp-settings]')) closeRpSettingsModal();
+});
+els.rpHouseReset?.addEventListener('click', resetRpHouseForm);
+
+els.rpHouseForm?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = els.rpHouseId.value.trim();
+  const payload = {
+    guildId: state.currentGuildId,
+    name: els.rpHouseName.value.trim(),
+    regionId: els.rpHouseRegion.value,
+    motto: els.rpHouseMotto.value.trim(),
+    seat: els.rpHouseSeat.value.trim(),
+    crestUrl: els.rpHouseCrest.value.trim(),
+  };
+  try {
+    const url = id ? `/api/rp-houses/${encodeURIComponent(id)}` : '/api/rp-houses';
+    const res = await fetch(url, {
+      method: id ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao salvar casa.');
+    renderRpHousesList(data.houses);
+    resetRpHouseForm();
+    if (typeof window.refreshWesterosRpHouses === 'function') window.refreshWesterosRpHouses();
+    showToast(id ? 'Casa atualizada!' : 'Casa criada!');
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+els.rpHousesList?.addEventListener('click', async (e) => {
+  const editId = e.target.closest('[data-rp-edit]')?.getAttribute('data-rp-edit');
+  if (editId) {
+    const house = rpHousesCache.find((h) => h.id === editId);
+    if (!house) return;
+    els.rpHouseId.value = house.id;
+    els.rpHouseName.value = house.name;
+    els.rpHouseRegion.value = house.regionId;
+    els.rpHouseMotto.value = house.motto || '';
+    els.rpHouseSeat.value = house.seat || '';
+    els.rpHouseCrest.value = house.crestUrl || '';
+    els.rpHouseReset?.classList.remove('hidden');
+    return;
+  }
+
+  const deleteId = e.target.closest('[data-rp-delete]')?.getAttribute('data-rp-delete');
+  if (deleteId) {
+    try {
+      const guildParam = state.currentGuildId ? `?guildId=${encodeURIComponent(state.currentGuildId)}` : '';
+      const res = await fetch(`/api/rp-houses/${encodeURIComponent(deleteId)}${guildParam}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao remover casa.');
+      renderRpHousesList(data.houses);
+      if (typeof window.refreshWesterosRpHouses === 'function') window.refreshWesterosRpHouses();
+      showToast('Casa removida.');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
 });
 
 bootstrap();
