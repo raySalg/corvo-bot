@@ -215,7 +215,15 @@
     }
 
     // Transform & Pan/Zoom
-    function applyTransform() {
+    let animTimer = null;
+    function applyTransform(animate = false) {
+      if (animate) {
+        viewport.classList.add('is-animating');
+        clearTimeout(animTimer);
+        animTimer = setTimeout(() => viewport.classList.remove('is-animating'), 340);
+      } else {
+        viewport.classList.remove('is-animating');
+      }
       viewport.setAttribute('transform', `translate(${mapState.tx} ${mapState.ty}) scale(${mapState.scale})`);
     }
 
@@ -223,23 +231,23 @@
       mapState.scale = 1;
       mapState.tx = 0;
       mapState.ty = 0;
-      applyTransform();
+      applyTransform(true);
     }
 
-    function zoomBy(factor, cx = data.viewBox.width / 2, cy = data.viewBox.height / 2) {
+    function zoomBy(factor, cx = data.viewBox.width / 2, cy = data.viewBox.height / 2, animate = false) {
       const next = Math.min(4, Math.max(0.85, mapState.scale * factor));
       const ratio = next / mapState.scale;
       mapState.tx = cx - (cx - mapState.tx) * ratio;
       mapState.ty = cy - (cy - mapState.ty) * ratio;
       mapState.scale = next;
-      applyTransform();
+      applyTransform(animate);
     }
 
     function focusPoint(x, y, targetScale = 2.1) {
       mapState.scale = targetScale;
       mapState.tx = data.viewBox.width / 2 - x * targetScale;
       mapState.ty = data.viewBox.height / 2 - y * targetScale;
-      applyTransform();
+      applyTransform(true);
     }
 
     svg.addEventListener(
@@ -286,8 +294,8 @@
       renderDetailPanel();
     });
 
-    zoomInBtn?.addEventListener('click', () => zoomBy(1.25));
-    zoomOutBtn?.addEventListener('click', () => zoomBy(0.8));
+    zoomInBtn?.addEventListener('click', () => zoomBy(1.25, data.viewBox.width / 2, data.viewBox.height / 2, true));
+    zoomOutBtn?.addEventListener('click', () => zoomBy(0.8, data.viewBox.width / 2, data.viewBox.height / 2, true));
     zoomResetBtn?.addEventListener('click', resetView);
 
     // Visual state sync

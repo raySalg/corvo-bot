@@ -2473,3 +2473,111 @@ input {
     max-height: 42%;
   }
 }
+
+/* Tactile Button & Map Animations */
+@keyframes panelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes goldPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(212, 180, 74, 0.48);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(212, 180, 74, 0);
+  }
+}
+
+.map-viewport.is-animating {
+  transition: transform 320ms var(--ease);
+}
+
+button,
+.auth-btn-discord {
+  transition:
+    transform 120ms var(--ease),
+    background-color 160ms var(--ease),
+    border-color 160ms var(--ease),
+    box-shadow 180ms var(--ease),
+    color 160ms var(--ease);
+}
+
+button:not(:disabled):active,
+.auth-btn-discord:active {
+  transform: scale(0.95);
+}
+
+.auth-btn-discord:hover,
+.btn-primary:not(:disabled):hover,
+.header-btn:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+}
+
+.mode-btn:hover {
+  color: #f8ecd1;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.mode-btn.is-active {
+  animation: goldPulse 420ms ease-out;
+}
+
+.legend-house-btn:hover {
+  transform: translateX(3px);
+}
+
+.legend-house-btn.is-active {
+  transform: translateX(4px);
+  animation: goldPulse 420ms ease-out;
+}
+
+.legend-toggle-btn {
+  transition: transform 220ms var(--ease), color 160ms var(--ease);
+}
+
+.map-legend-panel.is-collapsed .legend-toggle-btn {
+  transform: rotate(-90deg);
+}
+
+.vassal-chip:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+}
+
+.vassal-chip.is-active {
+  animation: goldPulse 420ms ease-out;
+}
+
+.map-zoom-controls button:hover {
+  transform: translateY(-1px) scale(1.05);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.map-zoom-controls button:active {
+  transform: scale(0.92);
+}
+
+.map-detail-panel:not(.hidden) {
+  animation: panelEnter 220ms var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-viewport.is-animating,
+  button,
+  .auth-btn-discord,
+  .map-detail-panel:not(.hidden),
+  .mode-btn.is-active,
+  .legend-house-btn.is-active,
+  .vassal-chip.is-active {
+    animation: none !important;
+    transition: none !important;
+  }
+}
