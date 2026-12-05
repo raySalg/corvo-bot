@@ -2901,3 +2901,34 @@ button:not(:disabled):active,
   font-size: 11px;
   color: #b4becd;
 }
+
+/* Fix sidebar server-header layout so Ferramentas & Configurações never clip */
+.channels-sidebar .server-header {
+  height: auto;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 8px 10px 10px;
+  gap: 8px;
+}
+
+.channels-sidebar .server-header-left {
+  width: 100%;
+  min-width: 0;
+}
+
+.channels-sidebar .server-header-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  width: 100%;
+}
+
+.channels-sidebar .server-header-actions .header-btn {
+  width: 100%;
+  padding: 6px 4px;
+  font-size: 10.5px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
