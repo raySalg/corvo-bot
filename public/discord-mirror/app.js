@@ -157,16 +157,17 @@ let scrollLoadTimer = null;
 let toastTimer = null;
 let abortController = null;
 
-function showToast(message, isError = false) {
+function showToast(message, isError = false, { durationMs = 3800, variant = '' } = {}) {
   els.toast.textContent = message;
   els.toast.classList.toggle('error', isError);
+  els.toast.classList.toggle('is-top-success', !isError && variant === 'top-success');
   els.toast.classList.remove('hidden');
   requestAnimationFrame(() => els.toast.classList.add('is-visible'));
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     els.toast.classList.remove('is-visible');
     setTimeout(() => els.toast.classList.add('hidden'), 200);
-  }, 3800);
+  }, durationMs);
 }
 
 function setBusyHint(text) {
@@ -2028,7 +2029,10 @@ els.rpHouseForm?.addEventListener('submit', async (e) => {
     renderRpHousesList(data.houses);
     resetRpHouseForm();
     if (typeof window.refreshWesterosRpHouses === 'function') window.refreshWesterosRpHouses();
-    showToast(id ? 'Casa atualizada!' : 'Casa criada!');
+    showToast(id ? 'Casa atualizada com sucesso!' : 'Casa salva com sucesso!', false, {
+      durationMs: 2000,
+      variant: 'top-success',
+    });
   } catch (err) {
     showToast(err.message, true);
   }
