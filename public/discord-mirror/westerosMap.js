@@ -291,15 +291,15 @@
       tooltip?.classList.add('hidden');
     }
 
-    // Transform & Pan/Zoom (clamped so Lands of Always Winter always spans the top edge)
+    // Transform & Pan/Zoom (strictly clamped to the Known World viewBox bounds)
     let animTimer = null;
     function clampTransform() {
       mapState.scale = Math.min(3.8, Math.max(1, mapState.scale));
       const minTy = data.viewBox.height * (1 - mapState.scale);
       const maxTy = 0;
       mapState.ty = Math.min(maxTy, Math.max(minTy, mapState.ty));
-      const maxTx = data.viewBox.width * 0.45 * mapState.scale;
-      const minTx = data.viewBox.width * (1 - 1.45 * mapState.scale);
+      const minTx = data.viewBox.width * (1 - mapState.scale);
+      const maxTx = 0;
       mapState.tx = Math.min(maxTx, Math.max(minTx, mapState.tx));
     }
 
