@@ -74,6 +74,7 @@ const els = {
   rpHouseName: document.getElementById('rp-house-name'),
   rpHouseRegion: document.getElementById('rp-house-region'),
   rpHouseLocation: document.getElementById('rp-house-location'),
+  rpHouseLord: document.getElementById('rp-house-lord'),
   rpHouseMotto: document.getElementById('rp-house-motto'),
   rpHouseSeat: document.getElementById('rp-house-seat'),
   rpHouseCrest: document.getElementById('rp-house-crest'),
@@ -1914,6 +1915,7 @@ function resetRpHouseForm() {
   if (!els.rpHouseForm) return;
   els.rpHouseId.value = '';
   els.rpHouseName.value = '';
+  if (els.rpHouseLord) els.rpHouseLord.value = '';
   els.rpHouseMotto.value = '';
   els.rpHouseSeat.value = '';
   els.rpHouseCrest.value = '';
@@ -1938,7 +1940,7 @@ function renderRpHousesList(houses) {
         </div>
         <div class="rp-house-info">
           <strong>${escapeHtml(h.name)}</strong>
-          <small>${escapeHtml(h.seat || h.regionId)}${h.motto ? ` · "${escapeHtml(h.motto)}"` : ''}</small>
+          <small>${escapeHtml(h.seat || h.regionId)}${h.lord ? ` · Lorde: ${escapeHtml(h.lord)}` : ''}${h.motto ? ` · "${escapeHtml(h.motto)}"` : ''}</small>
         </div>
         <div class="rp-house-actions">
           <button type="button" class="btn-secondary btn-xs" data-rp-edit="${escapeHtml(h.id)}">Editar</button>
@@ -2009,6 +2011,7 @@ els.rpHouseForm?.addEventListener('submit', async (e) => {
     name: els.rpHouseName.value.trim(),
     regionId: els.rpHouseRegion.value,
     locationId: els.rpHouseLocation?.value || '',
+    lord: els.rpHouseLord?.value.trim() || '',
     motto: els.rpHouseMotto.value.trim(),
     seat: els.rpHouseSeat.value.trim(),
     crestUrl: els.rpHouseCrest.value.trim(),
@@ -2040,6 +2043,7 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     els.rpHouseName.value = house.name;
     els.rpHouseRegion.value = house.regionId;
     populateRpLocationOptions(house.regionId, house.locationId || '');
+    if (els.rpHouseLord) els.rpHouseLord.value = house.lord || '';
     els.rpHouseMotto.value = house.motto || '';
     els.rpHouseSeat.value = house.seat || '';
     els.rpHouseCrest.value = house.crestUrl || '';

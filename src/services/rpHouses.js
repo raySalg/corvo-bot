@@ -51,6 +51,7 @@ function getMemoryGuildList(guildId) {
 
 function validateRpHouseInput(body = {}) {
   const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const lord = typeof body.lord === 'string' ? body.lord.trim() : '';
   const motto = typeof body.motto === 'string' ? body.motto.trim() : '';
   const seat = typeof body.seat === 'string' ? body.seat.trim() : '';
   const regionId = typeof body.regionId === 'string' ? body.regionId.trim() : '';
@@ -77,6 +78,7 @@ function validateRpHouseInput(body = {}) {
 
   return {
     name,
+    lord: lord.slice(0, 80),
     motto: motto.slice(0, 160),
     seat: seat.slice(0, 80),
     regionId,
@@ -90,6 +92,7 @@ function serializeDoc(doc) {
     id: String(doc._id ?? doc.id),
     guildId: doc.guildId,
     name: doc.name,
+    lord: doc.lord || '',
     motto: doc.motto || '',
     crestUrl: doc.crestUrl || '',
     regionId: doc.regionId,

@@ -91,7 +91,7 @@
           const rep = rpByLocation.get(id) || rpHouses.find((h) => h.regionId === id && !h.locationId);
           const lbl = g.querySelector('.region-house-label');
           if (lbl && base) {
-            lbl.textContent = rep ? rep.name : base.houseName;
+            lbl.textContent = base.regionName;
             updateCrestBesideLabel(g, lbl, rep?.crestUrl || '', 18, 3);
           }
         }
@@ -109,7 +109,7 @@
           const rep = rpByLocation.get(id);
           const lbl = g.querySelector('.vassal-label');
           if (lbl && base) {
-            lbl.textContent = (rep ? rep.name : base.name).replace(/^Casa\s+/i, '');
+            lbl.textContent = rep?.seat || base.seat;
             updateCrestBesideLabel(g, lbl, rep?.crestUrl || '', 13, 2);
           }
         }
@@ -270,19 +270,12 @@
         y: house.labelPos.y,
         class: 'region-house-label',
       });
-      houseLabel.textContent = house.houseName;
+      houseLabel.textContent = house.regionName;
       g.appendChild(houseLabel);
 
-      const regionSub = createSvgEl('text', {
-        x: house.labelPos.x,
-        y: house.labelPos.y + 13,
-        class: 'region-sub-label',
-      });
-      regionSub.textContent = house.regionName;
-      g.appendChild(regionSub);
-
       g.addEventListener('mouseenter', (e) => {
-        showTooltip(e, house.houseName, `${house.regionName} · Sede: ${house.seat}`);
+        const rep = rpByLocation.get(house.id) || rpHouses.find((h) => h.regionId === house.id && !h.locationId);
+        showTooltip(e, house.regionName, `${rep ? rep.name : house.houseName} · Sede: ${rep?.seat || house.seat}`);
       });
       g.addEventListener('mousemove', moveTooltip);
       g.addEventListener('mouseleave', hideTooltip);
@@ -400,16 +393,14 @@
       g.appendChild(createSvgEl('circle', { cx: vassal.x, cy: vassal.y, r: 4, class: 'vassal-dot' }));
       g.appendChild(createSvgEl('image', { class: 'map-crest-img hidden', preserveAspectRatio: 'xMidYMid meet' }));
       const label = createSvgEl('text', { x: vassal.x, y: vassal.y - 7, class: 'vassal-label' });
-      label.textContent = vassal.name.replace(/^Casa\s+/i, '');
+      label.textContent = vassal.seat;
       g.appendChild(label);
 
       g.addEventListener('mouseenter', (e) => {
         const rep = rpByLocation.get(vassal.id);
-        const title = rep ? rep.name : vassal.name;
-        const sub = rep
-          ? `Vassala de ${parent?.houseName || ''} · ${rep.seat || vassal.seat} (substitui ${vassal.name})`
-          : `Vassala de ${parent?.houseName || ''} · ${vassal.seat}`;
-        showTooltip(e, title, sub);
+        const houseTitle = rep ? rep.name : vassal.name;
+        const seatTitle = rep?.seat || vassal.seat;
+        showTooltip(e, seatTitle, `${houseTitle}${rep?.lord ? ` · Lorde: ${rep.lord}` : ''}`);
       });
       g.addEventListener('mousemove', moveTooltip);
       g.addEventListener('mouseleave', hideTooltip);
@@ -606,8 +597,8 @@
             <button type="button" class="legend-house-btn" data-legend-region="${h.id}">
               <span class="legend-swatch" style="background: ${h.color}"></span>
               <span class="legend-house-info">
-                <strong>${h.houseName}</strong>
-                <small>${h.regionName} · ${count} vassalas</small>
+                <strong>${h.regionName}</strong>
+                <small>${h.houseName} · ${count} localidades</small>
               </span>
             </button>
           `;
@@ -669,6 +660,7 @@
           ? house.regionName
           : 'Essos';
       const seat = activeVassal ? replacingVassalRp?.seat || activeVassal.seat : primaryRp?.seat || house?.seat || '—';
+      const lord = activeVassal ? replacingVassalRp?.lord || '' : primaryRp?.lord || '';
       const motto = activeVassal ? replacingVassalRp?.motto || '' : primaryRp?.motto || house?.motto || '';
       const crestUrl = activeVassal ? replacingVassalRp?.crestUrl || '' : primaryRp?.crestUrl || '';
       const color = house ? house.color : essosRegion.color;
@@ -686,6 +678,7 @@
                   ${rh.crestUrl ? `<img src="${rh.crestUrl}" alt="" class="detail-rp-crest" />` : `<span class="detail-rp-crest-fallback" style="background:${color}">⚔</span>`}
                   <div class="detail-rp-text">
                     <strong>${rh.name}</strong>
+                    ${rh.lord ? `<small>Lorde atual: ${rh.lord}</small>` : ''}
                     ${rh.seat ? `<small>${rh.seat}</small>` : ''}
                     ${rh.motto ? `<em>"${rh.motto}"</em>` : ''}
                   </div>
@@ -699,10 +692,13 @@
 
       detailPanel.innerHTML = `
         <div class="detail-head">
-          ${crestUrl ? `<img src="${crestUrl}" alt="" class="detail-crest-img" />` : `<span class="detail-swatch" style="background: ${color}"></span>`}
-          <div>
-            <h3>${title}</h3>
-            <p class="detail-subtitle">${subtitle}</p>
+          <div class="detail-head-title-row">
+            ${crestUrl ? `<img src="${crestUrl}" alt="" class="detail-crest-img" />` : `<span class="detail-swatch" style="background: ${color}"></span>`}
+            <div>
+              <h3>${title}</h3>
+              <p class="detail-lord">Lorde atual: <strong>${lord || 'Não definido'}</strong></p>
+              <p class="detail-subtitle">${subtitle}</p>
+            </div>
           </div>
           <button type="button" class="detail-close" id="detail-close-btn" aria-label="Fechar">&times;</button>
         </div>
@@ -715,15 +711,15 @@
           vassals.length > 0
             ? `
         <div class="detail-vassals">
-          <h4>Casas Vassalas (${vassals.length})</h4>
+          <h4>Localidades &amp; Vassalos (${vassals.length})</h4>
           <div class="detail-vassal-chips">
             ${vassals
               .map((v) => {
                 const rep = rpByLocation.get(v.id);
-                const chipName = (rep ? rep.name : v.name).replace(/^Casa\s+/i, '');
+                const chipLabel = rep?.seat || v.seat;
                 return `
-              <button type="button" class="vassal-chip ${v.id === mapState.selectedVassalId ? 'is-active' : ''}" data-pick-vassal="${v.id}">
-                ${chipName}
+              <button type="button" class="vassal-chip ${v.id === mapState.selectedVassalId ? 'is-active' : ''}" data-pick-vassal="${v.id}" title="${rep ? rep.name : v.name}">
+                ${chipLabel}
               </button>
             `;
               })
