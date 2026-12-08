@@ -79,7 +79,7 @@ const DEFAULT_RP_HOUSES = [
   { id: 'default-swyft', name: "Casa Swyft", motto: "", crestUrl: "https://wiki.geloefogo.com/images/c/c3/Swyft_de_Milharal.png", regionId: 'lannister', locationId: 'swyft', seat: "Campomilho", sovereign: false, isDefault: true },
   { id: 'default-crakehall', name: "Casa Crakehall", motto: "", crestUrl: "https://wiki.geloefogo.com/images/f/f1/Crakehall_de_Pa%C3%A7o_de_Codorniz.png", regionId: 'lannister', locationId: 'crakehall', seat: "Crakehall", sovereign: false, isDefault: true },
   { id: 'default-clegane', name: "Casa Clegane", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/7a/CClegane.png", regionId: 'lannister', locationId: 'clegane', seat: "Torre Clegane", sovereign: false, isDefault: true },
-  { id: 'default-plumm', name: "Casa Plumm", motto: "Venha Experimentar-me", crestUrl: "https://wiki.geloefogo.com/images/thumb/b/b5/CPlumm.png/161px-CPlumm.png", regionId: 'lannister', locationId: 'plumm', seat: "Castelo Plumm", sovereign: false, isDefault: true },
+  { id: 'default-plumm', name: "Casa Plumm", motto: "Venha Experimentar-me", crestUrl: "https://wiki.geloefogo.com/images/thumb/b/b5/CPlumm.png/161px-CPlumm.png", regionId: 'lannister', locationId: 'plumm', seat: "Colina Dourada", sovereign: false, isDefault: true },
   { id: 'default-velaryon', name: "Casa Velaryon", motto: "", crestUrl: "https://wiki.geloefogo.com/images/6/60/Velaryon_de_Derivamarca.gif", regionId: 'targaryen', locationId: 'velaryon', seat: "Derivamarca", sovereign: false, isDefault: true },
   { id: 'default-celtigar', name: "Casa Celtigar", motto: "", crestUrl: "https://wiki.geloefogo.com/images/5/51/Celtigar_da_Ilha_da_Garra.gif", regionId: 'targaryen', locationId: 'celtigar', seat: "Ilha da Garra", sovereign: false, isDefault: true },
   { id: 'default-rosby', name: "Casa Rosby", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/79/Rosby.gif", regionId: 'targaryen', locationId: 'rosby', seat: "Rosby", sovereign: false, isDefault: true },
@@ -310,6 +310,8 @@ async function ensureSeeded(guildId) {
           sovereign: false,
         });
       }
+    } else {
+      await RpHouse.updateMany({ guildId, locationId: 'plumm', seat: 'Castelo Plumm' }, { $set: { seat: 'Colina Dourada' } });
     }
   }
   seededGuilds.add(guildId);

@@ -457,7 +457,7 @@ window.WESTEROS_DATA = {
     { id: 'swyft', name: 'Casa Swyft', seat: 'Campomilho', regionId: 'lannister', x: 162, y: 748 , crestUrl: 'https://wiki.geloefogo.com/images/c/c3/Swyft_de_Milharal.png' },
     { id: 'crakehall', name: 'Casa Crakehall', seat: 'Crakehall', regionId: 'lannister', x: 128, y: 762 , crestUrl: 'https://wiki.geloefogo.com/images/f/f1/Crakehall_de_Pa%C3%A7o_de_Codorniz.png' },
     { id: 'clegane', name: 'Casa Clegane', seat: 'Torre Clegane', regionId: 'lannister', x: 148, y: 718 , crestUrl: 'https://wiki.geloefogo.com/images/7/7a/CClegane.png' },
-    { id: 'plumm', name: 'Casa Plumm', seat: 'Castelo Plumm', regionId: 'lannister', x: 238, y: 726 , crestUrl: 'https://wiki.geloefogo.com/images/thumb/b/b5/CPlumm.png/161px-CPlumm.png' },
+    { id: 'plumm', name: 'Casa Plumm', seat: 'Colina Dourada', regionId: 'lannister', x: 238, y: 726 , crestUrl: 'https://wiki.geloefogo.com/images/thumb/b/b5/CPlumm.png/161px-CPlumm.png' },
 
     // Terras da Coroa (Targaryen)
     { id: 'velaryon', name: 'Casa Velaryon', seat: 'Derivamarca', regionId: 'targaryen', x: 462, y: 684 , crestUrl: 'https://wiki.geloefogo.com/images/6/60/Velaryon_de_Derivamarca.gif' },
