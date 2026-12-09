@@ -7,7 +7,9 @@ const {
   ChatInputCommandInteraction,
   ModalSubmitInteraction,
   ButtonInteraction,
+  StringSelectMenuInteraction,
   MessageFlags,
+  ComponentType,
 } = require('discord.js');
 const { MODAL_COMMANDS, wrapInteractionReply } = require('../utils/interactionReply');
 const { getDiscordPublicKey } = require('../constants/discord');
@@ -38,7 +40,10 @@ function createDeferredInteraction(client, body, { ephemeral = false } = {}) {
   } else if (body.type === InteractionType.MODAL_SUBMIT) {
     interaction = new ModalSubmitInteraction(client, body);
   } else if (body.type === InteractionType.MESSAGE_COMPONENT) {
-    interaction = new ButtonInteraction(client, body);
+    interaction =
+      body.data?.component_type === ComponentType.StringSelect
+        ? new StringSelectMenuInteraction(client, body)
+        : new ButtonInteraction(client, body);
   } else {
     return null;
   }

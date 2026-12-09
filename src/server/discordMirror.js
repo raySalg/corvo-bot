@@ -41,6 +41,7 @@ const {
   deleteRpHouse,
 } = require('../services/rpHouses');
 const { getRpSettings, getPublicRpSettings, saveRpSettings } = require('../services/rpSettings');
+const { refreshVacancyBoard } = require('../services/rpVacancyBoard');
 
 const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public', 'discord-mirror');
 
@@ -893,6 +894,7 @@ function createDiscordMirrorRouter(client) {
       const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const house = await createRpHouse(req.body || {}, guild.id);
       const houses = await listRpHouses(guild.id);
+      void refreshVacancyBoard(client, guild.id).catch(() => {});
       res.status(201).json({ guildId: guild.id, house, houses });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao criar casa.' });
@@ -904,6 +906,7 @@ function createDiscordMirrorRouter(client) {
       const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const house = await updateRpHouse(req.params.id, req.body || {}, guild.id);
       const houses = await listRpHouses(guild.id);
+      void refreshVacancyBoard(client, guild.id).catch(() => {});
       res.json({ guildId: guild.id, house, houses });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao atualizar casa.' });
@@ -915,6 +918,7 @@ function createDiscordMirrorRouter(client) {
       const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
       await deleteRpHouse(req.params.id, guild.id);
       const houses = await listRpHouses(guild.id);
+      void refreshVacancyBoard(client, guild.id).catch(() => {});
       res.json({ guildId: guild.id, houses });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao remover casa.' });

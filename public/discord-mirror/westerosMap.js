@@ -19,6 +19,7 @@
     const modeBtns = document.querySelectorAll('[data-map-mode]');
     const toggleCities = document.getElementById('toggle-cities');
     const toggleRoads = document.getElementById('toggle-roads');
+    const toggleNonPlayable = document.getElementById('toggle-non-playable');
     const zoomInBtn = document.getElementById('map-zoom-in');
     const zoomOutBtn = document.getElementById('map-zoom-out');
     const zoomResetBtn = document.getElementById('map-zoom-reset');
@@ -34,6 +35,7 @@
       selectedVassalId: null,
       showCities: true,
       showRoads: true,
+      showNonPlayable: Boolean(toggleNonPlayable?.checked),
       scale: 1,
       tx: 0,
       ty: 0,
@@ -96,6 +98,14 @@
       crestEl.classList.remove('hidden');
     }
 
+    function isHouseVisibleOnMap(house) {
+      return Boolean(house?.playable) || mapState.showNonPlayable;
+    }
+
+    function isVassalPlayable(vassalId) {
+      return Boolean(rpByLocation.get(vassalId)?.playable);
+    }
+
     function syncRpOverrides() {
       rpByLocation = new Map();
       for (const rh of rpHouses) {
@@ -106,10 +116,11 @@
           const base = regionsById.get(id);
           const sov = getRegionSovereignState(id);
           const lbl = g.querySelector('.region-house-label');
+          const showCrest = sov.status === 'sovereign' && isHouseVisibleOnMap(sov.house);
           if (lbl && base) {
             lbl.textContent = base.regionName;
             lbl.classList.toggle('is-playable-label', sov.status === 'sovereign' && Boolean(sov.house?.playable));
-            updateCrestBesideLabel(g, lbl, sov.status === 'sovereign' ? sov.house?.crestUrl || '' : '', 18, 3);
+            updateCrestBesideLabel(g, lbl, showCrest ? sov.house?.crestUrl || '' : '', 18, 3);
           }
         }
       }
@@ -117,9 +128,10 @@
         for (const [id, g] of essosLabelGroups) {
           const sov = getRegionSovereignState(id);
           const lbl = g.querySelector('.essos-label');
+          const showCrest = sov.status === 'sovereign' && isHouseVisibleOnMap(sov.house);
           if (lbl) {
             lbl.classList.toggle('is-playable-label', sov.status === 'sovereign' && Boolean(sov.house?.playable));
-            updateCrestBesideLabel(g, lbl, sov.status === 'sovereign' ? sov.house?.crestUrl || '' : '', 20, 4);
+            updateCrestBesideLabel(g, lbl, showCrest ? sov.house?.crestUrl || '' : '', 20, 4);
           }
         }
       }
@@ -134,6 +146,9 @@
             updateCrestBesideLabel(g, lbl, rep?.crestUrl || base.crestUrl || '', 13, 2);
           }
         }
+      }
+      if (typeof syncVisualState === 'function' && typeof regionGroups !== 'undefined') {
+        syncVisualState();
       }
       if (legendList && legendList.dataset.bound === '1') {
         renderLegendList();
@@ -267,7 +282,7 @@
       regionLabelsGroup.appendChild(lg);
 
       g.addEventListener('mouseenter', (e) => {
-        const count = rpHouses.filter((h) => h.regionId === region.id).length;
+        const count = rpHouses.filter((h) => h.regionId === region.id && isHouseVisibleOnMap(h)).length;
         showTooltip(e, region.name, count > 0 ? `Essos · ${count} casa(s) no RP` : 'Essos · Clique para ver detalhes');
       });
       g.addEventListener('mousemove', moveTooltip);
@@ -310,15 +325,21 @@
 
       g.addEventListener('mouseenter', (e) => {
         const sov = getRegionSovereignState(house.id);
+        const visibleSov = sov.status === 'sovereign' && isHouseVisibleOnMap(sov.house);
+        const playableCount = rpHouses.filter((h) => h.regionId === house.id && h.playable).length;
         const houseText =
-          sov.status === 'disputed'
+          sov.status === 'disputed' && mapState.showNonPlayable
             ? `Em disputa (${sov.houses.map((h) => h.name).join(' × ')})`
-            : sov.status === 'sovereign'
+            : visibleSov
               ? sov.house.name
-              : rpLoaded
-                ? 'Sem soberano'
-                : house.houseName;
-        showTooltip(e, house.regionName, `${houseText} · Sede: ${sov.house?.seat || house.seat}`);
+              : mapState.showNonPlayable
+                ? rpLoaded
+                  ? 'Sem soberano'
+                  : house.houseName
+                : playableCount > 0
+                  ? `${playableCount} casa(s) jogável(is)`
+                  : 'Sem casas jogáveis';
+        showTooltip(e, house.regionName, `${houseText} · Sede: ${(visibleSov && sov.house?.seat) || house.seat}`);
       });
       g.addEventListener('mousemove', moveTooltip);
       g.addEventListener('mouseleave', hideTooltip);
@@ -598,9 +619,12 @@
       for (const [id, g] of vassalNodes) {
         const regionId = g.getAttribute('data-region-id');
         const isSelected = mapState.selectedVassalId === id;
-        const visibleInMode =
-          mapState.mode === 'vassals' ||
-          (mapState.selectedRegionId && regionId === mapState.selectedRegionId);
+        const playable = isVassalPlayable(id);
+        const visibleInMode = playable
+          ? true
+          : mapState.showNonPlayable &&
+            (mapState.mode === 'vassals' ||
+              (mapState.selectedRegionId && regionId === mapState.selectedRegionId));
         const isDimmed =
           Boolean(mapState.selectedRegionId) && regionId !== mapState.selectedRegionId;
         g.classList.toggle('is-visible', Boolean(visibleInMode));
@@ -641,19 +665,26 @@
       if (!legendList) return;
       legendList.innerHTML = data.greatHouses
         .map((h) => {
-          const count = vassalsByRegion.get(h.id)?.length || 0;
+          const playableCount = rpHouses.filter((rh) => rh.regionId === h.id && rh.playable).length;
+          const totalVassals = vassalsByRegion.get(h.id)?.length || 0;
           const sov = getRegionSovereignState(h.id);
           const rep = sov.house;
+          const showSov = sov.status === 'sovereign' && isHouseVisibleOnMap(rep);
           const houseText =
-            sov.status === 'disputed'
+            sov.status === 'disputed' && mapState.showNonPlayable
               ? 'Em disputa'
-              : sov.status === 'sovereign'
+              : showSov
                 ? rep.name
-                : rpLoaded
-                  ? 'Sem soberano'
-                  : h.houseName;
+                : mapState.showNonPlayable
+                  ? rpLoaded
+                    ? 'Sem soberano'
+                    : h.houseName
+                  : playableCount > 0
+                    ? `${playableCount} jogável(is)`
+                    : 'Sem casas jogáveis';
+          const countText = mapState.showNonPlayable ? ` · ${totalVassals} localidades` : '';
           const badge =
-            sov.status === 'sovereign' && rep?.crestUrl
+            showSov && rep?.crestUrl
               ? `<img src="${rep.crestUrl}" alt="" class="legend-crest" />`
               : `<span class="legend-swatch" style="background: ${h.color}"></span>`;
           return `
@@ -661,7 +692,7 @@
               ${badge}
               <span class="legend-house-info">
                 <strong>${h.regionName}</strong>
-                <small>${houseText} · ${count} localidades</small>
+                <small>${houseText}${countText}</small>
               </span>
             </button>
           `;
@@ -698,15 +729,18 @@
       const essosRegion = !house ? essosById.get(mapState.selectedRegionId) : null;
       if (!house && !essosRegion) return;
 
-      const regionRpHouses = rpHouses.filter((h) => h.regionId === mapState.selectedRegionId);
-      const vassals = house ? vassalsByRegion.get(house.id) || [] : [];
+      const regionRpHouses = rpHouses.filter(
+        (h) => h.regionId === mapState.selectedRegionId && isHouseVisibleOnMap(h),
+      );
+      const allVassals = house ? vassalsByRegion.get(house.id) || [] : [];
+      const vassals = allVassals.filter((v) => isVassalPlayable(v.id) || mapState.showNonPlayable);
       const activeVassal = mapState.selectedVassalId
         ? vassals.find((v) => v.id === mapState.selectedVassalId)
         : null;
       const replacingVassalRp = activeVassal ? rpByLocation.get(activeVassal.id) : null;
       const sovState = getRegionSovereignState(mapState.selectedRegionId);
-      const primaryRp = !activeVassal ? sovState.house : null;
-      const isDisputedRegion = !activeVassal && sovState.status === 'disputed';
+      const primaryRp = !activeVassal && isHouseVisibleOnMap(sovState.house) ? sovState.house : null;
+      const isDisputedRegion = !activeVassal && sovState.status === 'disputed' && mapState.showNonPlayable;
 
       const title = activeVassal
         ? replacingVassalRp
@@ -716,10 +750,14 @@
           ? 'Em disputa'
           : primaryRp
             ? primaryRp.name
-            : rpLoaded
-              ? 'Sem soberano'
+            : mapState.showNonPlayable
+              ? rpLoaded
+                ? 'Sem soberano'
+                : house
+                  ? house.houseName
+                  : essosRegion.name
               : house
-                ? house.houseName
+                ? house.regionName
                 : essosRegion.name;
       const regionSovereignState = house ? getRegionSovereignState(house.id) : null;
       const regionSovereignName =
@@ -846,6 +884,15 @@
       syncVisualState();
     });
 
+    toggleNonPlayable?.addEventListener('change', () => {
+      mapState.showNonPlayable = toggleNonPlayable.checked;
+      if (!mapState.showNonPlayable && mapState.selectedVassalId && !isVassalPlayable(mapState.selectedVassalId)) {
+        mapState.selectedVassalId = null;
+      }
+      syncRpOverrides();
+      renderDetailPanel();
+    });
+
     legendToggleBtn?.addEventListener('click', () => {
       legendPanel?.classList.toggle('is-collapsed');
     });
@@ -867,9 +914,16 @@
         return;
       }
 
-      const vassal = data.vassalHouses.find(
-        (v) => v.name.toLowerCase().includes(q) || v.seat.toLowerCase().includes(q),
-      );
+      const vassal = data.vassalHouses.find((v) => {
+        if (!isVassalPlayable(v.id) && !mapState.showNonPlayable) return false;
+        const rep = rpByLocation.get(v.id);
+        return (
+          v.name.toLowerCase().includes(q) ||
+          v.seat.toLowerCase().includes(q) ||
+          (rep?.name || '').toLowerCase().includes(q) ||
+          (rep?.seat || '').toLowerCase().includes(q)
+        );
+      });
       if (vassal) {
         mapState.mode = 'vassals';
         modeBtns.forEach((b) => b.classList.toggle('is-active', b.dataset.mapMode === 'vassals'));

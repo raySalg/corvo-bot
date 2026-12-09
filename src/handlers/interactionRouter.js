@@ -1,8 +1,24 @@
 const { sendEphemeral, acknowledgeInteraction } = require('../utils/interactionReply');
 
+function loadRpHandler() {
+  return require('./rpInteractions');
+}
+
 async function routeInteraction(interaction, commands, { skipAcknowledge = false } = {}) {
   if (interaction.isButton()) {
-    const commandName = interaction.customId.split(':')[0];
+    const prefix = interaction.customId.split(':')[0];
+    if (prefix === 'rp') {
+      try {
+        if (!skipAcknowledge) await acknowledgeInteraction(interaction);
+        await loadRpHandler().handleRpButton(interaction);
+      } catch (error) {
+        console.error('Erro ao processar botão RP:', error);
+        await sendEphemeral(interaction, `### Erro\n${error.message || 'Não foi possível processar este botão.'}`);
+      }
+      return;
+    }
+
+    const commandName = prefix;
     const command = commands.get(commandName);
 
     if (!command?.handleButton) {
@@ -35,8 +51,49 @@ async function routeInteraction(interaction, commands, { skipAcknowledge = false
     return;
   }
 
+  if (interaction.isAnySelectMenu?.()) {
+    const prefix = interaction.customId.split(':')[0];
+    if (prefix === 'rp') {
+      try {
+        if (!skipAcknowledge) await acknowledgeInteraction(interaction);
+        await loadRpHandler().handleRpSelectMenu(interaction);
+      } catch (error) {
+        console.error('Erro ao processar menu RP:', error);
+        await sendEphemeral(interaction, `### Erro\n${error.message || 'Não foi possível processar sua seleção.'}`);
+      }
+      return;
+    }
+
+    const command = commands.get(prefix);
+    if (!command?.handleSelectMenu) {
+      await sendEphemeral(interaction, '### Erro\nEste menu não está mais disponível.');
+      return;
+    }
+
+    try {
+      if (!skipAcknowledge) await acknowledgeInteraction(interaction);
+      await command.handleSelectMenu(interaction);
+    } catch (error) {
+      console.error(`Erro ao processar menu de /${prefix}:`, error);
+      await sendEphemeral(interaction, '### Erro\nNão foi possível processar sua seleção.');
+    }
+    return;
+  }
+
   if (interaction.isModalSubmit()) {
-    const modalCommandName = interaction.customId.split(':')[0];
+    const modalPrefix = interaction.customId.split(':')[0];
+    if (modalPrefix === 'rp') {
+      try {
+        if (!skipAcknowledge) await acknowledgeInteraction(interaction);
+        await loadRpHandler().handleRpModalSubmit(interaction);
+      } catch (error) {
+        console.error('Erro ao processar modal RP:', error);
+        await sendEphemeral(interaction, `### Erro\n${error.message || 'Não foi possível processar o formulário.'}`);
+      }
+      return;
+    }
+
+    const modalCommandName = modalPrefix;
     const command = commands.get(modalCommandName);
 
     if (!command?.handleModalSubmit) {

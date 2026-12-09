@@ -3,11 +3,37 @@ const { MessageFlags } = require('discord.js');
 /** Após deferReply, o Discord aguarda até 15 min pela resposta final (editReply). */
 const INTERACTION_FOLLOWUP_MS = 15 * 60 * 1000;
 
-/** Comandos que respondem com showModal — não podem usar deferReply antes do execute. */
 const MODAL_COMMANDS = new Set(['embed']);
 
-/** Comandos longos que devem ficar só para quem executou. */
-const EPHEMERAL_DEFER_COMMANDS = new Set(['analisar-ia', 'autorole', 'definir-ticket']);
+const MODAL_TRIGGER_PREFIXES = [
+  'rp:pet:house',
+  'rp:wiz:id',
+  'rp:wiz:attr',
+  'rp:triage:changes-steps',
+  'rp:triage:changes-modal',
+  'rp:triage:reject',
+  'rp:rev:open',
+  'rp:admin:edit-modal',
+];
+
+const EPHEMERAL_DEFER_COMMANDS = new Set([
+  'analisar-ia',
+  'autorole',
+  'definir-ticket',
+  'setup-servidor',
+  'configurar-peticoes',
+  'reparar-sistema',
+  'fila-pendente',
+  'configurar-ficha',
+  'meu-personagem',
+]);
+
+function isModalTrigger(interaction) {
+  if (!interaction?.customId) return false;
+  return MODAL_TRIGGER_PREFIXES.some(
+    (prefix) => interaction.customId === prefix || interaction.customId.startsWith(`${prefix}:`),
+  );
+}
 
 function ephemeralPayload(contentOrOptions) {
   if (typeof contentOrOptions === 'string') {
@@ -48,11 +74,11 @@ async function deferCommandInteraction(interaction, { ephemeral = false } = {}) 
   wrapInteractionReply(interaction);
 }
 
-/** Confirma a interação imediatamente (dentro dos 3 s do Discord) para ganhar até 15 min de processamento. */
 async function acknowledgeInteraction(interaction) {
   if (interaction.deferred || interaction.replied) return;
 
-  if (interaction.isButton()) {
+  if (interaction.isButton() || interaction.isAnySelectMenu?.()) {
+    if (isModalTrigger(interaction)) return;
     await deferCommandInteraction(interaction, { ephemeral: true });
     return;
   }
@@ -89,7 +115,9 @@ async function sendEphemeral(interaction, content) {
 module.exports = {
   INTERACTION_FOLLOWUP_MS,
   MODAL_COMMANDS,
+  MODAL_TRIGGER_PREFIXES,
   EPHEMERAL_DEFER_COMMANDS,
+  isModalTrigger,
   ephemeralPayload,
   wrapInteractionReply,
   deferCommandInteraction,

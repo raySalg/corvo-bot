@@ -78,7 +78,9 @@ const els = {
   rpHouseLord: document.getElementById('rp-house-lord'),
   rpHouseMotto: document.getElementById('rp-house-motto'),
   rpHouseSeat: document.getElementById('rp-house-seat'),
+  rpHouseMaxSlots: document.getElementById('rp-house-max-slots'),
   rpHouseSlots: document.getElementById('rp-house-slots'),
+  rpHouseRoleId: document.getElementById('rp-house-role-id'),
   rpHouseDescription: document.getElementById('rp-house-description'),
   rpHousePreviousLords: document.getElementById('rp-house-previous-lords'),
   rpHouseFamilyTree: document.getElementById('rp-house-family-tree'),
@@ -89,6 +91,7 @@ const els = {
   rpHouseCrestClear: document.getElementById('rp-house-crest-clear'),
   rpHouseSovereign: document.getElementById('rp-house-sovereign'),
   rpHousePlayable: document.getElementById('rp-house-playable'),
+  rpHouseRequiresApproval: document.getElementById('rp-house-requires-approval'),
   rpHouseReset: document.getElementById('rp-house-reset'),
   rpHousesFilter: document.getElementById('rp-houses-filter'),
   rpHousesCount: document.getElementById('rp-houses-count'),
@@ -1967,7 +1970,9 @@ function resetRpHouseForm() {
   if (els.rpHouseLord) els.rpHouseLord.value = '';
   els.rpHouseMotto.value = '';
   els.rpHouseSeat.value = '';
+  if (els.rpHouseMaxSlots) els.rpHouseMaxSlots.value = '';
   if (els.rpHouseSlots) els.rpHouseSlots.value = '';
+  if (els.rpHouseRoleId) els.rpHouseRoleId.value = '';
   if (els.rpHouseDescription) els.rpHouseDescription.value = '';
   if (els.rpHousePreviousLords) els.rpHousePreviousLords.value = '';
   if (els.rpHouseFamilyTree) els.rpHouseFamilyTree.value = '';
@@ -1976,6 +1981,7 @@ function resetRpHouseForm() {
   if (els.rpHouseLocationSearch) els.rpHouseLocationSearch.value = '';
   if (els.rpHouseSovereign) els.rpHouseSovereign.checked = false;
   if (els.rpHousePlayable) els.rpHousePlayable.checked = false;
+  if (els.rpHouseRequiresApproval) els.rpHouseRequiresApproval.checked = false;
   els.rpHouseRegion.value = 'stark';
   populateRpLocationOptions('', '');
   syncRpCrestPreview('');
@@ -2150,12 +2156,15 @@ els.rpHouseForm?.addEventListener('submit', async (e) => {
     lord: els.rpHouseLord?.value.trim() || '',
     motto: els.rpHouseMotto.value.trim(),
     seat: els.rpHouseSeat.value.trim(),
+    maxSlots: els.rpHouseMaxSlots?.value !== '' ? Number(els.rpHouseMaxSlots.value) : 0,
     slots: els.rpHouseSlots?.value.trim() || '',
+    roleId: els.rpHouseRoleId?.value.trim() || '',
     description: els.rpHouseDescription?.value.trim() || '',
     previousLords: els.rpHousePreviousLords?.value.trim() || '',
     familyTree: els.rpHouseFamilyTree?.value.trimEnd() || '',
     crestUrl: els.rpHouseCrest.value.trim(),
     playable: Boolean(els.rpHousePlayable?.checked),
+    requiresApproval: Boolean(els.rpHouseRequiresApproval?.checked),
     sovereign: Boolean(els.rpHouseSovereign?.checked),
   };
   try {
@@ -2193,13 +2202,16 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     if (els.rpHouseLord) els.rpHouseLord.value = house.lord || '';
     els.rpHouseMotto.value = house.motto || '';
     els.rpHouseSeat.value = house.seat || '';
+    if (els.rpHouseMaxSlots) els.rpHouseMaxSlots.value = house.maxSlots ? String(house.maxSlots) : '';
     if (els.rpHouseSlots) els.rpHouseSlots.value = house.slots || '';
+    if (els.rpHouseRoleId) els.rpHouseRoleId.value = house.roleId || '';
     if (els.rpHouseDescription) els.rpHouseDescription.value = house.description || '';
     if (els.rpHousePreviousLords) els.rpHousePreviousLords.value = house.previousLords || '';
     if (els.rpHouseFamilyTree) els.rpHouseFamilyTree.value = house.familyTree || '';
     els.rpHouseCrest.value = house.crestUrl || '';
     if (els.rpHouseSovereign) els.rpHouseSovereign.checked = Boolean(house.sovereign);
     if (els.rpHousePlayable) els.rpHousePlayable.checked = Boolean(house.playable);
+    if (els.rpHouseRequiresApproval) els.rpHouseRequiresApproval.checked = Boolean(house.requiresApproval);
     syncRpCrestPreview(house.crestUrl || '');
     els.rpHouseReset?.classList.remove('hidden');
     return;
@@ -2217,13 +2229,16 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     if (els.rpHouseLord) els.rpHouseLord.value = '';
     els.rpHouseMotto.value = '';
     els.rpHouseSeat.value = v.seat || '';
+    if (els.rpHouseMaxSlots) els.rpHouseMaxSlots.value = '';
     if (els.rpHouseSlots) els.rpHouseSlots.value = '';
+    if (els.rpHouseRoleId) els.rpHouseRoleId.value = '';
     if (els.rpHouseDescription) els.rpHouseDescription.value = '';
     if (els.rpHousePreviousLords) els.rpHousePreviousLords.value = '';
     if (els.rpHouseFamilyTree) els.rpHouseFamilyTree.value = '';
     els.rpHouseCrest.value = '';
     if (els.rpHouseSovereign) els.rpHouseSovereign.checked = false;
     if (els.rpHousePlayable) els.rpHousePlayable.checked = false;
+    if (els.rpHouseRequiresApproval) els.rpHouseRequiresApproval.checked = false;
     syncRpCrestPreview('');
     els.rpHouseReset?.classList.remove('hidden');
     return;
@@ -2431,6 +2446,34 @@ function openPlayableHouseDetail(houseId) {
   if (!listView || !detailView || !house) return;
 
   const regionLabel = getRegionLabel(house.regionId);
+  const activeMembers = Array.isArray(house.activeMembers) ? house.activeMembers : [];
+  const pendingMembers = Array.isArray(house.pendingMembers) ? house.pendingMembers : [];
+  const pastReservations = Array.isArray(house.pastReservations) ? house.pastReservations : [];
+  const liveSlots =
+    house.maxSlots > 0
+      ? `${house.occupiedCount || 0}/${house.maxSlots} ocupadas (${Math.max(0, house.maxSlots - (house.occupiedCount || 0))} livre${house.maxSlots - (house.occupiedCount || 0) === 1 ? '' : 's'})`
+      : house.slots || 'Vagas abertas';
+  const activeHtml = activeMembers.length
+    ? `<ul class="house-roster-list">${activeMembers
+        .map(
+          (m) =>
+            `<li><strong>${escapeHtml(m.characterName || 'Personagem')}</strong>${m.title ? ` — ${escapeHtml(m.title)}` : ''}</li>`,
+        )
+        .join('')}</ul>`
+    : '<p>Nenhum integrante ativo registrado ainda.</p>';
+  const pendingHtml = pendingMembers.length
+    ? `<p><strong>Em cadastro:</strong> ${pendingMembers.map((m) => escapeHtml(m.characterName || 'Reserva')).join(', ')}</p>`
+    : '';
+  const memorialHtml = pastReservations.length
+    ? `<ul class="house-roster-list">${pastReservations
+        .slice(0, 15)
+        .map(
+          (m) =>
+            `<li><strong>${escapeHtml(m.characterName || 'Antigo membro')}</strong>${m.reason ? ` (${escapeHtml(m.reason)})` : ''}</li>`,
+        )
+        .join('')}</ul>`
+    : '<p>Nenhum registro no memorial desta casa.</p>';
+
   detailView.innerHTML = `
     <button type="button" id="casas-back-btn" class="btn-secondary casas-back-btn">← Voltar para Casas</button>
     <article class="house-page-card">
@@ -2442,6 +2485,7 @@ function openPlayableHouseDetail(houseId) {
           <div class="house-page-badges">
             ${house.sovereign ? '<span class="rp-sovereign-badge">Soberana</span>' : ''}
             <span class="rp-playable-badge">Jogável</span>
+            ${house.requiresApproval ? '<span class="rp-sovereign-badge">Aprovação prévia</span>' : ''}
           </div>
           <h2>${escapeHtml(house.name)}</h2>
           <p class="house-page-sub">${escapeHtml(regionLabel)}${house.seat ? ` · ${escapeHtml(house.seat)}` : ''}</p>
@@ -2455,14 +2499,20 @@ function openPlayableHouseDetail(houseId) {
           <strong>${escapeHtml(house.lord || 'Não definido')}</strong>
         </div>
         <div class="house-stat-box">
-          <span>Quantidade de vagas</span>
-          <strong>${escapeHtml(house.slots || 'Não informado')}</strong>
+          <span>Vagas em tempo real</span>
+          <strong>${escapeHtml(liveSlots)}</strong>
         </div>
         <div class="house-stat-box">
           <span>Sede / Localidade</span>
           <strong>${escapeHtml(house.seat || regionLabel)}</strong>
         </div>
       </div>
+
+      <section class="house-page-section">
+        <h3>Integrantes Ativos (${activeMembers.length})</h3>
+        ${activeHtml}
+        ${pendingHtml}
+      </section>
 
       <section class="house-page-section">
         <h3>Descrição breve</h3>
@@ -2472,6 +2522,11 @@ function openPlayableHouseDetail(houseId) {
       <section class="house-page-section">
         <h3>Lordes anteriores</h3>
         <p>${house.previousLords ? escapeHtml(house.previousLords).replace(/\n/g, '<br />') : 'Nenhum lorde anterior registrado.'}</p>
+      </section>
+
+      <section class="house-page-section">
+        <h3>Memorial e Reservas Anteriores</h3>
+        ${memorialHtml}
       </section>
 
       <section class="house-page-section">

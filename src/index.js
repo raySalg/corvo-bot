@@ -19,6 +19,8 @@ const { startExportScheduler } = require('./services/exportSchedule');
 const { startBoatosScheduler } = require('./services/boatosSchedule');
 const { startMessageScheduler } = require('./services/messageSchedule');
 const { startClimateScheduler } = require('./services/climateSchedule');
+const { startRpTtlWorker } = require('./services/rpTtlWorker');
+const { handleGuildMemberLeave } = require('./services/rpSheetService');
 const { connectDatabase } = require('./config/database');
 
 const GATEWAY_WARN_MS = 90_000;
@@ -72,10 +74,12 @@ client.once(Events.ClientReady, (readyClient) => {
       await startBoatosScheduler(readyClient);
       await startMessageScheduler(readyClient);
       await startClimateScheduler(readyClient);
+      startRpTtlWorker(readyClient);
       setStartupPhase('ready');
     } catch (error) {
       setStartupPhase('mongodb_failed');
       console.error('[Corvo] MongoDB indisponível — agendamento TXT não persistirá:', error.message ?? error);
+      startRpTtlWorker(readyClient);
     }
   })();
 });
@@ -103,6 +107,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
     `[Corvo] Interação via Gateway: type=${interaction.type} command=${interaction.commandName ?? interaction.customId ?? '-'}`,
   );
   await routeInteraction(interaction, commands);
+});
+
+client.on(Events.GuildMemberRemove, async (member) => {
+  try {
+    await handleGuildMemberLeave(client, member);
+  } catch (error) {
+    console.error('[Corvo] Erro ao tratar saída de membro no sistema RP:', error.message ?? error);
+  }
 });
 
 client.on(Events.MessageCreate, async (message) => {

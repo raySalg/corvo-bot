@@ -8,3 +8,5 @@ coverage/
 data/export-schedule.json
 data/rp-houses.json
 data/rp-settings.json
+data/rp-guild-config.json
+data/rp-sheets.json

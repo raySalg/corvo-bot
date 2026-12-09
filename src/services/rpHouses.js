@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const mongoose = require('mongoose');
 const { RpHouse } = require('../models/RpHouse');
+const { withKeyLock } = require('./rpMutex');
 
 const FALLBACK_FILE = path.join(__dirname, '..', '..', 'data', 'rp-houses.json');
 
@@ -127,7 +128,6 @@ function loadFallbackStore() {
       }
     }
   } catch {
-    // ignore corrupt fallback file
   }
 }
 
@@ -137,7 +137,6 @@ function persistFallbackStore() {
     const obj = Object.fromEntries(memoryStore.entries());
     fs.writeFileSync(FALLBACK_FILE, JSON.stringify(obj, null, 2), 'utf8');
   } catch {
-    // ignore write error
   }
 }
 
@@ -159,6 +158,32 @@ function getMemoryGuildList(guildId) {
   return memoryStore.get(key);
 }
 
+function parseMaxSlots(rawMaxSlots, legacySlotsText = '') {
+  if (rawMaxSlots !== undefined && rawMaxSlots !== null && rawMaxSlots !== '') {
+    const parsed = Number(rawMaxSlots);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      return Math.min(200, Math.floor(parsed));
+    }
+  }
+  const text = String(legacySlotsText || '').trim();
+  const fractionMatch = text.match(/\d+\s*\/\s*(\d+)/);
+  if (fractionMatch) {
+    return Math.min(200, Math.max(0, Number(fractionMatch[1]) || 0));
+  }
+  const numberMatch = text.match(/(\d+)/);
+  if (numberMatch) {
+    return Math.min(200, Math.max(0, Number(numberMatch[1]) || 0));
+  }
+  return 0;
+}
+
+function formatSlotsLabel(occupiedCount, maxSlots, fallback = '') {
+  if (maxSlots > 0) {
+    return `${occupiedCount}/${maxSlots} vagas`;
+  }
+  return fallback || (occupiedCount > 0 ? `${occupiedCount} ocupadas` : 'Ilimitadas');
+}
+
 function validateRpHouseInput(body = {}) {
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   const lord = typeof body.lord === 'string' ? body.lord.trim() : '';
@@ -171,6 +196,8 @@ function validateRpHouseInput(body = {}) {
   const previousLords = typeof body.previousLords === 'string' ? body.previousLords.trim() : '';
   const slots = typeof body.slots === 'string' ? body.slots.trim() : '';
   const familyTree = typeof body.familyTree === 'string' ? body.familyTree.trimEnd() : '';
+  const roleId = typeof body.roleId === 'string' ? body.roleId.trim() : '';
+  const maxSlots = parseMaxSlots(body.maxSlots, slots);
 
   if (!name || name.length > 80) {
     throw Object.assign(new Error('Informe um nome válido para a casa (máx. 80 caracteres).'), { status: 400 });
@@ -180,6 +207,9 @@ function validateRpHouseInput(body = {}) {
   }
   if (locationId && !/^[a-z0-9-]+$/i.test(locationId)) {
     throw Object.assign(new Error('Localidade exata inválida.'), { status: 400 });
+  }
+  if (roleId && !/^\d{17,20}$/.test(roleId)) {
+    throw Object.assign(new Error('ID do cargo Discord inválido.'), { status: 400 });
   }
   const isHttpUrl = /^https?:\/\/\S+$/i.test(crestUrl);
   const isDataImg = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(crestUrl);
@@ -200,9 +230,12 @@ function validateRpHouseInput(body = {}) {
     crestUrl,
     playable: Boolean(body.playable),
     sovereign: Boolean(body.sovereign),
+    requiresApproval: Boolean(body.requiresApproval),
+    roleId,
+    maxSlots,
     description: description.slice(0, 1200),
     previousLords: previousLords.slice(0, 600),
-    slots: slots.slice(0, 40),
+    slots: maxSlots > 0 ? slots || `${maxSlots} vagas` : slots.slice(0, 40),
     familyTree: familyTree.slice(0, 3000),
   };
 }
@@ -216,6 +249,12 @@ function isLegacyDefaultSovereign(doc) {
 }
 
 function serializeDoc(doc) {
+  const activeMembers = Array.isArray(doc.activeMembers) ? doc.activeMembers : [];
+  const pendingMembers = Array.isArray(doc.pendingMembers) ? doc.pendingMembers : [];
+  const pastReservations = Array.isArray(doc.pastReservations) ? doc.pastReservations : [];
+  const computedOccupied = activeMembers.length + pendingMembers.length;
+  const occupiedCount = typeof doc.occupiedCount === 'number' ? Math.max(doc.occupiedCount, computedOccupied) : computedOccupied;
+  const maxSlots = typeof doc.maxSlots === 'number' && doc.maxSlots > 0 ? doc.maxSlots : parseMaxSlots(undefined, doc.slots);
   return {
     id: String(doc._id ?? doc.id),
     guildId: doc.guildId,
@@ -228,9 +267,17 @@ function serializeDoc(doc) {
     seat: doc.seat || '',
     playable: Boolean(doc.playable),
     sovereign: doc.sovereign === undefined ? isLegacyDefaultSovereign(doc) : Boolean(doc.sovereign),
+    requiresApproval: Boolean(doc.requiresApproval),
+    roleId: doc.roleId || '',
+    maxSlots,
+    occupiedCount,
+    availableSlots: maxSlots > 0 ? Math.max(0, maxSlots - occupiedCount) : null,
+    activeMembers,
+    pendingMembers,
+    pastReservations,
     description: doc.description || '',
     previousLords: doc.previousLords || '',
-    slots: doc.slots || '',
+    slots: formatSlotsLabel(occupiedCount, maxSlots, doc.slots || ''),
     familyTree: doc.familyTree || '',
   };
 }
@@ -255,7 +302,6 @@ async function ensureSeeded(guildId) {
     return;
   }
 
-  // Backfill missing crests on previously seeded houses
   const existingWithoutCrest = await RpHouse.find({ guildId, $or: [{ crestUrl: '' }, { crestUrl: { $exists: false } }] }).lean();
   for (const doc of existingWithoutCrest) {
     const match = DEFAULT_RP_HOUSES.find(
@@ -266,7 +312,6 @@ async function ensureSeeded(guildId) {
     }
   }
 
-  // Upgrade legacy Baratheon/Lannister crests if still using non-traditional variants
   await RpHouse.updateMany(
     { guildId, crestUrl: 'https://wiki.geloefogo.com/images/d/d1/Casa_Baratheon_de_Pedra_do_Drag%C3%A3o.png' },
     { $set: { crestUrl: 'https://wiki.geloefogo.com/images/5/54/Baratheon_Ponta_Tempestade.png' } },
@@ -276,7 +321,6 @@ async function ensureSeeded(guildId) {
     { $set: { crestUrl: 'https://wiki.geloefogo.com/images/c/c1/CLannister_de_Rochedo_Casterly.png' } },
   );
 
-  // Seed default vassals only if none have been seeded yet
   const vassalCount = await RpHouse.countDocuments({ guildId, locationId: { $ne: '' } });
   if (vassalCount === 0) {
     const defaultVassals = DEFAULT_RP_HOUSES.filter((h) => h.locationId);
@@ -380,11 +424,311 @@ async function deleteRpHouse(id, guildId) {
   if (!deleted) throw Object.assign(new Error('Casa não encontrada.'), { status: 404 });
 }
 
+async function getRpHouseById(guildId, houseId) {
+  const id = String(houseId || '');
+  if (!id) return null;
+  if (!isMongoReady()) {
+    const found = getMemoryGuildList(guildId).find((h) => String(h.id) === id);
+    return found ? serializeDoc(found) : null;
+  }
+  await ensureSeeded(guildId);
+  if (!mongoose.Types.ObjectId.isValid(id)) return null;
+  const doc = await RpHouse.findOne({ _id: id, guildId }).lean();
+  return doc ? serializeDoc(doc) : null;
+}
+
+async function listPlayableHouses(guildId) {
+  const all = await listRpHouses(guildId);
+  return all.filter((house) => house.playable);
+}
+
+function hasAvailableSlot(house) {
+  if (!house?.playable) return false;
+  if (!house.maxSlots || house.maxSlots <= 0) return true;
+  return house.occupiedCount < house.maxSlots;
+}
+
+async function reserveHouseSlot({ guildId, houseId, userId, sheetId, characterName, expiresAt = null }) {
+  return withKeyLock(`house:${guildId}:${houseId}`, async () => {
+    if (!isMongoReady()) {
+      const list = getMemoryGuildList(guildId);
+      const idx = list.findIndex((h) => String(h.id) === String(houseId));
+      if (idx === -1) throw Object.assign(new Error('Casa não encontrada.'), { status: 404 });
+      const house = list[idx];
+      const serialized = serializeDoc(house);
+      if (!serialized.playable) {
+        throw Object.assign(new Error('Esta casa não está marcada como jogável.'), { status: 400 });
+      }
+      const alreadyIn =
+        serialized.activeMembers.some((m) => m.userId === userId) ||
+        serialized.pendingMembers.some((m) => m.userId === userId);
+      if (alreadyIn) {
+        throw Object.assign(new Error('Você já ocupa ou reserva uma vaga nesta casa.'), { status: 409 });
+      }
+      if (!hasAvailableSlot(serialized)) {
+        throw Object.assign(new Error('As vagas desta casa esgotaram.'), { status: 409 });
+      }
+      const nextPending = [
+        ...serialized.pendingMembers,
+        { userId, sheetId: String(sheetId), characterName, reservedAt: new Date().toISOString(), expiresAt },
+      ];
+      const occupiedCount = serialized.activeMembers.length + nextPending.length;
+      list[idx] = {
+        ...house,
+        maxSlots: serialized.maxSlots,
+        pendingMembers: nextPending,
+        activeMembers: serialized.activeMembers,
+        pastReservations: serialized.pastReservations,
+        occupiedCount,
+        slots: formatSlotsLabel(occupiedCount, serialized.maxSlots, house.slots),
+      };
+      persistFallbackStore();
+      return serializeDoc(list[idx]);
+    }
+
+    await ensureSeeded(guildId);
+    const current = await RpHouse.findOne({ _id: houseId, guildId }).lean();
+    if (!current) throw Object.assign(new Error('Casa não encontrada.'), { status: 404 });
+    const serialized = serializeDoc(current);
+    if (!serialized.playable) {
+      throw Object.assign(new Error('Esta casa não está marcada como jogável.'), { status: 400 });
+    }
+
+    const effectiveMax = serialized.maxSlots;
+    const query = {
+      _id: houseId,
+      guildId,
+      playable: true,
+      'activeMembers.userId': { $ne: userId },
+      'pendingMembers.userId': { $ne: userId },
+    };
+    if (effectiveMax > 0) {
+      query.occupiedCount = { $lt: effectiveMax };
+    }
+
+    const nextOccupied = serialized.occupiedCount + 1;
+    const updated = await RpHouse.findOneAndUpdate(
+      query,
+      {
+        $set: {
+          maxSlots: effectiveMax,
+          slots: formatSlotsLabel(nextOccupied, effectiveMax, current.slots),
+        },
+        $inc: { occupiedCount: 1 },
+        $push: {
+          pendingMembers: {
+            userId,
+            sheetId: String(sheetId),
+            characterName,
+            reservedAt: new Date(),
+            expiresAt,
+          },
+        },
+      },
+      { new: true },
+    ).lean();
+
+    if (!updated) {
+      throw Object.assign(new Error('Não foi possível reservar a vaga: casa lotada ou usuário já vinculado.'), { status: 409 });
+    }
+    return serializeDoc(updated);
+  });
+}
+
+async function confirmHouseMember({ guildId, houseId, userId, sheetId, characterName, title }) {
+  return withKeyLock(`house:${guildId}:${houseId}`, async () => {
+    if (!isMongoReady()) {
+      const list = getMemoryGuildList(guildId);
+      const idx = list.findIndex((h) => String(h.id) === String(houseId));
+      if (idx === -1) throw Object.assign(new Error('Casa não encontrada.'), { status: 404 });
+      const house = list[idx];
+      const serialized = serializeDoc(house);
+      const nextPending = serialized.pendingMembers.filter((m) => m.userId !== userId);
+      const nextActive = [
+        ...serialized.activeMembers.filter((m) => m.userId !== userId),
+        { userId, sheetId: String(sheetId), characterName, title: title || '', joinedAt: new Date().toISOString() },
+      ];
+      const occupiedCount = nextActive.length + nextPending.length;
+      list[idx] = {
+        ...house,
+        pendingMembers: nextPending,
+        activeMembers: nextActive,
+        occupiedCount,
+        slots: formatSlotsLabel(occupiedCount, serialized.maxSlots, house.slots),
+      };
+      persistFallbackStore();
+      return serializeDoc(list[idx]);
+    }
+
+    const doc = await RpHouse.findOne({ _id: houseId, guildId });
+    if (!doc) throw Object.assign(new Error('Casa não encontrada.'), { status: 404 });
+    doc.pendingMembers = (doc.pendingMembers || []).filter((m) => m.userId !== userId);
+    doc.activeMembers = (doc.activeMembers || []).filter((m) => m.userId !== userId);
+    doc.activeMembers.push({
+      userId,
+      sheetId: String(sheetId),
+      characterName,
+      title: title || '',
+      joinedAt: new Date(),
+    });
+    doc.occupiedCount = doc.activeMembers.length + doc.pendingMembers.length;
+    const effectiveMax = doc.maxSlots > 0 ? doc.maxSlots : parseMaxSlots(undefined, doc.slots);
+    doc.maxSlots = effectiveMax;
+    doc.slots = formatSlotsLabel(doc.occupiedCount, effectiveMax, doc.slots);
+    await doc.save();
+    return serializeDoc(doc.toObject());
+  });
+}
+
+async function releaseHouseSlot({ guildId, houseId, userId, characterName = '', reason = '', archiveToPast = true }) {
+  return withKeyLock(`house:${guildId}:${houseId}`, async () => {
+    if (!isMongoReady()) {
+      const list = getMemoryGuildList(guildId);
+      const idx = list.findIndex((h) => String(h.id) === String(houseId));
+      if (idx === -1) return null;
+      const house = list[idx];
+      const serialized = serializeDoc(house);
+      const existing =
+        serialized.activeMembers.find((m) => m.userId === userId) ||
+        serialized.pendingMembers.find((m) => m.userId === userId);
+      const nextPending = serialized.pendingMembers.filter((m) => m.userId !== userId);
+      const nextActive = serialized.activeMembers.filter((m) => m.userId !== userId);
+      const nextPast = [...serialized.pastReservations];
+      if (archiveToPast && (existing || characterName)) {
+        nextPast.unshift({
+          userId,
+          characterName: characterName || existing?.characterName || '',
+          reason: reason || 'encerrado',
+          endedAt: new Date().toISOString(),
+        });
+      }
+      const occupiedCount = nextActive.length + nextPending.length;
+      list[idx] = {
+        ...house,
+        pendingMembers: nextPending,
+        activeMembers: nextActive,
+        pastReservations: nextPast.slice(0, 50),
+        occupiedCount,
+        slots: formatSlotsLabel(occupiedCount, serialized.maxSlots, house.slots),
+      };
+      persistFallbackStore();
+      return serializeDoc(list[idx]);
+    }
+
+    const doc = await RpHouse.findOne({ _id: houseId, guildId });
+    if (!doc) return null;
+    const existing =
+      (doc.activeMembers || []).find((m) => m.userId === userId) ||
+      (doc.pendingMembers || []).find((m) => m.userId === userId);
+    doc.pendingMembers = (doc.pendingMembers || []).filter((m) => m.userId !== userId);
+    doc.activeMembers = (doc.activeMembers || []).filter((m) => m.userId !== userId);
+    if (archiveToPast && (existing || characterName)) {
+      doc.pastReservations = [
+        {
+          userId,
+          characterName: characterName || existing?.characterName || '',
+          reason: reason || 'encerrado',
+          endedAt: new Date(),
+        },
+        ...(doc.pastReservations || []),
+      ].slice(0, 50);
+    }
+    doc.occupiedCount = doc.activeMembers.length + doc.pendingMembers.length;
+    const effectiveMax = doc.maxSlots > 0 ? doc.maxSlots : parseMaxSlots(undefined, doc.slots);
+    doc.maxSlots = effectiveMax;
+    doc.slots = formatSlotsLabel(doc.occupiedCount, effectiveMax, doc.slots);
+    await doc.save();
+    return serializeDoc(doc.toObject());
+  });
+}
+
+async function reconcileHouseCounters(guildId, sheets = []) {
+  return withKeyLock(`reconcile:${guildId}`, async () => {
+    const houses = await listRpHouses(guildId);
+    const byHouse = new Map(houses.map((h) => [h.id, { active: [], pending: [] }]));
+
+    for (const sheet of sheets) {
+      const bucket = byHouse.get(String(sheet.houseId));
+      if (!bucket) continue;
+      if (sheet.status === 'ATIVA' || sheet.status === 'EM_REVISAO') {
+        bucket.active.push({
+          userId: sheet.userId,
+          sheetId: String(sheet._id ?? sheet.id),
+          characterName: sheet.identity?.name || '',
+          title: sheet.classification?.title || '',
+          joinedAt: sheet.reviewedAt || sheet.updatedAt || new Date(),
+        });
+      } else if (
+        sheet.status === 'PETICAO_PENDENTE' ||
+        sheet.status === 'RASCUNHO' ||
+        sheet.status === 'EM_ANALISE' ||
+        sheet.status === 'AJUSTES_SOLICITADOS'
+      ) {
+        bucket.pending.push({
+          userId: sheet.userId,
+          sheetId: String(sheet._id ?? sheet.id),
+          characterName: sheet.identity?.name || '',
+          reservedAt: sheet.createdAt || new Date(),
+          expiresAt: sheet.reservationExpiresAt || null,
+        });
+      }
+    }
+
+    let updatedCount = 0;
+    if (!isMongoReady()) {
+      const list = getMemoryGuildList(guildId);
+      for (let i = 0; i < list.length; i += 1) {
+        const h = list[i];
+        const bucket = byHouse.get(String(h.id)) || { active: [], pending: [] };
+        const occupied = bucket.active.length + bucket.pending.length;
+        const maxSlots = typeof h.maxSlots === 'number' && h.maxSlots > 0 ? h.maxSlots : parseMaxSlots(undefined, h.slots);
+        list[i] = {
+          ...h,
+          activeMembers: bucket.active,
+          pendingMembers: bucket.pending,
+          occupiedCount: occupied,
+          maxSlots,
+          slots: formatSlotsLabel(occupied, maxSlots, h.slots),
+        };
+        updatedCount += 1;
+      }
+      persistFallbackStore();
+      return updatedCount;
+    }
+
+    for (const h of houses) {
+      const bucket = byHouse.get(h.id) || { active: [], pending: [] };
+      const occupied = bucket.active.length + bucket.pending.length;
+      await RpHouse.updateOne(
+        { _id: h.id, guildId },
+        {
+          $set: {
+            activeMembers: bucket.active,
+            pendingMembers: bucket.pending,
+            occupiedCount: occupied,
+            slots: formatSlotsLabel(occupied, h.maxSlots, h.slots),
+          },
+        },
+      );
+      updatedCount += 1;
+    }
+    return updatedCount;
+  });
+}
+
 module.exports = {
   isMongoReady,
   listRpHouses,
   listPublicRpHouses,
+  listPlayableHouses,
+  getRpHouseById,
+  hasAvailableSlot,
+  formatSlotsLabel,
   createRpHouse,
   updateRpHouse,
   deleteRpHouse,
+  reserveHouseSlot,
+  confirmHouseMember,
+  releaseHouseSlot,
+  reconcileHouseCounters,
 };

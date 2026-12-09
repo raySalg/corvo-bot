@@ -82,6 +82,10 @@
                 <input type="checkbox" id="toggle-roads" checked />
                 <span>Estradas Reais</span>
               </label>
+              <label class="legend-check">
+                <input type="checkbox" id="toggle-non-playable" />
+                <span>Casas não-jogáveis</span>
+              </label>
             </div>
 
             <div id="map-legend-list" class="map-legend-list"></div>
@@ -815,8 +819,16 @@
                 <input id="rp-house-seat" type="text" maxlength="80" placeholder="Ex.: Pedra do Dragão" />
               </label>
               <label class="field">
-                <span>Quantidade de vagas</span>
+                <span>Máximo de vagas (0 = ilimitado)</span>
+                <input id="rp-house-max-slots" type="number" min="0" max="200" placeholder="Ex.: 5" />
+              </label>
+              <label class="field">
+                <span>Rótulo de vagas (opcional)</span>
                 <input id="rp-house-slots" type="text" maxlength="40" placeholder="Ex.: 3 vagas (ou 2/5)" />
+              </label>
+              <label class="field">
+                <span>ID do cargo Discord da Casa (opcional)</span>
+                <input id="rp-house-role-id" type="text" maxlength="20" placeholder="Ex.: 123456789012345678" />
               </label>
               <label class="field rp-field-full">
                 <span>Descrição breve</span>
@@ -853,6 +865,10 @@
                 <label class="rp-playable-check">
                   <input id="rp-house-playable" type="checkbox" />
                   <span>Casa jogável (disponível para jogadores no RP)</span>
+                </label>
+                <label class="rp-playable-check">
+                  <input id="rp-house-requires-approval" type="checkbox" />
+                  <span>Exige aprovação prévia da Staff na petição</span>
                 </label>
               </div>
             </div>
