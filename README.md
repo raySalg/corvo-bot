@@ -58,7 +58,8 @@ cp .env.example .env
 | `DISCORD_GUILD_ID` | ID do servidor (opcional — deixe vazio para funcionar em qualquer servidor) |
 | `DISCORD_PUBLIC_KEY` | Public Key (opcional, para endpoint HTTP de interações) |
 | `GEMINI_API_KEY` | Chave de API do Google Gemini (para análise IA, clima e boatos) |
-| `MONGODB_URI` | String de conexão MongoDB Atlas (para persistência de agendamentos) |
+| `SUPABASE_URL` | URL do projeto Supabase (ex.: `https://ljrsawityrohypiqebvl.supabase.co`) |
+| `SUPABASE_SECRET_KEY` | Secret Key (`sb_secret_...`) do Supabase para persistência no backend (aceita `SUPABASE_SERVICE_ROLE_KEY` como fallback) |
 | `PORT` | Porta HTTP (Render define automaticamente; localmente usa `3000`) |
 
 > **Segurança:** nunca commite o arquivo `.env`. O espelho web é público — trate a URL como secreta ou adicione autenticação depois.

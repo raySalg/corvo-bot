@@ -7,7 +7,7 @@ let tickTimer = null;
 function toPublicItem(doc) {
   if (!doc) return null;
   return {
-    id: String(doc._id),
+    id: String(doc.id ?? doc._id),
     enabled: Boolean(doc.enabled),
     channelId: doc.channelId ? String(doc.channelId) : null,
     content: doc.content != null ? String(doc.content) : '',
@@ -70,16 +70,13 @@ function validateMessageScheduleInput(body, { requireEnabled = false } = {}) {
 
 async function listMessageSchedules(targetGuildId = null) {
   const guildId = targetGuildId || getDiscordGuildId() || null;
-  const filter = guildId ? { guildId } : {};
-  const docs = await MessageSchedule.find(filter).sort({ date: 1, hour: 1, minute: 1, createdAt: 1 }).lean();
+  const docs = await MessageSchedule.listByGuild(guildId);
   return docs.map(toPublicItem).filter(Boolean);
 }
 
 async function getMessageScheduleById(id, targetGuildId = null) {
   const guildId = targetGuildId || getDiscordGuildId();
-  const filter = { _id: id };
-  if (guildId) filter.guildId = guildId;
-  const doc = await MessageSchedule.findOne(filter).lean();
+  const doc = await MessageSchedule.findById(id, guildId);
   if (!doc) {
     throw Object.assign(new Error('Agendamento não encontrado.'), { status: 404 });
   }
@@ -101,30 +98,26 @@ async function createMessageSchedule(body, targetGuildId = null) {
     lastError: null,
   });
 
-  return toPublicItem(doc.toObject());
+  return toPublicItem(doc);
 }
 
 async function updateMessageSchedule(id, body, targetGuildId = null) {
   const guildId = targetGuildId || getDiscordGuildId();
-  const filter = { _id: id };
-  if (guildId) filter.guildId = guildId;
   const validated = validateMessageScheduleInput(body);
 
-  const doc = await MessageSchedule.findOneAndUpdate(
-    filter,
+  const doc = await MessageSchedule.updateById(
+    id,
     {
-      $set: {
-        enabled: validated.enabled,
-        channelId: validated.channelId,
-        content: validated.content,
-        mentionRoleId: validated.mentionRoleId,
-        date: validated.date,
-        hour: validated.hour,
-        minute: validated.minute,
-      },
+      enabled: validated.enabled,
+      channelId: validated.channelId,
+      content: validated.content,
+      mentionRoleId: validated.mentionRoleId,
+      date: validated.date,
+      hour: validated.hour,
+      minute: validated.minute,
     },
-    { new: true },
-  ).lean();
+    guildId,
+  );
 
   if (!doc) {
     throw Object.assign(new Error('Agendamento não encontrado.'), { status: 404 });
@@ -135,13 +128,11 @@ async function updateMessageSchedule(id, body, targetGuildId = null) {
 
 async function deleteMessageSchedule(id, targetGuildId = null) {
   const guildId = targetGuildId || getDiscordGuildId();
-  const filter = { _id: id };
-  if (guildId) filter.guildId = guildId;
-  const doc = await MessageSchedule.findOneAndDelete(filter).lean();
+  const doc = await MessageSchedule.deleteById(id, guildId);
   if (!doc) {
     throw Object.assign(new Error('Agendamento não encontrado.'), { status: 404 });
   }
-  return { ok: true, id: String(doc._id) };
+  return { ok: true, id: String(doc.id) };
 }
 
 async function sendMentionIfNeeded(channel, guild, mentionRoleId) {
@@ -193,27 +184,29 @@ async function sendScheduledMessageById(client, id, { manual = false } = {}) {
     await channel.send({ content: content.slice(0, 2000) });
 
     const nowParts = getSaoPauloParts();
-    doc.lastRunKey = nowParts.runKey;
-    doc.lastSentAt = new Date();
-    doc.lastError = null;
-    if (!manual) doc.enabled = false;
-    await doc.save();
+    const updated = await MessageSchedule.updateById(doc.id, {
+      lastRunKey: nowParts.runKey,
+      lastSentAt: new Date(),
+      lastError: null,
+      ...(manual ? {} : { enabled: false }),
+    });
 
     console.log(
-      `[Corvo] Mensagem ${manual ? 'manual' : 'agendada'} (${doc._id}) enviada para #${channel.name}.`,
+      `[Corvo] Mensagem ${manual ? 'manual' : 'agendada'} (${doc.id}) enviada para #${channel.name}.`,
     );
 
     return {
       ok: true,
-      id: String(doc._id),
+      id: String(doc.id),
       channelId: channel.id,
       channelName: channel.name,
       manual: Boolean(manual),
-      item: toPublicItem(doc.toObject()),
+      item: toPublicItem(updated || doc),
     };
   } catch (error) {
-    doc.lastError = error.message ?? String(error);
-    await doc.save().catch(() => null);
+    await MessageSchedule.updateById(doc.id, {
+      lastError: error.message ?? String(error),
+    }).catch(() => null);
     throw error;
   }
 }
@@ -236,9 +229,9 @@ async function tickMessageSchedule(client) {
   const now = getSaoPauloParts();
   let docs = [];
   try {
-    docs = await MessageSchedule.find({ enabled: true }).lean();
+    docs = await MessageSchedule.findEnabled();
   } catch (error) {
-    console.error('[Corvo] Falha ao verificar mensagens agendadas no MongoDB:', error.message ?? error);
+    console.error('[Corvo] Falha ao verificar mensagens agendadas no Supabase:', error.message ?? error);
     return;
   }
 
@@ -257,17 +250,11 @@ async function tickMessageSchedule(client) {
 }
 
 async function startMessageScheduler(client) {
-  try {
-    await MessageSchedule.syncIndexes();
-  } catch (error) {
-    console.warn('[Corvo] syncIndexes MessageSchedule:', error.message ?? error);
-  }
-
   if (tickTimer) clearInterval(tickTimer);
   tickTimer = setInterval(() => {
     void tickMessageSchedule(client);
   }, 20_000);
-  console.log('[Corvo] Agendador de mensagens pontuais ativo (MongoDB + America/Sao_Paulo).');
+  console.log('[Corvo] Agendador de mensagens pontuais ativo (Supabase + America/Sao_Paulo).');
 }
 
 module.exports = {

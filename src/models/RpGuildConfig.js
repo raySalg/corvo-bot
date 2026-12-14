@@ -1,23 +1,72 @@
-const mongoose = require('mongoose');
+const { getSupabaseClient, throwIfSupabaseError } = require('../config/database');
 
-const rpGuildConfigSchema = new mongoose.Schema(
-  {
-    guildId: { type: String, required: true, unique: true, index: true },
-    vacanciesChannelId: { type: String, default: '' },
-    vacanciesMessageIds: { type: [String], default: [] },
-    startHereChannelId: { type: String, default: '' },
-    startHereMessageId: { type: String, default: '' },
-    staffQueueChannelId: { type: String, default: '' },
-    auditLogChannelId: { type: String, default: '' },
-    awaitingSheetRoleId: { type: String, default: '' },
-    activeCharacterRoleId: { type: String, default: '' },
-    reservationTtlHours: { type: Number, default: 48, min: 1, max: 720 },
-    storyMinChars: { type: Number, default: 150, min: 20, max: 5000 },
-    storyMaxChars: { type: Number, default: 16000, min: 500, max: 50000 },
+const TABLE = 'rp_guild_configs';
+
+function fromRow(row) {
+  if (!row) return null;
+  return {
+    guildId: row.guild_id,
+    vacanciesChannelId: row.vacancies_channel_id ?? '',
+    vacanciesMessageIds: Array.isArray(row.vacancies_message_ids) ? row.vacancies_message_ids : [],
+    startHereChannelId: row.start_here_channel_id ?? '',
+    startHereMessageId: row.start_here_message_id ?? '',
+    staffQueueChannelId: row.staff_queue_channel_id ?? '',
+    auditLogChannelId: row.audit_log_channel_id ?? '',
+    awaitingSheetRoleId: row.awaiting_sheet_role_id ?? '',
+    activeCharacterRoleId: row.active_character_role_id ?? '',
+    reservationTtlHours: Number(row.reservation_ttl_hours ?? 48),
+    storyMinChars: Number(row.story_min_chars ?? 150),
+    storyMaxChars: Number(row.story_max_chars ?? 16000),
+    titleRoles: row.title_roles && typeof row.title_roles === 'object' ? row.title_roles : {},
+    createdAt: row.created_at ?? null,
+    updatedAt: row.updated_at ?? null,
+  };
+}
+
+function toRow(guildId, data) {
+  return {
+    guild_id: String(guildId),
+    vacancies_channel_id: data.vacanciesChannelId ?? '',
+    vacancies_message_ids: Array.isArray(data.vacanciesMessageIds) ? data.vacanciesMessageIds : [],
+    start_here_channel_id: data.startHereChannelId ?? '',
+    start_here_message_id: data.startHereMessageId ?? '',
+    staff_queue_channel_id: data.staffQueueChannelId ?? '',
+    audit_log_channel_id: data.auditLogChannelId ?? '',
+    awaiting_sheet_role_id: data.awaitingSheetRoleId ?? '',
+    active_character_role_id: data.activeCharacterRoleId ?? '',
+    reservation_ttl_hours: Number(data.reservationTtlHours ?? 48),
+    story_min_chars: Number(data.storyMinChars ?? 150),
+    story_max_chars: Number(data.storyMaxChars ?? 16000),
+    title_roles: data.titleRoles && typeof data.titleRoles === 'object' ? data.titleRoles : {},
+  };
+}
+
+const RpGuildConfig = {
+  async findByGuildId(guildId) {
+    const { data, error } = await getSupabaseClient()
+      .from(TABLE)
+      .select('*')
+      .eq('guild_id', String(guildId))
+      .maybeSingle();
+    throwIfSupabaseError(error, TABLE);
+    return fromRow(data);
   },
-  { timestamps: true },
-);
 
-const RpGuildConfig = mongoose.models.RpGuildConfig || mongoose.model('RpGuildConfig', rpGuildConfigSchema);
+  async listGuildIds() {
+    const { data, error } = await getSupabaseClient().from(TABLE).select('guild_id');
+    throwIfSupabaseError(error, TABLE);
+    return (data || []).map((row) => String(row.guild_id));
+  },
+
+  async upsertByGuildId(guildId, payload) {
+    const { data, error } = await getSupabaseClient()
+      .from(TABLE)
+      .upsert(toRow(guildId, payload), { onConflict: 'guild_id' })
+      .select('*')
+      .single();
+    throwIfSupabaseError(error, TABLE);
+    return fromRow(data);
+  },
+};
 
 module.exports = { RpGuildConfig };

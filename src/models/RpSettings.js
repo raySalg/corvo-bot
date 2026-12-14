@@ -1,27 +1,64 @@
-const mongoose = require('mongoose');
+const { getSupabaseClient, throwIfSupabaseError } = require('../config/database');
 
-const rpSystemItemSchema = new mongoose.Schema(
-  {
-    id: { type: String, required: true },
-    title: { type: String, required: true, trim: true, maxlength: 120 },
-    description: { type: String, default: '', trim: true, maxlength: 6000 },
-    bannerUrl: { type: String, default: '', trim: true, maxlength: 300000 },
+const TABLE = 'rp_settings';
+
+function fromRow(row) {
+  if (!row) return null;
+  return {
+    guildId: row.guild_id,
+    historyTitle: row.history_title ?? "História — Dragon's Legacy",
+    historyContent: row.history_content ?? '',
+    systemsTitle: row.systems_title ?? 'Sistemas',
+    systemsContent: row.systems_content ?? '',
+    systemsList: Array.isArray(row.systems_list) ? row.systems_list : [],
+    createdAt: row.created_at ?? null,
+    updatedAt: row.updated_at ?? null,
+  };
+}
+
+function toRow(guildId, data) {
+  return {
+    guild_id: String(guildId),
+    history_title: data.historyTitle ?? "História — Dragon's Legacy",
+    history_content: data.historyContent ?? '',
+    systems_title: data.systemsTitle ?? 'Sistemas',
+    systems_content: data.systemsContent ?? '',
+    systems_list: Array.isArray(data.systemsList) ? data.systemsList : [],
+  };
+}
+
+const RpSettings = {
+  async findByGuildId(guildId) {
+    const { data, error } = await getSupabaseClient()
+      .from(TABLE)
+      .select('*')
+      .eq('guild_id', String(guildId))
+      .maybeSingle();
+    throwIfSupabaseError(error, TABLE);
+    return fromRow(data);
   },
-  { _id: false },
-);
 
-const rpSettingsSchema = new mongoose.Schema(
-  {
-    guildId: { type: String, required: true, unique: true, index: true },
-    historyTitle: { type: String, default: "História — Dragon's Legacy", trim: true, maxlength: 120 },
-    historyContent: { type: String, default: '', trim: true, maxlength: 20000 },
-    systemsTitle: { type: String, default: 'Sistemas', trim: true, maxlength: 120 },
-    systemsContent: { type: String, default: '', trim: true, maxlength: 20000 },
-    systemsList: { type: [rpSystemItemSchema], default: [] },
+  async findLatest(guildId = null) {
+    let query = getSupabaseClient().from(TABLE).select('*');
+    if (guildId) {
+      query = query.eq('guild_id', String(guildId));
+    } else {
+      query = query.order('updated_at', { ascending: false }).limit(1);
+    }
+    const { data, error } = await query.maybeSingle();
+    throwIfSupabaseError(error, TABLE);
+    return fromRow(data);
   },
-  { timestamps: true },
-);
 
-const RpSettings = mongoose.models.RpSettings || mongoose.model('RpSettings', rpSettingsSchema);
+  async upsertByGuildId(guildId, payload) {
+    const { data, error } = await getSupabaseClient()
+      .from(TABLE)
+      .upsert(toRow(guildId, payload), { onConflict: 'guild_id' })
+      .select('*')
+      .single();
+    throwIfSupabaseError(error, TABLE);
+    return fromRow(data);
+  },
+};
 
 module.exports = { RpSettings };

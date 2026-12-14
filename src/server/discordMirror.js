@@ -33,7 +33,7 @@ const {
 } = require('../services/climateSchedule');
 const { registerAuthRoutes, requireDashboardAdmin } = require('../services/dashboardAuth');
 const {
-  isMongoReady,
+  isDatabaseReady,
   listRpHouses,
   listPublicRpHouses,
   createRpHouse,
@@ -42,6 +42,8 @@ const {
 } = require('../services/rpHouses');
 const { getRpSettings, getPublicRpSettings, saveRpSettings } = require('../services/rpSettings');
 const { refreshVacancyBoard } = require('../services/rpVacancyBoard');
+const { getGuildRpConfig, saveGuildRpConfig, normalizeTitleRoles } = require('../services/rpConfigService');
+const { ALL_TITLES } = require('../constants/rpRules');
 
 const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public', 'discord-mirror');
 
@@ -683,7 +685,7 @@ function createDiscordMirrorRouter(client) {
       res.json({
         timezone: TIME_ZONE,
         config,
-        storage: 'mongodb',
+        storage: 'supabase',
         guildId: guild.id,
       });
     } catch (error) {
@@ -696,7 +698,7 @@ function createDiscordMirrorRouter(client) {
       const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const validated = validateScheduleInput(req.body || {});
       const config = await saveScheduleConfig(validated, guild.id);
-      res.json({ timezone: TIME_ZONE, config, storage: 'mongodb', guildId: guild.id });
+      res.json({ timezone: TIME_ZONE, config, storage: 'supabase', guildId: guild.id });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao salvar agendamento.' });
     }
@@ -739,7 +741,7 @@ function createDiscordMirrorRouter(client) {
       res.json({
         timezone: TIME_ZONE,
         config,
-        storage: 'mongodb',
+        storage: 'supabase',
         guildId: guild.id,
       });
     } catch (error) {
@@ -752,7 +754,7 @@ function createDiscordMirrorRouter(client) {
       const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const validated = validateBoatosInput(req.body || {});
       const config = await saveBoatosConfig(validated, guild.id);
-      res.json({ timezone: TIME_ZONE, config, storage: 'mongodb', guildId: guild.id });
+      res.json({ timezone: TIME_ZONE, config, storage: 'supabase', guildId: guild.id });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao salvar agendamento de boatos.' });
     }
@@ -780,7 +782,7 @@ function createDiscordMirrorRouter(client) {
       res.json({
         timezone: TIME_ZONE,
         items,
-        storage: 'mongodb',
+        storage: 'supabase',
         guildId: guild.id,
       });
     } catch (error) {
@@ -793,7 +795,7 @@ function createDiscordMirrorRouter(client) {
       const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const item = await createMessageSchedule(req.body || {}, guild.id);
       const items = await listMessageSchedules(guild.id);
-      res.status(201).json({ timezone: TIME_ZONE, item, items, storage: 'mongodb', guildId: guild.id });
+      res.status(201).json({ timezone: TIME_ZONE, item, items, storage: 'supabase', guildId: guild.id });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao criar mensagem agendada.' });
     }
@@ -804,7 +806,7 @@ function createDiscordMirrorRouter(client) {
       const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
       const item = await updateMessageSchedule(req.params.id, req.body || {}, guild.id);
       const items = await listMessageSchedules(guild.id);
-      res.json({ timezone: TIME_ZONE, item, items, storage: 'mongodb', guildId: guild.id });
+      res.json({ timezone: TIME_ZONE, item, items, storage: 'supabase', guildId: guild.id });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao atualizar mensagem agendada.' });
     }
@@ -815,7 +817,7 @@ function createDiscordMirrorRouter(client) {
       const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
       await deleteMessageSchedule(req.params.id, guild.id);
       const items = await listMessageSchedules(guild.id);
-      res.json({ timezone: TIME_ZONE, items, storage: 'mongodb', guildId: guild.id });
+      res.json({ timezone: TIME_ZONE, items, storage: 'supabase', guildId: guild.id });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao remover mensagem agendada.' });
     }
@@ -844,7 +846,7 @@ function createDiscordMirrorRouter(client) {
       res.json({
         timezone: TIME_ZONE,
         config,
-        storage: 'mongodb',
+        storage: 'supabase',
         guildId: guild.id,
       });
     } catch (error) {
@@ -858,7 +860,7 @@ function createDiscordMirrorRouter(client) {
       const validated = validateClimateInput(req.body || {});
       const current = await loadClimateConfig(guild.id);
       const config = await saveClimateConfig({ ...current, ...validated }, guild.id);
-      res.json({ timezone: TIME_ZONE, config, storage: 'mongodb', guildId: guild.id });
+      res.json({ timezone: TIME_ZONE, config, storage: 'supabase', guildId: guild.id });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao salvar clima automatizado.' });
     }
@@ -883,7 +885,7 @@ function createDiscordMirrorRouter(client) {
     try {
       const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
       const houses = await listRpHouses(guild.id);
-      res.json({ guildId: guild.id, storage: isMongoReady() ? 'mongodb' : 'local', houses });
+      res.json({ guildId: guild.id, storage: isDatabaseReady() ? 'supabase' : 'local', houses });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao listar casas.' });
     }
@@ -922,6 +924,38 @@ function createDiscordMirrorRouter(client) {
       res.json({ guildId: guild.id, houses });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao remover casa.' });
+    }
+  });
+
+  router.get('/api/rp-title-roles', async (req, res) => {
+    try {
+      const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
+      const config = await getGuildRpConfig(guild.id);
+      res.json({ guildId: guild.id, titles: ALL_TITLES, titleRoles: config.titleRoles });
+    } catch (error) {
+      res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao carregar cargos.' });
+    }
+  });
+
+  router.put('/api/rp-title-roles', async (req, res) => {
+    try {
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
+      const raw = req.body?.titleRoles;
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        res.status(400).json({ error: 'Mapeamento de cargos inválido.' });
+        return;
+      }
+      const titleRoles = normalizeTitleRoles(raw);
+      for (const roleId of Object.values(titleRoles)) {
+        if (!guild.roles.cache.has(roleId)) {
+          res.status(400).json({ error: 'Um dos cargos selecionados não existe neste servidor.' });
+          return;
+        }
+      }
+      const config = await saveGuildRpConfig(guild.id, { titleRoles });
+      res.json({ guildId: guild.id, titleRoles: config.titleRoles });
+    } catch (error) {
+      res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao salvar cargos.' });
     }
   });
 

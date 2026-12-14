@@ -21,7 +21,9 @@ services:
         sync: false
       - key: DISCORD_GUILD_ID
         sync: false
-      - key: MONGODB_URI
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
         sync: false
       - key: GEMINI_API_KEY
         sync: false

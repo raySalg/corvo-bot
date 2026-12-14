@@ -8,16 +8,12 @@ const {
   ButtonBuilder,
   ButtonStyle,
 } = require('discord.js');
-const mongoose = require('mongoose');
+const { isDatabaseReady } = require('../config/database');
 const { RpGuildConfig } = require('../models/RpGuildConfig');
 const { RpAuditLog } = require('../models/RpAuditLog');
 
 const CONFIG_FALLBACK_FILE = path.join(__dirname, '..', '..', 'data', 'rp-guild-config.json');
 const configMemory = new Map();
-
-function isMongoReady() {
-  return mongoose.connection?.readyState === 1;
-}
 
 function loadFallbackConfigs() {
   try {
@@ -56,7 +52,20 @@ function defaultConfig(guildId) {
     reservationTtlHours: 48,
     storyMinChars: 150,
     storyMaxChars: 16000,
+    titleRoles: {},
   };
+}
+
+function normalizeTitleRoles(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  const { getTitleSpec } = require('../constants/rpRules');
+  for (const [title, roleId] of Object.entries(raw)) {
+    if (getTitleSpec(title) && typeof roleId === 'string' && /^\d{17,20}$/.test(roleId)) {
+      out[title] = roleId;
+    }
+  }
+  return out;
 }
 
 function normalizeConfig(doc, guildId) {
@@ -75,24 +84,24 @@ function normalizeConfig(doc, guildId) {
     reservationTtlHours: Number(doc.reservationTtlHours) || 48,
     storyMinChars: Number(doc.storyMinChars) || 150,
     storyMaxChars: Number(doc.storyMaxChars) || 16000,
+    titleRoles: normalizeTitleRoles(doc.titleRoles),
   };
 }
 
 async function getGuildRpConfig(guildId) {
   const key = String(guildId);
-  if (!isMongoReady()) {
+  if (!isDatabaseReady()) {
     return normalizeConfig(configMemory.get(key), key);
   }
-  const doc = await RpGuildConfig.findOne({ guildId: key }).lean();
+  const doc = await RpGuildConfig.findByGuildId(key);
   return normalizeConfig(doc, key);
 }
 
 async function listConfiguredGuildIds() {
-  if (!isMongoReady()) {
+  if (!isDatabaseReady()) {
     return [...configMemory.keys()];
   }
-  const docs = await RpGuildConfig.find({}, { guildId: 1 }).lean();
-  return docs.map((d) => String(d.guildId));
+  return RpGuildConfig.listGuildIds();
 }
 
 async function saveGuildRpConfig(guildId, patch = {}) {
@@ -100,17 +109,13 @@ async function saveGuildRpConfig(guildId, patch = {}) {
   const current = await getGuildRpConfig(key);
   const next = normalizeConfig({ ...current, ...patch, guildId: key }, key);
 
-  if (!isMongoReady()) {
+  if (!isDatabaseReady()) {
     configMemory.set(key, next);
     persistFallbackConfigs();
     return next;
   }
 
-  const updated = await RpGuildConfig.findOneAndUpdate(
-    { guildId: key },
-    { $set: next },
-    { upsert: true, new: true },
-  ).lean();
+  const updated = await RpGuildConfig.upsertByGuildId(key, next);
   return normalizeConfig(updated, key);
 }
 
@@ -295,7 +300,7 @@ async function provisionServerSetup(guild, options = {}) {
 
 async function writeAuditLog(client, guildId, { actorId, targetUserId = '', sheetId = '', houseId = '', action, summary }) {
   try {
-    if (isMongoReady()) {
+    if (isDatabaseReady()) {
       await RpAuditLog.create({
         guildId: String(guildId),
         actorId: String(actorId || 'system'),
@@ -334,6 +339,7 @@ async function writeAuditLog(client, guildId, { actorId, targetUserId = '', shee
 }
 
 module.exports = {
+  normalizeTitleRoles,
   getGuildRpConfig,
   listConfiguredGuildIds,
   saveGuildRpConfig,

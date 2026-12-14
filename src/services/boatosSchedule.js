@@ -106,11 +106,11 @@ async function loadBoatosConfig(targetGuildId = null) {
   const guildId = targetGuildId || getDiscordGuildId();
   if (!guildId) return { ...DEFAULT_BOATOS };
   try {
-    const doc = await BoatosSchedule.findOne({ guildId }).lean();
+    const doc = await BoatosSchedule.findByGuildId(guildId);
     cachedConfig = toPublicConfig(doc);
     return cachedConfig;
   } catch (error) {
-    console.error('[Corvo] Falha ao ler agendamento de boatos no MongoDB:', error.message ?? error);
+    console.error('[Corvo] Falha ao ler agendamento de boatos no Supabase:', error.message ?? error);
     cachedConfig = { ...DEFAULT_BOATOS };
     return cachedConfig;
   }
@@ -123,30 +123,23 @@ async function saveBoatosConfig(next, targetGuildId = null) {
   }
   const config = normalizeConfig(next);
 
-  const doc = await BoatosSchedule.findOneAndUpdate(
-    { guildId },
-    {
-      $set: {
-        guildId,
-        enabled: config.enabled,
-        sourceChannelIds: config.sourceChannelIds,
-        characterSheetChannelIds: config.characterSheetChannelIds,
-        destinationChannelId: config.destinationChannelId,
-        dateMode: config.dateMode,
-        dateFrom: config.dateFrom,
-        dateTo: config.dateTo,
-        prompt: config.prompt,
-        mentionRoleId: config.mentionRoleId,
-        hour: config.hour,
-        minute: config.minute,
-        daysOfWeek: config.daysOfWeek,
-        lastRunKey: config.lastRunKey,
-        lastRunAt: config.lastRunAt ? new Date(config.lastRunAt) : null,
-        lastError: config.lastError,
-      },
-    },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
-  ).lean();
+  const doc = await BoatosSchedule.upsertByGuildId(guildId, {
+    enabled: config.enabled,
+    sourceChannelIds: config.sourceChannelIds,
+    characterSheetChannelIds: config.characterSheetChannelIds,
+    destinationChannelId: config.destinationChannelId,
+    dateMode: config.dateMode,
+    dateFrom: config.dateFrom,
+    dateTo: config.dateTo,
+    prompt: config.prompt,
+    mentionRoleId: config.mentionRoleId,
+    hour: config.hour,
+    minute: config.minute,
+    daysOfWeek: config.daysOfWeek,
+    lastRunKey: config.lastRunKey,
+    lastRunAt: config.lastRunAt ? new Date(config.lastRunAt) : null,
+    lastError: config.lastError,
+  });
 
   cachedConfig = toPublicConfig(doc);
   return cachedConfig;
@@ -486,9 +479,9 @@ async function tickBoatos(client) {
 
   let activeDocs = [];
   try {
-    activeDocs = await BoatosSchedule.find({ enabled: true }).lean();
+    activeDocs = await BoatosSchedule.findEnabled();
   } catch (error) {
-    console.error('[Corvo] Falha ao buscar agendamentos de boatos no MongoDB:', error.message ?? error);
+    console.error('[Corvo] Falha ao buscar agendamentos de boatos no Supabase:', error.message ?? error);
     return;
   }
 
@@ -515,7 +508,7 @@ async function startBoatosScheduler(client) {
   tickTimer = setInterval(() => {
     void tickBoatos(client);
   }, 20_000);
-  console.log('[Corvo] Agendador de boatos ativo (MongoDB + America/Sao_Paulo + IA).');
+  console.log('[Corvo] Agendador de boatos ativo (Supabase + America/Sao_Paulo + IA).');
 }
 
 module.exports = {

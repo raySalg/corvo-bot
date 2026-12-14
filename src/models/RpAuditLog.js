@@ -1,18 +1,20 @@
-const mongoose = require('mongoose');
+const { getSupabaseClient, throwIfSupabaseError } = require('../config/database');
 
-const rpAuditLogSchema = new mongoose.Schema(
-  {
-    guildId: { type: String, required: true, index: true },
-    actorId: { type: String, required: true },
-    targetUserId: { type: String, default: '' },
-    sheetId: { type: String, default: '' },
-    houseId: { type: String, default: '' },
-    action: { type: String, required: true, index: true },
-    summary: { type: String, default: '' },
+const TABLE = 'rp_audit_logs';
+
+const RpAuditLog = {
+  async create(payload) {
+    const { error } = await getSupabaseClient().from(TABLE).insert({
+      guild_id: String(payload.guildId),
+      actor_id: String(payload.actorId || 'system'),
+      target_user_id: String(payload.targetUserId || ''),
+      sheet_id: String(payload.sheetId || ''),
+      house_id: String(payload.houseId || ''),
+      action: String(payload.action || 'EVENT'),
+      summary: String(payload.summary || ''),
+    });
+    throwIfSupabaseError(error, TABLE);
   },
-  { timestamps: true },
-);
-
-const RpAuditLog = mongoose.models.RpAuditLog || mongoose.model('RpAuditLog', rpAuditLogSchema);
+};
 
 module.exports = { RpAuditLog };

@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const mongoose = require('mongoose');
+const { isDatabaseReady } = require('../config/database');
 const {
   ChannelType,
   EmbedBuilder,
@@ -46,10 +46,6 @@ const {
 
 const SHEETS_FALLBACK_FILE = path.join(__dirname, '..', '..', 'data', 'rp-sheets.json');
 const sheetsMemory = new Map();
-
-function isMongoReady() {
-  return mongoose.connection?.readyState === 1;
-}
 
 function loadFallbackSheets() {
   try {
@@ -143,17 +139,13 @@ function serializeSheet(doc) {
 async function getActiveSheetByUser(guildId, userId) {
   const gId = String(guildId);
   const uId = String(userId);
-  if (!isMongoReady()) {
+  if (!isDatabaseReady()) {
     const found = getMemorySheets(gId).find(
       (s) => s.userId === uId && ACTIVE_STATUSES.includes(s.status),
     );
     return serializeSheet(found);
   }
-  const doc = await CharacterSheet.findOne({
-    guildId: gId,
-    userId: uId,
-    status: { $in: ACTIVE_STATUSES },
-  }).lean();
+  const doc = await CharacterSheet.findActiveByUser(gId, uId);
   return serializeSheet(doc);
 }
 
@@ -161,29 +153,24 @@ async function getSheetById(guildId, sheetId) {
   const gId = String(guildId);
   const sId = String(sheetId || '');
   if (!sId) return null;
-  if (!isMongoReady()) {
+  if (!isDatabaseReady()) {
     const found = getMemorySheets(gId).find((s) => String(s.id) === sId);
     return serializeSheet(found);
   }
-  if (!mongoose.Types.ObjectId.isValid(sId)) return null;
-  const doc = await CharacterSheet.findOne({ _id: sId, guildId: gId }).lean();
+  const doc = await CharacterSheet.findById(sId, gId);
   return serializeSheet(doc);
 }
 
 async function listGuildSheets(guildId, statuses = null) {
   const gId = String(guildId);
-  if (!isMongoReady()) {
+  if (!isDatabaseReady()) {
     const list = getMemorySheets(gId);
     const filtered = Array.isArray(statuses)
       ? list.filter((s) => statuses.includes(s.status))
       : list;
     return filtered.map(serializeSheet);
   }
-  const query = { guildId: gId };
-  if (Array.isArray(statuses)) {
-    query.status = { $in: statuses };
-  }
-  const docs = await CharacterSheet.find(query).sort({ createdAt: 1 }).lean();
+  const docs = await CharacterSheet.listByGuild(gId, statuses);
   return docs.map(serializeSheet);
 }
 
@@ -203,7 +190,7 @@ async function listExpirableSheets(guildId) {
 }
 
 async function createSheetRecord(data) {
-  if (!isMongoReady()) {
+  if (!isDatabaseReady()) {
     const list = getMemorySheets(data.guildId);
     const duplicate = list.find(
       (s) => s.userId === data.userId && ACTIVE_STATUSES.includes(s.status),
@@ -214,7 +201,7 @@ async function createSheetRecord(data) {
     const now = new Date().toISOString();
     const record = {
       ...data,
-      id: String(data._id || crypto.randomUUID()),
+      id: String(data.id || data._id || crypto.randomUUID()),
       createdAt: now,
       updatedAt: now,
     };
@@ -224,21 +211,14 @@ async function createSheetRecord(data) {
     return serializeSheet(record);
   }
 
-  try {
-    const created = await CharacterSheet.create(data);
-    return serializeSheet(created);
-  } catch (error) {
-    if (error?.code === 11000) {
-      throw Object.assign(new Error('Você já possui uma petição ou ficha ativa neste servidor.'), { status: 409 });
-    }
-    throw error;
-  }
+  const created = await CharacterSheet.create(data);
+  return serializeSheet(created);
 }
 
 async function updateSheetRecord(guildId, sheetId, patch) {
   const gId = String(guildId);
   const sId = String(sheetId);
-  if (!isMongoReady()) {
+  if (!isDatabaseReady()) {
     const list = getMemorySheets(gId);
     const idx = list.findIndex((s) => String(s.id) === sId);
     if (idx === -1) throw Object.assign(new Error('Ficha não encontrada.'), { status: 404 });
@@ -250,11 +230,7 @@ async function updateSheetRecord(guildId, sheetId, patch) {
     persistFallbackSheets();
     return serializeSheet(list[idx]);
   }
-  const updated = await CharacterSheet.findOneAndUpdate(
-    { _id: sId, guildId: gId },
-    { $set: patch },
-    { new: true },
-  ).lean();
+  const updated = await CharacterSheet.updateById(sId, gId, patch);
   if (!updated) throw Object.assign(new Error('Ficha não encontrada.'), { status: 404 });
   return serializeSheet(updated);
 }
@@ -594,7 +570,7 @@ async function openPetition({ client, guild, userId, houseId, characterName, isI
       ? SHEET_STATUSES.PETICAO_PENDENTE
       : SHEET_STATUSES.RASCUNHO;
 
-    const preId = isMongoReady() ? new mongoose.Types.ObjectId() : crypto.randomUUID();
+    const preId = crypto.randomUUID();
     const sheetIdStr = String(preId);
 
     await reserveHouseSlot({
@@ -609,7 +585,7 @@ async function openPetition({ client, guild, userId, houseId, characterName, isI
     let sheet;
     try {
       sheet = await createSheetRecord({
-        _id: preId,
+        id: preId,
         guildId,
         userId,
         houseId: house.id,
@@ -660,6 +636,12 @@ async function openPetition({ client, guild, userId, houseId, characterName, isI
       action: isImported ? 'IMPORT_PETITION_OPENED' : 'PETITION_OPENED',
       summary: `Petição aberta para **${cleanName}** na **${house.name}** (status: ${initialStatus}).`,
     });
+
+    const openerMember = await guild.members?.fetch?.(userId).catch(() => null);
+    if (openerMember) {
+      const synced = await syncTitleFromRoles(client, openerMember).catch(() => null);
+      if (synced) sheet = synced;
+    }
 
     return { sheet, house, thread };
   });
@@ -730,6 +712,56 @@ async function saveIdentityStep({ client, guild, userId, sheetId, identityInput 
   return updated;
 }
 
+function resolveRoleMappedTitle(member, titleRoles = {}) {
+  if (!member?.roles?.cache) return null;
+  let best = null;
+  for (const [title, roleId] of Object.entries(titleRoles)) {
+    if (!member.roles.cache.has(roleId)) continue;
+    const spec = getTitleSpec(title);
+    if (spec && (!best || spec.pointCap > best.pointCap)) best = spec;
+  }
+  return best;
+}
+
+async function syncTitleFromRoles(client, member) {
+  const guild = member?.guild;
+  if (!guild || !member?.id) return null;
+  const config = await getGuildRpConfig(guild.id);
+  const spec = resolveRoleMappedTitle(member, config.titleRoles);
+  if (!spec) return null;
+  const sheet = await getActiveSheetByUser(guild.id, member.id);
+  if (!sheet || sheet.classification?.title === spec.id) return null;
+
+  const previous = sheet.classification?.title || '—';
+  const updated = await updateSheetRecord(guild.id, sheet.id, {
+    classification: { ...sheet.classification, title: spec.id },
+  });
+
+  if (updated.status === SHEET_STATUSES.ATIVA || updated.status === SHEET_STATUSES.EM_REVISAO) {
+    await confirmHouseMember({
+      guildId: guild.id,
+      houseId: updated.houseId,
+      userId: updated.userId,
+      sheetId: updated.id,
+      characterName: updated.identity.name,
+      title: spec.id,
+    });
+    await refreshVacancyBoard(client, guild.id).catch(() => {});
+  } else {
+    await refreshWizardMessage(client, guild.id, updated);
+  }
+
+  await writeAuditLog(client, guild.id, {
+    actorId: 'system',
+    targetUserId: member.id,
+    sheetId: updated.id,
+    houseId: updated.houseId,
+    action: 'TITLE_ROLE_SYNC',
+    summary: `Título de **${updated.identity?.name || 'Sem nome'}** atualizado por cargo do Discord: ${previous} → **${spec.label}**.`,
+  });
+  return updated;
+}
+
 async function saveClassificationField({ client, guild, userId, sheetId, field, value, allowStaffOnly = false }) {
   const guildId = String(guild.id);
   const sheet = await getSheetById(guildId, sheetId);
@@ -738,6 +770,17 @@ async function saveClassificationField({ client, guild, userId, sheetId, field, 
   }
   if (!allowStaffOnly && !isStepEditable(sheet, 'classification')) {
     throw Object.assign(new Error('A etapa de Classificação está bloqueada no estado atual da ficha.'), { status: 400 });
+  }
+  if (field === 'title' && !allowStaffOnly) {
+    const config = await getGuildRpConfig(guildId);
+    const member = await guild.members?.fetch?.(sheet.userId).catch(() => null);
+    const mapped = resolveRoleMappedTitle(member, config.titleRoles);
+    if (mapped) {
+      throw Object.assign(
+        new Error(`Seu Título é definido pelo cargo do Discord: **${mapped.label}**.`),
+        { status: 400 },
+      );
+    }
   }
 
   const next = { ...sheet.classification };
@@ -1673,5 +1716,7 @@ module.exports = {
   expireSheetByTtl,
   repairGuildRpSystem,
   handleGuildMemberLeave,
+  syncTitleFromRoles,
+  resolveRoleMappedTitle,
   resolveThread,
 };

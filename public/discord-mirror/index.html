@@ -762,6 +762,7 @@
           <button type="button" class="rp-modal-tab-btn is-active" data-rp-modal-tab="casas">Casas</button>
           <button type="button" class="rp-modal-tab-btn" data-rp-modal-tab="historia">História</button>
           <button type="button" class="rp-modal-tab-btn" data-rp-modal-tab="sistemas">Sistemas</button>
+          <button type="button" class="rp-modal-tab-btn" data-rp-modal-tab="cargos">Cargos</button>
         </div>
 
         <div class="modal-body rp-settings-body">
@@ -819,12 +820,8 @@
                 <input id="rp-house-seat" type="text" maxlength="80" placeholder="Ex.: Pedra do Dragão" />
               </label>
               <label class="field">
-                <span>Máximo de vagas (0 = ilimitado)</span>
-                <input id="rp-house-max-slots" type="number" min="0" max="200" placeholder="Ex.: 5" />
-              </label>
-              <label class="field">
-                <span>Rótulo de vagas (opcional)</span>
-                <input id="rp-house-slots" type="text" maxlength="40" placeholder="Ex.: 3 vagas (ou 2/5)" />
+                <span>Número de vagas (0 = ilimitado)</span>
+                <input id="rp-house-max-slots" type="number" min="0" max="200" step="1" inputmode="numeric" placeholder="Ex.: 5" />
               </label>
               <label class="field">
                 <span>ID do cargo Discord da Casa (opcional)</span>
@@ -899,6 +896,16 @@
               </label>
               <div class="modal-actions">
                 <button type="submit" class="btn-primary">Salvar História</button>
+              </div>
+            </form>
+          </div>
+
+          <div id="rp-pane-cargos" class="rp-modal-pane hidden">
+            <form id="rp-title-roles-form" class="rp-house-form">
+              <p class="modal-note">Vincule um cargo do Discord a cada Título de nobreza. Ao receber o cargo, a ficha do jogador é atualizada automaticamente com o Título correspondente (prevalece o Título de maior hierarquia).</p>
+              <div id="rp-title-roles-grid" class="rp-form-grid"></div>
+              <div class="modal-actions">
+                <button type="submit" class="btn-primary">Salvar Cargos</button>
               </div>
             </form>
           </div>

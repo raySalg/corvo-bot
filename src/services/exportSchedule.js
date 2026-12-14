@@ -145,11 +145,11 @@ async function loadScheduleConfig(targetGuildId = null) {
   const guildId = targetGuildId || getDiscordGuildId();
   if (!guildId) return { ...DEFAULT_SCHEDULE };
   try {
-    const doc = await ExportSchedule.findOne({ guildId }).lean();
+    const doc = await ExportSchedule.findByGuildId(guildId);
     cachedConfig = toPublicConfig(doc);
     return cachedConfig;
   } catch (error) {
-    console.error('[Corvo] Falha ao ler agendamento no MongoDB:', error.message ?? error);
+    console.error('[Corvo] Falha ao ler agendamento no Supabase:', error.message ?? error);
     cachedConfig = { ...DEFAULT_SCHEDULE };
     return cachedConfig;
   }
@@ -162,36 +162,29 @@ async function saveScheduleConfig(next, targetGuildId = null) {
   }
   const config = normalizeConfig(next);
 
-  const doc = await ExportSchedule.findOneAndUpdate(
-    { guildId },
-    {
-      $set: {
-        guildId,
-        enabled: config.enabled,
-        sourceChannelIds: config.sourceChannelIds,
-        destinationChannelId: config.destinationChannelId,
-        dateMode: config.dateMode,
-        dateFrom: config.dateFrom,
-        dateTo: config.dateTo,
-        hour: config.hour,
-        minute: config.minute,
-        daysOfWeek: config.daysOfWeek,
-        lastRunKey: config.lastRunKey,
-        lastRunAt: config.lastRunAt ? new Date(config.lastRunAt) : null,
-        lastError: config.lastError,
-        aiEnabled: config.aiEnabled,
-        aiPrompt: config.aiPrompt,
-        aiDestinationChannelId: config.aiDestinationChannelId,
-        aiHour: config.aiHour,
-        aiMinute: config.aiMinute,
-        aiDaysOfWeek: config.aiDaysOfWeek,
-        aiLastRunKey: config.aiLastRunKey,
-        aiLastRunAt: config.aiLastRunAt ? new Date(config.aiLastRunAt) : null,
-        aiLastError: config.aiLastError,
-      },
-    },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
-  ).lean();
+  const doc = await ExportSchedule.upsertByGuildId(guildId, {
+    enabled: config.enabled,
+    sourceChannelIds: config.sourceChannelIds,
+    destinationChannelId: config.destinationChannelId,
+    dateMode: config.dateMode,
+    dateFrom: config.dateFrom,
+    dateTo: config.dateTo,
+    hour: config.hour,
+    minute: config.minute,
+    daysOfWeek: config.daysOfWeek,
+    lastRunKey: config.lastRunKey,
+    lastRunAt: config.lastRunAt ? new Date(config.lastRunAt) : null,
+    lastError: config.lastError,
+    aiEnabled: config.aiEnabled,
+    aiPrompt: config.aiPrompt,
+    aiDestinationChannelId: config.aiDestinationChannelId,
+    aiHour: config.aiHour,
+    aiMinute: config.aiMinute,
+    aiDaysOfWeek: config.aiDaysOfWeek,
+    aiLastRunKey: config.aiLastRunKey,
+    aiLastRunAt: config.aiLastRunAt ? new Date(config.aiLastRunAt) : null,
+    aiLastError: config.aiLastError,
+  });
 
   cachedConfig = toPublicConfig(doc);
   return cachedConfig;
@@ -573,11 +566,9 @@ async function tickSchedule(client) {
 
   let activeDocs = [];
   try {
-    activeDocs = await ExportSchedule.find({
-      $or: [{ enabled: true }, { aiEnabled: true }],
-    }).lean();
+    activeDocs = await ExportSchedule.findActive();
   } catch (error) {
-    console.error('[Corvo] Falha ao verificar agendamentos no MongoDB:', error.message ?? error);
+    console.error('[Corvo] Falha ao verificar agendamentos no Supabase:', error.message ?? error);
     return;
   }
 
@@ -623,7 +614,7 @@ async function startExportScheduler(client) {
   tickTimer = setInterval(() => {
     void tickSchedule(client);
   }, 20_000);
-  console.log('[Corvo] Agendador TXT + IA ativo (MongoDB + America/Sao_Paulo + Gemini).');
+  console.log('[Corvo] Agendador TXT + IA ativo (Supabase + America/Sao_Paulo + Gemini).');
 }
 
 module.exports = {

@@ -73,11 +73,11 @@ async function loadClimateConfig(targetGuildId = null) {
   const guildId = targetGuildId || getDiscordGuildId();
   if (!guildId) return { ...DEFAULT_CLIMATE };
   try {
-    const doc = await ClimateSchedule.findOne({ guildId }).lean();
+    const doc = await ClimateSchedule.findByGuildId(guildId);
     cachedConfig = toPublicConfig(doc);
     return cachedConfig;
   } catch (error) {
-    console.error('[Corvo] Falha ao ler clima automatizado no MongoDB:', error.message ?? error);
+    console.error('[Corvo] Falha ao ler clima automatizado no Supabase:', error.message ?? error);
     cachedConfig = { ...DEFAULT_CLIMATE };
     return cachedConfig;
   }
@@ -90,26 +90,19 @@ async function saveClimateConfig(next, targetGuildId = null) {
   }
   const config = normalizeConfig(next);
 
-  const doc = await ClimateSchedule.findOneAndUpdate(
-    { guildId },
-    {
-      $set: {
-        guildId,
-        enabled: config.enabled,
-        destinationChannelId: config.destinationChannelId,
-        season: config.season,
-        promptExtra: config.promptExtra,
-        hour: config.hour,
-        minute: config.minute,
-        daysOfWeek: config.daysOfWeek,
-        lastClimateContent: config.lastClimateContent,
-        lastRunKey: config.lastRunKey,
-        lastRunAt: config.lastRunAt ? new Date(config.lastRunAt) : null,
-        lastError: config.lastError,
-      },
-    },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
-  ).lean();
+  const doc = await ClimateSchedule.upsertByGuildId(guildId, {
+    enabled: config.enabled,
+    destinationChannelId: config.destinationChannelId,
+    season: config.season,
+    promptExtra: config.promptExtra,
+    hour: config.hour,
+    minute: config.minute,
+    daysOfWeek: config.daysOfWeek,
+    lastClimateContent: config.lastClimateContent,
+    lastRunKey: config.lastRunKey,
+    lastRunAt: config.lastRunAt ? new Date(config.lastRunAt) : null,
+    lastError: config.lastError,
+  });
 
   cachedConfig = toPublicConfig(doc);
   return cachedConfig;
@@ -240,9 +233,9 @@ async function tickClimate(client) {
 
   let activeDocs = [];
   try {
-    activeDocs = await ClimateSchedule.find({ enabled: true }).lean();
+    activeDocs = await ClimateSchedule.findEnabled();
   } catch (error) {
-    console.error('[Corvo] Falha ao buscar agendamentos de clima no MongoDB:', error.message ?? error);
+    console.error('[Corvo] Falha ao buscar agendamentos de clima no Supabase:', error.message ?? error);
     return;
   }
 
@@ -269,7 +262,7 @@ async function startClimateScheduler(client) {
   tickTimer = setInterval(() => {
     void tickClimate(client);
   }, 20_000);
-  console.log('[Corvo] Agendador de clima ativo (MongoDB + America/Sao_Paulo + Gemini).');
+  console.log('[Corvo] Agendador de clima ativo (Supabase + America/Sao_Paulo + Gemini).');
 }
 
 module.exports = {

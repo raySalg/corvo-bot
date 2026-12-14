@@ -2078,10 +2078,11 @@ async function openRpSettingsModal() {
     if (!housesRes.ok) throw new Error(data.error || 'Erro ao carregar casas.');
     const warn = document.getElementById('rp-storage-warning');
     if (warn) {
-      const isMongo = data.storage === 'mongodb';
-      warn.classList.toggle('hidden', isMongo);
-      if (!isMongo) {
-        warn.textContent = 'Aviso: MongoDB desconectado. Confira MONGODB_URI no Render para evitar perda de dados entre deploys.';
+      const isDatabaseConnected = data.storage === 'supabase';
+      warn.classList.toggle('hidden', isDatabaseConnected);
+      if (!isDatabaseConnected) {
+        warn.textContent =
+          'Aviso: Supabase desconectado. Confira SUPABASE_URL e SUPABASE_SECRET_KEY no Render para evitar perda de dados entre deploys.';
       }
     }
     renderRpHousesList(data.houses);
@@ -2104,6 +2105,56 @@ async function openRpSettingsModal() {
 function closeRpSettingsModal() {
   els.rpSettingsModal?.classList.add('hidden');
 }
+
+async function loadRpTitleRoles() {
+  const grid = document.getElementById('rp-title-roles-grid');
+  if (!grid) return;
+  try {
+    const guildParam = state.currentGuildId ? `?guildId=${encodeURIComponent(state.currentGuildId)}` : '';
+    const res = await fetch(`/api/rp-title-roles${guildParam}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao carregar cargos.');
+    const roles = (state.guild?.roles || []).filter((r) => r.name !== '@everyone');
+    const map = data.titleRoles || {};
+    grid.innerHTML = (data.titles || [])
+      .map((t) => {
+        const options = roles
+          .map((r) => `<option value="${escapeHtml(r.id)}" ${map[t.id] === r.id ? 'selected' : ''}>${escapeHtml(r.name)}</option>`)
+          .join('');
+        return `
+          <label class="field">
+            <span>${escapeHtml(t.label)}${t.staffOnly ? ' (Staff)' : ''}</span>
+            <select data-title-role="${escapeHtml(t.id)}">
+              <option value="">Nenhum cargo vinculado</option>
+              ${options}
+            </select>
+          </label>`;
+      })
+      .join('');
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+document.getElementById('rp-title-roles-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const titleRoles = {};
+  document.querySelectorAll('[data-title-role]').forEach((sel) => {
+    if (sel.value) titleRoles[sel.getAttribute('data-title-role')] = sel.value;
+  });
+  try {
+    const res = await fetch('/api/rp-title-roles', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guildId: state.currentGuildId, titleRoles }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao salvar cargos.');
+    showToast('Cargos salvos com sucesso!', false, { durationMs: 2000, variant: 'top-success' });
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
 
 els.rpSettingsBtn?.addEventListener('click', openRpSettingsModal);
 els.rpSettingsModal?.addEventListener('click', (e) => {
@@ -2269,6 +2320,8 @@ document.querySelectorAll('[data-rp-modal-tab]').forEach((btn) => {
     document.getElementById('rp-pane-casas')?.classList.toggle('hidden', tab !== 'casas');
     document.getElementById('rp-pane-historia')?.classList.toggle('hidden', tab !== 'historia');
     document.getElementById('rp-pane-sistemas')?.classList.toggle('hidden', tab !== 'sistemas');
+    document.getElementById('rp-pane-cargos')?.classList.toggle('hidden', tab !== 'cargos');
+    if (tab === 'cargos') loadRpTitleRoles();
   });
 });
 

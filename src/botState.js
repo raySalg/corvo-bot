@@ -31,18 +31,18 @@ function setTokenRestResult(botUser) {
 function getDiscordStatus() {
   const loginWaitSeconds = loginStartedAt ? Math.floor((Date.now() - loginStartedAt) / 1000) : 0;
 
-  let mongodb = 'unknown';
+  let supabase = 'unknown';
   try {
-    const mongoose = require('mongoose');
-    const states = ['disconnected', 'connected', 'connecting', 'disconnecting'];
-    mongodb = states[mongoose.connection.readyState] ?? 'unknown';
+    const { getDatabaseReadyState } = require('./config/database');
+    supabase = getDatabaseReadyState();
   } catch {
-    mongodb = 'unavailable';
+    supabase = 'unavailable';
   }
 
   const base = {
     startupPhase,
-    mongodb,
+    database: supabase,
+    supabase,
     loginWaitSeconds,
     lastDiscordError,
     tokenRestOk,

@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const mongoose = require('mongoose');
+const { isDatabaseReady } = require('../config/database');
 const { RpSettings } = require('../models/RpSettings');
 
 const FALLBACK_FILE = path.join(__dirname, '..', '..', 'data', 'rp-settings.json');
@@ -39,10 +39,6 @@ function persistFallbackStore() {
 }
 
 loadFallbackStore();
-
-function isMongoReady() {
-  return mongoose.connection?.readyState === 1;
-}
 
 function sanitizeSystemsList(list) {
   if (!Array.isArray(list)) return [];
@@ -110,21 +106,20 @@ function validateSettingsInput(body = {}, current = DEFAULT_SETTINGS) {
 
 async function getRpSettings(guildId) {
   const key = String(guildId || 'default');
-  if (!isMongoReady()) {
+  if (!isDatabaseReady()) {
     return serializeSettings(memoryStore.get(key) || DEFAULT_SETTINGS, key);
   }
-  const doc = await RpSettings.findOne({ guildId: key }).lean();
+  const doc = await RpSettings.findByGuildId(key);
   return serializeSettings(doc, key);
 }
 
 async function getPublicRpSettings(guildId = null) {
-  if (!isMongoReady()) {
+  if (!isDatabaseReady()) {
     if (guildId) return serializeSettings(memoryStore.get(String(guildId)) || DEFAULT_SETTINGS, String(guildId));
     const first = [...memoryStore.values()][0];
     return serializeSettings(first || DEFAULT_SETTINGS);
   }
-  const filter = guildId ? { guildId: String(guildId) } : {};
-  const doc = await RpSettings.findOne(filter).sort({ updatedAt: -1 }).lean();
+  const doc = await RpSettings.findLatest(guildId);
   return serializeSettings(doc);
 }
 
@@ -132,17 +127,13 @@ async function saveRpSettings(body, guildId) {
   const key = String(guildId || 'default');
   const current = await getRpSettings(key);
   const next = validateSettingsInput(body, current);
-  if (!isMongoReady()) {
+  if (!isDatabaseReady()) {
     const saved = { guildId: key, ...next };
     memoryStore.set(key, saved);
     persistFallbackStore();
     return serializeSettings(saved, key);
   }
-  const updated = await RpSettings.findOneAndUpdate(
-    { guildId: key },
-    { $set: { guildId: key, ...next } },
-    { upsert: true, new: true },
-  ).lean();
+  const updated = await RpSettings.upsertByGuildId(key, next);
   return serializeSettings(updated, key);
 }
 
