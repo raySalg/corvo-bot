@@ -141,7 +141,7 @@ function inspectBotPermissions(guild) {
     [PermissionFlagsBits.ManageChannels, 'Gerenciar Canais'],
     [PermissionFlagsBits.ManageRoles, 'Gerenciar Cargos'],
     [PermissionFlagsBits.ManageThreads, 'Gerenciar Tópicos'],
-    [PermissionFlagsBits.CreatePrivateThreads, 'Criar Tópicos Privados'],
+    [PermissionFlagsBits.CreatePublicThreads, 'Criar Tópicos Públicos'],
     [PermissionFlagsBits.SendMessagesInThreads, 'Enviar Mensagens em Tópicos'],
   ];
   for (const [flag, label] of required) {

@@ -31,6 +31,7 @@
           <button type="button" class="landing-tab-btn" data-landing-tab="casas">Casas</button>
           <button type="button" class="landing-tab-btn" data-landing-tab="sistemas">Sistemas</button>
           <button type="button" class="landing-tab-btn" data-landing-tab="historia">História</button>
+          <button type="button" id="landing-tab-gestao-btn" class="landing-tab-btn hidden" data-landing-tab="gestao">Gestão de Jogadores</button>
         </nav>
 
         <div class="landing-search">
@@ -132,6 +133,45 @@
           </div>
         </div>
       </div>
+
+      <!-- Aba Admin: Gestão de Jogadores -->
+      <div id="tab-gestao" class="landing-tab-page hidden">
+        <div class="tab-container tab-container-wide">
+          <div class="gestao-header">
+            <div>
+              <h2>Gestão de Jogadores</h2>
+              <p id="gestao-guild-subtitle">Acompanhamento exclusivo da administração sobre jogadores pendentes de criação e aprovação de ficha.</p>
+            </div>
+            <button type="button" id="gestao-refresh-btn" class="btn-secondary">Atualizar</button>
+          </div>
+
+          <div class="gestao-subtabs" role="tablist" aria-label="Subseções da Gestão de Jogadores">
+            <button type="button" class="gestao-subtab-btn is-active" role="tab" aria-selected="true">
+              Jogadores Em Análise
+              <span id="gestao-analysis-badge" class="gestao-subtab-count">0</span>
+            </button>
+          </div>
+
+          <div id="gestao-kpis" class="gestao-kpis"></div>
+
+          <div class="gestao-toolbar">
+            <input
+              id="gestao-search-input"
+              type="search"
+              placeholder="Buscar por ID de usuário, jogador, personagem ou casa…"
+              aria-label="Buscar jogador em análise"
+            />
+            <div id="gestao-filter-pills" class="gestao-filter-pills" role="group" aria-label="Filtros de pendência">
+              <button type="button" class="gestao-filter-btn is-active" data-gestao-filter="all">Todos</button>
+              <button type="button" class="gestao-filter-btn" data-gestao-filter="pending_creation">Pendente criar ficha</button>
+              <button type="button" class="gestao-filter-btn" data-gestao-filter="over24h">Acima de 24h</button>
+              <button type="button" class="gestao-filter-btn" data-gestao-filter="awaiting_approval">Aguardando aprovação</button>
+            </div>
+          </div>
+
+          <div id="gestao-players-list" class="gestao-players-list" aria-live="polite"></div>
+        </div>
+      </div>
     </section>
 
     <div id="app" class="app is-booting hidden">
@@ -183,6 +223,9 @@
             </div>
           </div>
           <div class="server-header-actions">
+            <button type="button" id="open-gestao-btn" class="header-btn" title="Abrir Gestão de Jogadores">
+              Jogadores
+            </button>
             <button type="button" id="tools-btn" class="header-btn schedule-btn" title="Abrir ferramentas do espelho">
               Ferramentas
             </button>

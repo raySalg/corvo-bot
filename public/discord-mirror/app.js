@@ -1537,9 +1537,22 @@ async function loadGuildData(guildId = null) {
   }
 }
 
+function syncAdminLandingControls() {
+  const isAdmin = Boolean(currentAuthSession?.authorized);
+  const gestaoBtn = document.getElementById('landing-tab-gestao-btn');
+  gestaoBtn?.classList.toggle('hidden', !isAdmin);
+  if (!isAdmin) {
+    const gestaoTab = document.getElementById('tab-gestao');
+    if (gestaoTab && !gestaoTab.classList.contains('hidden')) {
+      activateLandingTab('mapa');
+    }
+  }
+}
+
 function showAuthGate({ message = '', isError = false, showLogin = false, showLogout = false, user = null }) {
   els.app.classList.add('hidden');
   els.authGate?.classList.remove('hidden');
+  syncAdminLandingControls();
   if (typeof window.initWesterosMap === 'function') {
     window.initWesterosMap();
   }
@@ -1579,6 +1592,16 @@ els.backToHomeBtn?.addEventListener('click', () => {
     showLogout: true,
     user: currentAuthSession?.user || null,
   });
+});
+
+document.getElementById('open-gestao-btn')?.addEventListener('click', () => {
+  if (!currentAuthSession?.authorized) return;
+  showAuthGate({
+    showLogin: true,
+    showLogout: true,
+    user: currentAuthSession?.user || null,
+  });
+  activateLandingTab('gestao');
 });
 
 els.authLoginBtn?.addEventListener('click', (event) => {
@@ -1647,6 +1670,7 @@ async function checkDashboardAuth() {
   }
 
   currentAuthSession = auth;
+  syncAdminLandingControls();
   els.authGate?.classList.add('hidden');
   els.app.classList.remove('hidden');
   return true;
@@ -2551,7 +2575,243 @@ function triggerTabEnter(el) {
   el.classList.add('is-tab-entering');
 }
 
-function initLandingTabs() {
+const gestaoState = {
+  players: [],
+  summary: null,
+  guildName: '',
+  filter: 'all',
+  search: '',
+  loading: false,
+  tickerId: null,
+};
+
+function formatPendingDuration(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const minutes = Math.floor((totalSec % 3600) / 60);
+  const seconds = totalSec % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  if (days > 0) return `${days}d ${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`;
+  return `${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`;
+}
+
+function formatDateTimeBr(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function stopGestaoTicker() {
+  if (gestaoState.tickerId) {
+    clearInterval(gestaoState.tickerId);
+    gestaoState.tickerId = null;
+  }
+}
+
+function updateGestaoLiveTimers() {
+  const container = document.getElementById('gestao-players-list');
+  if (!container) return;
+  const now = Date.now();
+  container.querySelectorAll('[data-pending-since]').forEach((el) => {
+    const startedMs = Number(el.dataset.pendingSince);
+    if (!Number.isFinite(startedMs)) return;
+    const elapsed = Math.max(0, now - startedMs);
+    el.textContent = formatPendingDuration(elapsed);
+    const isPendingCreation = el.dataset.stage === 'pending_creation';
+    el.classList.toggle('is-over-24h', isPendingCreation && elapsed >= 24 * 3600_000);
+  });
+}
+
+function startGestaoTicker() {
+  stopGestaoTicker();
+  updateGestaoLiveTimers();
+  gestaoState.tickerId = setInterval(() => {
+    const tab = document.getElementById('tab-gestao');
+    if (!tab || tab.classList.contains('hidden')) {
+      stopGestaoTicker();
+      return;
+    }
+    updateGestaoLiveTimers();
+  }, 1000);
+}
+
+function renderGestaoPlayers() {
+  const kpisEl = document.getElementById('gestao-kpis');
+  const listEl = document.getElementById('gestao-players-list');
+  const badgeEl = document.getElementById('gestao-analysis-badge');
+  const subtitleEl = document.getElementById('gestao-guild-subtitle');
+  if (!listEl) return;
+
+  const summary = gestaoState.summary || {
+    total: 0,
+    pendingCreation: 0,
+    awaitingApproval: 0,
+    over24h: 0,
+    dmSent: 0,
+  };
+
+  if (badgeEl) badgeEl.textContent = String(summary.total || 0);
+  if (subtitleEl && gestaoState.guildName) {
+    subtitleEl.textContent = `Servidor: ${gestaoState.guildName} · Tempo pendente contabilizado por ID de usuário do Discord.`;
+  }
+
+  if (kpisEl) {
+    kpisEl.innerHTML = `
+      <div class="gestao-kpi-card">
+        <span class="gestao-kpi-label">Jogadores Em Análise</span>
+        <strong class="gestao-kpi-value">${summary.total}</strong>
+      </div>
+      <div class="gestao-kpi-card">
+        <span class="gestao-kpi-label">Pendentes Criar Ficha</span>
+        <strong class="gestao-kpi-value">${summary.pendingCreation}</strong>
+      </div>
+      <div class="gestao-kpi-card ${summary.over24h > 0 ? 'is-alert' : ''}">
+        <span class="gestao-kpi-label">Acima de 24h</span>
+        <strong class="gestao-kpi-value">${summary.over24h}</strong>
+      </div>
+      <div class="gestao-kpi-card">
+        <span class="gestao-kpi-label">Aguardando Aprovação</span>
+        <strong class="gestao-kpi-value">${summary.awaitingApproval}</strong>
+      </div>
+    `;
+  }
+
+  if (gestaoState.loading) {
+    listEl.innerHTML = '<div class="gestao-empty">Carregando jogadores em análise…</div>';
+    return;
+  }
+
+  const query = gestaoState.search.trim().toLowerCase();
+  const filtered = gestaoState.players.filter((p) => {
+    if (gestaoState.filter === 'pending_creation' && p.stage !== 'pending_creation') return false;
+    if (gestaoState.filter === 'awaiting_approval' && p.stage !== 'awaiting_approval') return false;
+    if (gestaoState.filter === 'over24h' && !p.over24h) return false;
+    if (!query) return true;
+    const hay = [p.userId, p.displayName, p.username, p.characterName, p.houseName, p.statusLabel]
+      .join(' ')
+      .toLowerCase();
+    return hay.includes(query);
+  });
+
+  if (filtered.length === 0) {
+    listEl.innerHTML =
+      gestaoState.players.length === 0
+        ? '<div class="gestao-empty">Nenhum jogador pendente de criação ou aprovação de ficha no momento.</div>'
+        : '<div class="gestao-empty">Nenhum jogador encontrado para o filtro ou ID informado.</div>';
+    return;
+  }
+
+  const now = Date.now();
+  const rowsHtml = filtered
+    .map((p) => {
+      const createdMs = new Date(p.createdAt).getTime();
+      const elapsedMs = Number.isFinite(createdMs) ? Math.max(0, now - createdMs) : p.pendingSinceMs || 0;
+      const isOver24h = p.stage === 'pending_creation' && elapsedMs >= 24 * 3600_000;
+      const stageBadge =
+        p.stage === 'pending_creation'
+          ? `<span class="gestao-badge ${isOver24h ? 'is-danger' : 'is-pending'}">${
+              p.hasThread ? 'Pendente criar ficha' : 'Tópico público não aberto'
+            }</span>`
+          : '<span class="gestao-badge is-review">Aguardando aprovação</span>';
+
+      const dmBadge = p.dmWarnedAt
+        ? `<span class="gestao-dm-note is-sent">DM 24h enviada (${escapeHtml(formatDateTimeBr(p.dmWarnedAt))})</span>`
+        : p.stage === 'pending_creation'
+          ? '<span class="gestao-dm-note">Aviso privado após 24h</span>'
+          : '<span class="gestao-dm-note">Ficha enviada</span>';
+
+      const avatarHtml = p.avatarUrl
+        ? `<img src="${escapeHtml(p.avatarUrl)}" alt="" class="gestao-avatar" />`
+        : `<div class="gestao-avatar gestao-avatar-fallback">${escapeHtml((p.displayName || '?').slice(0, 1).toUpperCase())}</div>`;
+
+      const threadAction = p.threadUrl
+        ? `<a href="${escapeHtml(p.threadUrl)}" target="_blank" rel="noopener noreferrer" class="gestao-link-btn">Abrir Tópico</a>`
+        : '<span class="gestao-muted">Sem tópico</span>';
+
+      const progressText = `Atributos: ${p.progress?.attributes ? 'OK' : 'Pendente'} · Habilidades: ${p.progress?.skillsCount ?? 0}/${p.progress?.skillsRequired ?? 5}`;
+
+      return `
+        <article class="gestao-player-card ${isOver24h ? 'is-over-24h' : ''}">
+          <div class="gestao-player-main">
+            ${avatarHtml}
+            <div class="gestao-player-identity">
+              <div class="gestao-player-title-row">
+                <strong>${escapeHtml(p.displayName)}</strong>
+                ${p.username ? `<span class="gestao-username">@${escapeHtml(p.username)}</span>` : ''}
+                ${stageBadge}
+              </div>
+              <div class="gestao-player-meta">
+                <button type="button" class="gestao-id-pill" data-copy-user-id="${escapeHtml(p.userId)}" title="Clique para copiar o ID do usuário">
+                  ID: <code>${escapeHtml(p.userId)}</code>
+                </button>
+                <span><strong>Casa:</strong> ${escapeHtml(p.houseName)}</span>
+                <span><strong>Personagem:</strong> ${escapeHtml(p.characterName)}</span>
+              </div>
+              <div class="gestao-player-submeta">
+                <span><strong>Reserva em:</strong> ${escapeHtml(formatDateTimeBr(p.createdAt))}</span>
+                <span>${escapeHtml(progressText)}</span>
+                ${dmBadge}
+              </div>
+            </div>
+          </div>
+          <div class="gestao-player-side">
+            <div class="gestao-timer-box">
+              <span class="gestao-timer-label">Tempo pendente</span>
+              <strong
+                class="gestao-timer-value ${isOver24h ? 'is-over-24h' : ''}"
+                data-pending-since="${Number.isFinite(createdMs) ? createdMs : now}"
+                data-stage="${escapeHtml(p.stage)}"
+              >${escapeHtml(formatPendingDuration(elapsedMs))}</strong>
+            </div>
+            <div class="gestao-player-actions">
+              ${threadAction}
+            </div>
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+
+  listEl.innerHTML = rowsHtml;
+  startGestaoTicker();
+}
+
+async function loadGestaoPlayersTab() {
+  if (!currentAuthSession?.authorized) return;
+  gestaoState.loading = true;
+  renderGestaoPlayers();
+
+  try {
+    const qs = state.currentGuildId ? `?guildId=${encodeURIComponent(state.currentGuildId)}` : '';
+    const data = await api(`/api/rp-players-management${qs}`);
+    gestaoState.players = Array.isArray(data.players) ? data.players : [];
+    gestaoState.summary = data.summary || null;
+    gestaoState.guildName = data.guildName || '';
+  } catch (error) {
+    gestaoState.players = [];
+    const listEl = document.getElementById('gestao-players-list');
+    if (listEl) {
+      listEl.innerHTML = `<div class="gestao-empty is-error">${escapeHtml(error.message || 'Erro ao carregar gestão de jogadores.')}</div>`;
+    }
+    showToast(error.message || 'Erro ao carregar gestão de jogadores.', true);
+    gestaoState.loading = false;
+    return;
+  }
+
+  gestaoState.loading = false;
+  renderGestaoPlayers();
+}
+
+function activateLandingTab(target) {
+  if (target === 'gestao' && !currentAuthSession?.authorized) return;
+
   const btns = document.querySelectorAll('[data-landing-tab]');
   const mapWrap = document.querySelector('.landing-map-wrap');
   const searchBox = document.querySelector('.landing-search');
@@ -2559,32 +2819,74 @@ function initLandingTabs() {
     casas: document.getElementById('tab-casas'),
     sistemas: document.getElementById('tab-sistemas'),
     historia: document.getElementById('tab-historia'),
+    gestao: document.getElementById('tab-gestao'),
   };
+
+  btns.forEach((b) => b.classList.toggle('is-active', b.dataset.landingTab === target));
+
+  const isMap = target === 'mapa';
+  mapWrap?.classList.toggle('hidden', !isMap);
+  searchBox?.classList.toggle('hidden', !isMap);
+  if (isMap) triggerTabEnter(mapWrap);
+
+  for (const [key, el] of Object.entries(pages)) {
+    const active = key === target;
+    el?.classList.toggle('hidden', !active);
+    if (active) triggerTabEnter(el);
+  }
+
+  if (target !== 'gestao') stopGestaoTicker();
+
+  if (target === 'casas') {
+    renderPlayableHousesTab();
+  } else if (target === 'sistemas') {
+    window.initSystemsAtlas?.();
+  } else if (target === 'historia') {
+    renderPublicRpSettings();
+  } else if (target === 'gestao') {
+    loadGestaoPlayersTab();
+  }
+}
+
+function initLandingTabs() {
+  const btns = document.querySelectorAll('[data-landing-tab]');
 
   btns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      const target = btn.dataset.landingTab;
-      btns.forEach((b) => b.classList.toggle('is-active', b === btn));
-
-      const isMap = target === 'mapa';
-      mapWrap?.classList.toggle('hidden', !isMap);
-      searchBox?.classList.toggle('hidden', !isMap);
-      if (isMap) triggerTabEnter(mapWrap);
-
-      for (const [key, el] of Object.entries(pages)) {
-        const active = key === target;
-        el?.classList.toggle('hidden', !active);
-        if (active) triggerTabEnter(el);
-      }
-
-      if (target === 'casas') {
-        renderPlayableHousesTab();
-      } else if (target === 'sistemas') {
-        window.initSystemsAtlas?.();
-      } else if (target === 'historia') {
-        renderPublicRpSettings();
-      }
+      activateLandingTab(btn.dataset.landingTab);
     });
+  });
+
+  document.getElementById('gestao-refresh-btn')?.addEventListener('click', () => {
+    loadGestaoPlayersTab();
+  });
+
+  document.getElementById('gestao-search-input')?.addEventListener('input', (e) => {
+    gestaoState.search = e.target.value || '';
+    renderGestaoPlayers();
+  });
+
+  document.getElementById('gestao-filter-pills')?.addEventListener('click', (e) => {
+    const pill = e.target.closest('[data-gestao-filter]');
+    if (!pill) return;
+    gestaoState.filter = pill.dataset.gestaoFilter || 'all';
+    document.querySelectorAll('[data-gestao-filter]').forEach((el) => {
+      el.classList.toggle('is-active', el === pill);
+    });
+    renderGestaoPlayers();
+  });
+
+  document.getElementById('gestao-players-list')?.addEventListener('click', async (e) => {
+    const copyBtn = e.target.closest('[data-copy-user-id]');
+    if (!copyBtn) return;
+    const uid = copyBtn.dataset.copyUserId;
+    if (!uid) return;
+    try {
+      await navigator.clipboard.writeText(uid);
+      showToast(`ID ${uid} copiado.`);
+    } catch {
+      showToast(`ID do usuário: ${uid}`);
+    }
   });
 
   window.initSystemsAtlas?.();

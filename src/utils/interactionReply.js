@@ -41,13 +41,28 @@ function ephemeralPayload(contentOrOptions) {
   };
 }
 
+function stripEphemeralFlag(contentOrOptions) {
+  if (typeof contentOrOptions === 'string') {
+    return { content: contentOrOptions };
+  }
+
+  const next = { ...contentOrOptions };
+  delete next.ephemeral;
+  if (next.flags != null) {
+    const cleaned = Number(next.flags) & ~MessageFlags.Ephemeral;
+    if (cleaned) next.flags = cleaned;
+    else delete next.flags;
+  }
+  return next;
+}
+
 function wrapInteractionReply(interaction) {
   if (interaction._replyWrapped) return;
 
   const originalReply = interaction.reply.bind(interaction);
   interaction.reply = async (options) => {
     if (interaction.deferred && !interaction.replied) {
-      return interaction.editReply(options);
+      return interaction.editReply(stripEphemeralFlag(options));
     }
 
     if (interaction.replied) {
@@ -95,7 +110,15 @@ async function sendEphemeral(interaction, content) {
   const payload = ephemeralPayload(content);
 
   if (interaction.deferred && !interaction.replied) {
-    await interaction.editReply(payload);
+    if (interaction.ephemeral === false) {
+      try {
+        await interaction.deleteReply().catch(() => {});
+        await interaction.followUp(payload);
+        return;
+      } catch {
+      }
+    }
+    await interaction.editReply(stripEphemeralFlag(content));
     return;
   }
 
@@ -114,6 +137,7 @@ module.exports = {
   EPHEMERAL_DEFER_COMMANDS,
   isModalTrigger,
   ephemeralPayload,
+  stripEphemeralFlag,
   wrapInteractionReply,
   deferCommandInteraction,
   acknowledgeInteraction,

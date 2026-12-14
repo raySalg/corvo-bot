@@ -4377,3 +4377,403 @@ button:not(:disabled):active,
     transition: none !important;
   }
 }
+
+/* =====================================================================
+   Gestão de Jogadores (Admin) — Jogadores Em Análise
+   ===================================================================== */
+.gestao-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.gestao-header h2 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  letter-spacing: 0.1em;
+  color: #f5ebd4;
+}
+
+.gestao-header p {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  color: #9ba7b8;
+}
+
+.gestao-subtabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid rgba(212, 180, 74, 0.22);
+  margin-bottom: 18px;
+  padding-bottom: 10px;
+}
+
+.gestao-subtab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 180, 74, 0.42);
+  background: rgba(212, 180, 74, 0.16);
+  color: #f8ecd1;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: default;
+}
+
+.gestao-subtab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(212, 180, 74, 0.25);
+  color: #f5cd58;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.gestao-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.gestao-kpi-card {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 180, 74, 0.22);
+  background: rgba(16, 25, 38, 0.86);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gestao-kpi-card.is-alert {
+  border-color: rgba(235, 111, 111, 0.52);
+  background: rgba(54, 20, 26, 0.72);
+}
+
+.gestao-kpi-label {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #9ba7b8;
+}
+
+.gestao-kpi-value {
+  font-family: var(--font);
+  font-size: 26px;
+  color: #f5ebd4;
+}
+
+.gestao-kpi-card.is-alert .gestao-kpi-value {
+  color: #ff9c9c;
+}
+
+.gestao-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.gestao-toolbar input[type='search'] {
+  flex: 1 1 280px;
+  min-width: 220px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 180, 74, 0.28);
+  background: rgba(12, 19, 30, 0.9);
+  color: #f2ece0;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+}
+
+.gestao-toolbar input[type='search']:focus {
+  outline: none;
+  border-color: #d4b44a;
+}
+
+.gestao-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gestao-filter-btn {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(183, 194, 209, 0.22);
+  background: rgba(16, 25, 38, 0.72);
+  color: #b7c2d1;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gestao-filter-btn:hover {
+  color: #f8ecd1;
+  border-color: rgba(212, 180, 74, 0.45);
+}
+
+.gestao-filter-btn.is-active {
+  color: #f8ecd1;
+  background: rgba(212, 180, 74, 0.2);
+  border-color: rgba(212, 180, 74, 0.55);
+}
+
+.gestao-players-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gestao-empty {
+  padding: 36px 20px;
+  border-radius: 10px;
+  border: 1px dashed rgba(212, 180, 74, 0.28);
+  background: rgba(16, 25, 38, 0.55);
+  text-align: center;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  color: #9ba7b8;
+}
+
+.gestao-empty.is-error {
+  border-color: rgba(235, 111, 111, 0.5);
+  color: #ffb2b2;
+}
+
+.gestao-player-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 180, 74, 0.24);
+  background: rgba(16, 25, 38, 0.88);
+  font-family: var(--font-ui);
+}
+
+.gestao-player-card.is-over-24h {
+  border-color: rgba(235, 111, 111, 0.55);
+  background: rgba(42, 19, 25, 0.82);
+}
+
+.gestao-player-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.gestao-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(212, 180, 74, 0.35);
+  flex-shrink: 0;
+}
+
+.gestao-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(212, 180, 74, 0.2);
+  color: #f5ebd4;
+  font-weight: 700;
+}
+
+.gestao-player-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gestao-player-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gestao-player-title-row strong {
+  color: #f5ebd4;
+  font-size: 15px;
+}
+
+.gestao-username {
+  color: #8f9eb3;
+  font-size: 12.5px;
+}
+
+.gestao-player-meta,
+.gestao-player-submeta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #c8d1de;
+}
+
+.gestao-player-submeta {
+  font-size: 12.5px;
+  color: #9ba7b8;
+}
+
+.gestao-id-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(212, 180, 74, 0.3);
+  background: rgba(9, 14, 22, 0.72);
+  color: #e6d5a3;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.gestao-id-pill:hover {
+  border-color: #d4b44a;
+  color: #fff3cf;
+}
+
+.gestao-id-pill code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+
+.gestao-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.gestao-badge.is-pending {
+  background: rgba(212, 180, 74, 0.18);
+  color: #f5cd58;
+  border: 1px solid rgba(212, 180, 74, 0.38);
+}
+
+.gestao-badge.is-danger {
+  background: rgba(220, 76, 76, 0.22);
+  color: #ff9c9c;
+  border: 1px solid rgba(235, 111, 111, 0.5);
+}
+
+.gestao-badge.is-review {
+  background: rgba(88, 166, 255, 0.18);
+  color: #8cc5ff;
+  border: 1px solid rgba(88, 166, 255, 0.38);
+}
+
+.gestao-dm-note.is-sent {
+  color: #f5cd58;
+  font-weight: 600;
+}
+
+.gestao-player-side {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.gestao-timer-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  min-width: 132px;
+}
+
+.gestao-timer-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #9ba7b8;
+}
+
+.gestao-timer-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 16px;
+  font-weight: 700;
+  color: #f5cd58;
+  font-variant-numeric: tabular-nums;
+}
+
+.gestao-timer-value.is-over-24h {
+  color: #ff8c8c;
+}
+
+.gestao-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(212, 180, 74, 0.45);
+  background: rgba(212, 180, 74, 0.14);
+  color: #f8ecd1;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.gestao-link-btn:hover {
+  background: rgba(212, 180, 74, 0.25);
+  border-color: #d4b44a;
+}
+
+.gestao-muted {
+  color: #7c899c;
+  font-size: 12.5px;
+}
+
+@media (max-width: 860px) {
+  .gestao-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gestao-player-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .gestao-player-side {
+    justify-content: space-between;
+    border-top: 1px solid rgba(212, 180, 74, 0.16);
+    padding-top: 12px;
+  }
+  .gestao-timer-box {
+    align-items: flex-start;
+  }
+}

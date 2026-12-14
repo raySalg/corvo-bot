@@ -11,9 +11,15 @@ const {
   MessageFlags,
   ComponentType,
 } = require('discord.js');
-const { MODAL_COMMANDS, EPHEMERAL_DEFER_COMMANDS, wrapInteractionReply } = require('../utils/interactionReply');
+const {
+  MODAL_COMMANDS,
+  EPHEMERAL_DEFER_COMMANDS,
+  isModalTrigger,
+  wrapInteractionReply,
+} = require('../utils/interactionReply');
 const { getDiscordPublicKey } = require('../constants/discord');
 const { routeInteraction } = require('../handlers/interactionRouter');
+const { resolveRpModalInteraction } = require('../handlers/rpInteractions');
 const { memberIsAdmin, ACCESS_DENIED_MESSAGE } = require('../utils/permissions');
 const { buildEmbedModal, resolveEmbedColor } = require('../commands/embed');
 
@@ -33,23 +39,47 @@ function runInBackground(task) {
 }
 
 function createDeferredInteraction(client, body, { ephemeral = false } = {}) {
+  const safeBody = { entitlements: [], ...body };
   let interaction;
 
-  if (body.type === InteractionType.APPLICATION_COMMAND) {
-    interaction = new ChatInputCommandInteraction(client, body);
-  } else if (body.type === InteractionType.MODAL_SUBMIT) {
-    interaction = new ModalSubmitInteraction(client, body);
-  } else if (body.type === InteractionType.MESSAGE_COMPONENT) {
+  if (safeBody.type === InteractionType.APPLICATION_COMMAND) {
+    interaction = new ChatInputCommandInteraction(client, safeBody);
+  } else if (safeBody.type === InteractionType.MODAL_SUBMIT) {
+    interaction = new ModalSubmitInteraction(client, safeBody);
+  } else if (safeBody.type === InteractionType.MESSAGE_COMPONENT) {
     interaction =
-      body.data?.component_type === ComponentType.StringSelect
-        ? new StringSelectMenuInteraction(client, body)
-        : new ButtonInteraction(client, body);
+      safeBody.data?.component_type === ComponentType.StringSelect
+        ? new StringSelectMenuInteraction(client, safeBody)
+        : new ButtonInteraction(client, safeBody);
   } else {
     return null;
   }
 
   markDeferred(interaction, { ephemeral });
   return interaction;
+}
+
+function findFocusedOption(options = []) {
+  for (const entry of options) {
+    if (entry.focused) return entry.value ?? '';
+    if (Array.isArray(entry.options)) {
+      const nested = findFocusedOption(entry.options);
+      if (nested !== null) return nested;
+    }
+  }
+  return null;
+}
+
+function toHttpEphemeralData(payload) {
+  if (typeof payload === 'string') {
+    return { content: payload, flags: EPHEMERAL_FLAG };
+  }
+  return {
+    ...(payload.content ? { content: payload.content } : {}),
+    ...(payload.embeds ? { embeds: payload.embeds.map((e) => (e.toJSON ? e.toJSON() : e)) } : {}),
+    ...(payload.components ? { components: payload.components.map((c) => (c.toJSON ? c.toJSON() : c)) } : {}),
+    flags: EPHEMERAL_FLAG,
+  };
 }
 
 function getCommandStringOption(body, name) {
@@ -82,8 +112,64 @@ function createInteractionsHttpHandler({ client, commands }) {
       return;
     }
 
+    if (body.type === InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE) {
+      const command = commands.get(body.data?.name);
+      if (!command?.autocomplete) {
+        res.json({
+          type: InteractionResponseType.APPLICATION_COMMAND_AUTOCOMPLETE_RESULT,
+          data: { choices: [] },
+        });
+        return;
+      }
+
+      const focusedValue = findFocusedOption(body.data?.options || []) ?? '';
+      let sent = false;
+      const adapter = {
+        guildId: body.guild_id,
+        commandName: body.data?.name,
+        user: body.member?.user || body.user,
+        member: body.member,
+        options: {
+          getFocused: () => focusedValue,
+        },
+        respond: async (choices = []) => {
+          if (sent) return;
+          sent = true;
+          res.json({
+            type: InteractionResponseType.APPLICATION_COMMAND_AUTOCOMPLETE_RESULT,
+            data: { choices: Array.isArray(choices) ? choices.slice(0, 25) : [] },
+          });
+        },
+      };
+
+      try {
+        await command.autocomplete(adapter);
+      } catch (error) {
+        console.error(`[Corvo] Erro no autocomplete HTTP de /${body.data?.name}:`, error);
+      }
+      if (!sent) {
+        res.json({
+          type: InteractionResponseType.APPLICATION_COMMAND_AUTOCOMPLETE_RESULT,
+          data: { choices: [] },
+        });
+      }
+      return;
+    }
+
     if (body.type === InteractionType.APPLICATION_COMMAND) {
       const commandName = body.data.name;
+
+      if (!commands.has(commandName)) {
+        res.json({
+          type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+          data: {
+            content:
+              '### Comando indisponível\nEste comando foi removido ou substituído. Recarregue o Discord (`Ctrl+R`) para ver os comandos atualizados.',
+            flags: EPHEMERAL_FLAG,
+          },
+        });
+        return;
+      }
 
       if (MODAL_COMMANDS.has(commandName)) {
         if (commandName === 'embed' && !memberIsAdmin(body.member)) {
@@ -145,6 +231,43 @@ function createInteractionsHttpHandler({ client, commands }) {
     }
 
     if (body.type === InteractionType.MESSAGE_COMPONENT) {
+      const customId = body.data?.custom_id || '';
+      if (isModalTrigger({ customId })) {
+        try {
+          const userId = body.member?.user?.id || body.user?.id || '';
+          const result = await resolveRpModalInteraction({
+            customId,
+            guildId: body.guild_id,
+            userId,
+            interaction: { member: body.member, guildId: body.guild_id },
+          });
+          if (result?.type === 'modal') {
+            res.json({
+              type: InteractionResponseType.MODAL,
+              data: result.modal.toJSON(),
+            });
+            return;
+          }
+          if (result?.type === 'ephemeral') {
+            res.json({
+              type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+              data: toHttpEphemeralData(result.payload),
+            });
+            return;
+          }
+        } catch (error) {
+          console.error('[Corvo] Erro ao abrir modal RP via HTTP:', error);
+          res.json({
+            type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+            data: {
+              content: `### Erro\n${error.message || 'Não foi possível abrir o formulário.'}`,
+              flags: EPHEMERAL_FLAG,
+            },
+          });
+          return;
+        }
+      }
+
       res.json({
         type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
         data: { flags: EPHEMERAL_FLAG },

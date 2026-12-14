@@ -201,6 +201,7 @@ async function listPendingQueue(guildId) {
 
 async function listExpirableSheets(guildId) {
   return listGuildSheets(guildId, [
+    SHEET_STATUSES.PETICAO_PENDENTE,
     SHEET_STATUSES.RASCUNHO,
     SHEET_STATUSES.AJUSTES_SOLICITADOS,
   ]);
@@ -492,7 +493,7 @@ function buildCharacterPanelPayload(sheet, house) {
   return { embeds: [embed], components: [] };
 }
 
-async function createPrivateSheetThread(guild, config, sheet, house) {
+async function createPublicSheetThread(guild, config, sheet, house) {
   if (!guild) return null;
   const parentId = config.registrationChannelId || config.vacanciesChannelId;
   if (!parentId) return null;
@@ -507,26 +508,114 @@ async function createPrivateSheetThread(guild, config, sheet, house) {
     .replace(/^-|-$/g, '')
     .slice(0, 50) || 'rp'}`;
 
-  const thread = await parent.threads.create({
-    name: safeName,
-    type: ChannelType.PrivateThread,
-    invitable: false,
-    reason: `Tópico privado de ficha RP para ${sheet.userId}`,
-  });
-
-  await thread.members.add(sheet.userId).catch(() => {});
   const payload = buildWizardMessagePayload(sheet, house);
-  const controlMsg = await thread.send({
-    content: `<@${sheet.userId}> Bem-vindo ao seu tópico privado de registro da ficha! Use os botões abaixo para classificar seus atributos, definir suas 5 habilidades e enviar sua ficha para aprovação.`,
-    ...payload,
-  });
-  await controlMsg.pin().catch(() => {});
+  const welcomeText = `<@${sheet.userId}> Use os botões abaixo para classificar seus atributos, definir suas 5 habilidades e enviar sua ficha para aprovação.`;
+
+  let thread;
+  let controlMsg = null;
+
+  if (parent.type === ChannelType.GuildForum || parent.type === ChannelType.GuildMedia) {
+    thread = await parent.threads.create({
+      name: safeName,
+      message: { content: welcomeText, ...payload },
+      reason: `Tópico público de ficha RP para ${sheet.userId}`,
+    });
+    controlMsg = await thread.fetchStarterMessage().catch(() => null);
+  } else {
+    thread = await parent.threads.create({
+      name: safeName,
+      type: ChannelType.PublicThread,
+      reason: `Tópico público de ficha RP para ${sheet.userId}`,
+    });
+    controlMsg = await thread.send({ content: welcomeText, ...payload });
+  }
+
+  if (controlMsg) {
+    await controlMsg.pin().catch(() => {});
+  }
 
   const updated = await updateSheetRecord(guild.id, sheet.id, {
     threadId: thread.id,
-    controlMessageId: controlMsg.id,
+    controlMessageId: controlMsg?.id || '',
   });
   return { thread, sheet: updated };
+}
+
+async function attachPlayerPublicThread(client, thread) {
+  if (!client || !thread?.guildId || !thread.isThread?.()) return null;
+  if (
+    thread.type !== ChannelType.PublicThread &&
+    thread.type !== ChannelType.AnnouncementThread
+  ) {
+    return null;
+  }
+
+  let ownerId = thread.ownerId || '';
+  if (!ownerId) {
+    const starter = await thread.fetchStarterMessage().catch(() => null);
+    ownerId = starter?.author?.id || '';
+  }
+  if (!ownerId || ownerId === client.user?.id) return null;
+
+  const guildId = String(thread.guildId);
+  const config = await getGuildRpConfig(guildId);
+  if (!config.registrationChannelId || String(thread.parentId) !== String(config.registrationChannelId)) {
+    return null;
+  }
+
+  return withKeyLock(`user:${guildId}:${ownerId}`, async () => {
+    const sheet = await getActiveSheetByUser(guildId, ownerId);
+    if (!sheet) return null;
+    if (
+      sheet.status !== SHEET_STATUSES.PETICAO_PENDENTE &&
+      sheet.status !== SHEET_STATUSES.RASCUNHO &&
+      sheet.status !== SHEET_STATUSES.AJUSTES_SOLICITADOS
+    ) {
+      return null;
+    }
+
+    if (sheet.threadId && sheet.threadId === thread.id) {
+      return { sheet, thread, alreadyAttached: true };
+    }
+    if (sheet.threadId) {
+      const existing = await resolveThread(thread.guild, sheet.threadId);
+      if (existing && !existing.archived && !existing.locked) {
+        return null;
+      }
+    }
+
+    await thread.join().catch(() => {});
+    const house = await getRpHouseById(guildId, sheet.houseId);
+    const payload = buildWizardMessagePayload(sheet, house);
+    const welcomeText = `<@${sheet.userId}> Tópico público vinculado à sua reserva na **${house?.name || sheet.houseName}**! Use os botões abaixo para classificar seus atributos, definir suas 5 habilidades e enviar sua ficha para aprovação.`;
+
+    let controlMsg = null;
+    try {
+      controlMsg = await thread.send({ content: welcomeText, ...payload });
+    } catch {
+      await new Promise((r) => setTimeout(r, 700));
+      controlMsg = await thread.send({ content: welcomeText, ...payload }).catch(() => null);
+    }
+    if (controlMsg) {
+      await controlMsg.pin().catch(() => {});
+    }
+
+    const updated = await updateSheetRecord(guildId, sheet.id, {
+      threadId: thread.id,
+      controlMessageId: controlMsg?.id || '',
+    });
+
+    await writeAuditLog(client, guildId, {
+      actorId: ownerId,
+      targetUserId: ownerId,
+      sheetId: updated.id,
+      houseId: updated.houseId,
+      action: 'PUBLIC_THREAD_ATTACHED',
+      summary: `Jogador abriu o tópico público <#${thread.id}> para a ficha **${updated.identity?.name || 'Sem nome'}**.`,
+    });
+
+    return { sheet: updated, thread, alreadyAttached: false };
+  });
 }
 
 async function refreshWizardMessage(client, guildId, sheet) {
@@ -552,36 +641,15 @@ async function refreshWizardMessage(client, guildId, sheet) {
   }
 }
 
-async function addApproversToThread(guild, thread, approverRoleId) {
-  if (!guild || !thread || !approverRoleId) return;
-  try {
-    let role = guild.roles.cache.get(approverRoleId);
-    if (!role) role = await guild.roles.fetch(approverRoleId).catch(() => null);
-    if (!role) return;
-    if (role.members.size === 0) {
-      await guild.members.fetch().catch(() => {});
-    }
-    const members = [...role.members.values()].slice(0, 25);
-    for (const member of members) {
-      if (member.user?.bot) continue;
-      await thread.members.add(member.id).catch(() => {});
-    }
-  } catch (error) {
-    console.warn('[Corvo] Não foi possível adicionar aprovadores ao tópico privado:', error.message ?? error);
-  }
-}
-
 async function notifyApproversInRegistrationChannel(client, guild, config, sheet, house) {
   const channelId = config.registrationChannelId || config.vacanciesChannelId;
-  if (!channelId) return;
-  const channel = await client.channels.fetch(channelId).catch(() => null);
-  if (!channel?.isTextBased?.()) return;
-
   const mention = config.approverRoleId ? `<@&${config.approverRoleId}>` : 'Equipe de Aprovação';
+  const allowedMentions = config.approverRoleId ? { roles: [config.approverRoleId] } : { parse: [] };
+
   const embed = buildSheetSummaryEmbed(sheet, house, { includeStoryPreview: false });
   embed.setTitle(`Nova Ficha para Avaliação — ${sheet.identity?.name || 'Personagem'}`);
   embed.setColor(0xd99b26);
-  embed.setFooter({ text: 'Use /aprovado ou /reprovado dentro do tópico privado da ficha.' });
+  embed.setFooter({ text: 'Use /aprovado ou /reprovado dentro do tópico público da ficha.' });
 
   const components = sheet.threadId
     ? [
@@ -594,16 +662,44 @@ async function notifyApproversInRegistrationChannel(client, guild, config, sheet
       ]
     : [];
 
-  await channel
-    .send({
-      content: `${mention} Nova ficha enviada por <@${sheet.userId}> para **${house?.name || sheet.houseName}** (${sheet.threadId ? `<#${sheet.threadId}>` : 'sem tópico'}).`,
-      embeds: [embed],
-      components,
-      allowedMentions: config.approverRoleId ? { roles: [config.approverRoleId] } : { parse: [] },
-    })
-    .catch((err) => {
-      console.error('[Corvo] Falha ao notificar aprovadores no chat_registro:', err.message ?? err);
-    });
+  let notifiedInChannel = false;
+  if (channelId) {
+    const channel = await client.channels.fetch(channelId).catch(() => null);
+    if (
+      channel?.isTextBased?.() &&
+      channel.type !== ChannelType.GuildForum &&
+      channel.type !== ChannelType.GuildMedia
+    ) {
+      await channel
+        .send({
+          content: `${mention} Nova ficha enviada por <@${sheet.userId}> para **${house?.name || sheet.houseName}** (${sheet.threadId ? `<#${sheet.threadId}>` : 'sem tópico'}).`,
+          embeds: [embed],
+          components,
+          allowedMentions,
+        })
+        .then(() => {
+          notifiedInChannel = true;
+        })
+        .catch((err) => {
+          console.error('[Corvo] Falha ao notificar aprovadores no chat_registro:', err.message ?? err);
+        });
+    }
+  }
+
+  if (!notifiedInChannel && sheet.threadId) {
+    const thread = await resolveThread(guild, sheet.threadId);
+    if (thread) {
+      await thread
+        .send({
+          content: `${mention} Ficha de <@${sheet.userId}> enviada para avaliação! Use \`/aprovado\` ou \`/reprovado\` neste tópico.`,
+          embeds: [embed],
+          allowedMentions,
+        })
+        .catch((err) => {
+          console.error('[Corvo] Falha ao notificar aprovadores no tópico da ficha:', err.message ?? err);
+        });
+    }
+  }
 }
 
 async function openPetition({ client, guild, userId, houseId, identityInput = {}, characterName = '' }) {
@@ -677,13 +773,6 @@ async function openPetition({ client, guild, userId, houseId, identityInput = {}
       throw error;
     }
 
-    let thread = null;
-    const created = await createPrivateSheetThread(guild, config, sheet, house);
-    if (created) {
-      thread = created.thread;
-      sheet = created.sheet;
-    }
-
     if (config.awaitingSheetRoleId) {
       await syncMemberRoles(guild, userId, {
         addRoleIds: [config.awaitingSheetRoleId],
@@ -697,10 +786,15 @@ async function openPetition({ client, guild, userId, houseId, identityInput = {}
       sheetId: sheet.id,
       houseId: house.id,
       action: 'PETITION_OPENED',
-      summary: `Vaga reservada para **${idCheck.data.name}** na **${house.name}**.`,
+      summary: `Vaga reservada para **${idCheck.data.name}** na **${house.name}** (aguardando jogador abrir tópico público).`,
     });
 
-    return { sheet, house, thread };
+    return {
+      sheet,
+      house,
+      thread: null,
+      registrationChannelId: config.registrationChannelId || '',
+    };
   });
 }
 
@@ -963,11 +1057,6 @@ async function submitSheetForReview({ client, guild, userId, sheetId }) {
 
   const updated = await updateSheetRecord(guildId, sheet.id, patch);
   await refreshWizardMessage(client, guildId, updated);
-
-  const thread = await resolveThread(guild, updated.threadId);
-  if (thread && config.approverRoleId) {
-    await addApproversToThread(guild, thread, config.approverRoleId);
-  }
 
   await notifyApproversInRegistrationChannel(client, guild, config, updated, house);
 
@@ -1317,11 +1406,13 @@ async function repairGuildRpSystem(client, guild) {
         syncedRoles += 1;
       }
 
-      const existingThread = await resolveThread(guild, sheet.threadId);
-      if (!existingThread) {
-        const recreated = await createPrivateSheetThread(guild, config, sheet, house);
-        if (recreated) {
-          recreatedThreads += 1;
+      if (sheet.threadId) {
+        const existingThread = await resolveThread(guild, sheet.threadId);
+        if (!existingThread) {
+          const recreated = await createPublicSheetThread(guild, config, sheet, house);
+          if (recreated) {
+            recreatedThreads += 1;
+          }
         }
       }
     }
@@ -1417,6 +1508,116 @@ async function handleGuildMemberLeave(client, member) {
   }
 }
 
+const PENDING_CREATION_STATUSES = [
+  SHEET_STATUSES.PETICAO_PENDENTE,
+  SHEET_STATUSES.RASCUNHO,
+  SHEET_STATUSES.AJUSTES_SOLICITADOS,
+];
+
+const ANALYSIS_MANAGEMENT_STATUSES = [
+  ...PENDING_CREATION_STATUSES,
+  SHEET_STATUSES.EM_ANALISE,
+  SHEET_STATUSES.EM_REVISAO,
+];
+
+async function resolveDiscordProfile(client, guild, userId) {
+  const id = String(userId || '');
+  if (!id) return { displayName: 'Desconhecido', username: '', avatarUrl: '' };
+
+  const member =
+    guild?.members?.cache?.get(id) ||
+    (guild ? await guild.members.fetch(id).catch(() => null) : null);
+  if (member) {
+    return {
+      displayName: member.displayName || member.user?.globalName || member.user?.username || id,
+      username: member.user?.username || '',
+      avatarUrl: member.displayAvatarURL({ size: 64, extension: 'png' }),
+    };
+  }
+
+  const user =
+    client?.users?.cache?.get(id) ||
+    (client ? await client.users.fetch(id).catch(() => null) : null);
+  if (user) {
+    return {
+      displayName: user.globalName || user.username || id,
+      username: user.username || '',
+      avatarUrl: user.displayAvatarURL({ size: 64, extension: 'png' }),
+    };
+  }
+
+  return { displayName: `Usuário ${id}`, username: '', avatarUrl: '' };
+}
+
+async function listPlayersInAnalysis(client, guild) {
+  const guildId = String(guild.id);
+  const now = Date.now();
+  const sheets = await listGuildSheets(guildId, ANALYSIS_MANAGEMENT_STATUSES);
+
+  const players = await Promise.all(
+    sheets.map(async (sheet) => {
+      const profile = await resolveDiscordProfile(client, guild, sheet.userId);
+      const createdMs = sheet.createdAt ? new Date(sheet.createdAt).getTime() : now;
+      const pendingSinceMs = Math.max(0, now - (Number.isFinite(createdMs) ? createdMs : now));
+      const isPendingCreation = PENDING_CREATION_STATUSES.includes(sheet.status);
+      const evalResult = evaluateSheetCompleteness(sheet);
+
+      return {
+        userId: sheet.userId,
+        displayName: profile.displayName,
+        username: profile.username,
+        avatarUrl: profile.avatarUrl,
+        sheetId: sheet.id,
+        protocol: sheet.protocol || '',
+        characterName: sheet.identity?.name || 'Sem nome',
+        houseId: sheet.houseId,
+        houseName: sheet.houseName || 'Sem casa',
+        status: sheet.status,
+        statusLabel: STATUS_LABELS[sheet.status] || sheet.status,
+        stage: isPendingCreation ? 'pending_creation' : 'awaiting_approval',
+        threadId: sheet.threadId || '',
+        hasThread: Boolean(sheet.threadId),
+        threadUrl: sheet.threadId
+          ? `https://discord.com/channels/${guildId}/${sheet.threadId}`
+          : '',
+        createdAt: sheet.createdAt ? new Date(sheet.createdAt).toISOString() : new Date(now).toISOString(),
+        updatedAt: sheet.updatedAt ? new Date(sheet.updatedAt).toISOString() : new Date(now).toISOString(),
+        pendingSinceMs,
+        over24h: isPendingCreation && pendingSinceMs >= 24 * 3600_000,
+        dmWarnedAt: sheet.ttlWarnedAt ? new Date(sheet.ttlWarnedAt).toISOString() : null,
+        reservationExpiresAt: sheet.reservationExpiresAt
+          ? new Date(sheet.reservationExpiresAt).toISOString()
+          : null,
+        progress: {
+          identity: evalResult.steps.identity,
+          attributes: evalResult.steps.attributes,
+          skillsCount: sheet.skills.length,
+          skillsRequired: REQUIRED_SKILLS_COUNT,
+          ready: evalResult.ready,
+        },
+      };
+    }),
+  );
+
+  players.sort((a, b) => b.pendingSinceMs - a.pendingSinceMs);
+
+  const summary = {
+    total: players.length,
+    pendingCreation: players.filter((p) => p.stage === 'pending_creation').length,
+    awaitingApproval: players.filter((p) => p.stage === 'awaiting_approval').length,
+    over24h: players.filter((p) => p.over24h).length,
+    dmSent: players.filter((p) => Boolean(p.dmWarnedAt)).length,
+  };
+
+  return {
+    guildId,
+    guildName: guild.name || '',
+    serverNow: new Date(now).toISOString(),
+    summary,
+    players,
+  };
+}
+
 module.exports = {
   getActiveSheetByUser,
   getSheetById,
@@ -1424,11 +1625,13 @@ module.exports = {
   listGuildSheets,
   listPendingQueue,
   listExpirableSheets,
+  listPlayersInAnalysis,
   updateSheetRecord,
   buildWizardMessagePayload,
   buildSheetSummaryEmbed,
   buildCharacterPanelPayload,
   openPetition,
+  attachPlayerPublicThread,
   saveIdentityStep,
   saveSingleAttributeGrade,
   saveAttributesModalStep,

@@ -20,7 +20,12 @@ const { startBoatosScheduler } = require('./services/boatosSchedule');
 const { startMessageScheduler } = require('./services/messageSchedule');
 const { startClimateScheduler } = require('./services/climateSchedule');
 const { startRpTtlWorker } = require('./services/rpTtlWorker');
-const { handleGuildMemberLeave, syncTitleFromRoles } = require('./services/rpSheetService');
+const { syncSlashCommands } = require('./services/commandSync');
+const {
+  handleGuildMemberLeave,
+  syncTitleFromRoles,
+  attachPlayerPublicThread,
+} = require('./services/rpSheetService');
 const { connectDatabase } = require('./config/database');
 
 const GATEWAY_WARN_MS = 90_000;
@@ -66,6 +71,18 @@ client.once(Events.ClientReady, (readyClient) => {
 
   setStartupPhase('ready');
 
+  if (process.env.SKIP_STARTUP_COMMAND_SYNC !== 'true') {
+    void syncSlashCommands({
+      token,
+      clientId: clientId || readyClient.application.id,
+      guildId,
+      commands,
+      onlyIfChanged: true,
+    }).catch((error) => {
+      console.error('[Corvo] Falha ao sincronizar comandos slash na inicialização:', error?.message ?? error);
+    });
+  }
+
   void (async () => {
     try {
       setStartupPhase('supabase');
@@ -107,6 +124,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
     `[Corvo] Interação via Gateway: type=${interaction.type} command=${interaction.commandName ?? interaction.customId ?? '-'}`,
   );
   await routeInteraction(interaction, commands);
+});
+
+client.on(Events.ThreadCreate, async (thread, newlyCreated) => {
+  if (!newlyCreated) return;
+  try {
+    await attachPlayerPublicThread(client, thread);
+  } catch (error) {
+    console.error('[Corvo] Erro ao vincular tópico público de ficha:', error.message ?? error);
+  }
 });
 
 client.on(Events.GuildMemberRemove, async (member) => {

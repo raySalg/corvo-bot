@@ -143,7 +143,7 @@ function buildVacancyBoardPages(playableHouses = []) {
   return rawPages.map((page, idx) => {
     const isFirst = idx === 0;
     const intro = isFirst
-      ? `**${summary.header}**\nClique no botão com o nome da Casa desejada para reservar sua vaga e abrir o tópico privado da ficha.\n\n`
+      ? `**${summary.header}**\nClique no botão com o nome da Casa desejada para reservar sua vaga e depois abra seu tópico público de ficha no canal de registro.\n\n`
       : '';
     const embed = new EmbedBuilder()
       .setColor(0xb8860b)

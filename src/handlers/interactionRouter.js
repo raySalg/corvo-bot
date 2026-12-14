@@ -4,6 +4,12 @@ function loadRpHandler() {
   return require('./rpInteractions');
 }
 
+function safeSendEphemeral(interaction, content) {
+  return sendEphemeral(interaction, content).catch((err) => {
+    console.error('[Corvo] Falha ao enviar resposta efêmera:', err?.message ?? err);
+  });
+}
+
 async function routeInteraction(interaction, commands, { skipAcknowledge = false } = {}) {
   if (interaction.isAutocomplete?.()) {
     const command = commands.get(interaction.commandName);
@@ -26,7 +32,7 @@ async function routeInteraction(interaction, commands, { skipAcknowledge = false
         await loadRpHandler().handleRpButton(interaction);
       } catch (error) {
         console.error('Erro ao processar botão RP:', error);
-        await sendEphemeral(interaction, `### Erro\n${error.message || 'Não foi possível processar este botão.'}`);
+        await safeSendEphemeral(interaction, `### Erro\n${error.message || 'Não foi possível processar este botão.'}`);
       }
       return;
     }
@@ -72,7 +78,7 @@ async function routeInteraction(interaction, commands, { skipAcknowledge = false
         await loadRpHandler().handleRpSelectMenu(interaction);
       } catch (error) {
         console.error('Erro ao processar menu RP:', error);
-        await sendEphemeral(interaction, `### Erro\n${error.message || 'Não foi possível processar sua seleção.'}`);
+        await safeSendEphemeral(interaction, `### Erro\n${error.message || 'Não foi possível processar sua seleção.'}`);
       }
       return;
     }
@@ -101,7 +107,7 @@ async function routeInteraction(interaction, commands, { skipAcknowledge = false
         await loadRpHandler().handleRpModalSubmit(interaction);
       } catch (error) {
         console.error('Erro ao processar modal RP:', error);
-        await sendEphemeral(interaction, `### Erro\n${error.message || 'Não foi possível processar o formulário.'}`);
+        await safeSendEphemeral(interaction, `### Erro\n${error.message || 'Não foi possível processar o formulário.'}`);
       }
       return;
     }
@@ -146,9 +152,9 @@ async function routeInteraction(interaction, commands, { skipAcknowledge = false
     console.error(
       `[Corvo] Comando /${interaction.commandName} não encontrado (app ${interaction.applicationId}, guild ${interaction.guildId}).`,
     );
-    await sendEphemeral(
+    await safeSendEphemeral(
       interaction,
-      '### Comando indisponível\nEste comando não está registrado neste servidor. Peça a um admin para redeployar o bot.',
+      '### Comando indisponível\nEste comando foi removido ou substituído. Recarregue o Discord (`Ctrl+R`) para ver os comandos atualizados.',
     );
     return;
   }
@@ -158,7 +164,7 @@ async function routeInteraction(interaction, commands, { skipAcknowledge = false
     await command.execute(interaction);
   } catch (error) {
     console.error(`Erro ao executar /${interaction.commandName}:`, error);
-    await sendEphemeral(
+    await safeSendEphemeral(
       interaction,
       `### Erro\n${error.message || 'Ocorreu um erro ao executar este comando. Tente novamente.'}`,
     );

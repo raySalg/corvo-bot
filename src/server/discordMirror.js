@@ -43,6 +43,7 @@ const {
 const { getRpSettings, getPublicRpSettings, saveRpSettings } = require('../services/rpSettings');
 const { refreshVacancyBoard } = require('../services/rpVacancyBoard');
 const { getGuildRpConfig, saveGuildRpConfig, normalizeTitleRoles } = require('../services/rpConfigService');
+const { listPlayersInAnalysis } = require('../services/rpSheetService');
 const { ALL_TITLES } = require('../constants/rpRules');
 
 const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public', 'discord-mirror');
@@ -956,6 +957,21 @@ function createDiscordMirrorRouter(client) {
       res.json({ guildId: guild.id, titleRoles: config.titleRoles });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao salvar cargos.' });
+    }
+  });
+
+  router.get('/api/rp-players-management', async (req, res) => {
+    try {
+      if (!client?.isReady?.()) {
+        res.status(503).json({ error: 'Bot ainda conectando ao Discord.' });
+        return;
+      }
+      const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
+      const report = await listPlayersInAnalysis(client, guild);
+      res.json(report);
+    } catch (error) {
+      console.error('[Corvo] GET /api/rp-players-management:', error);
+      res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao carregar gestão de jogadores.' });
     }
   });
 

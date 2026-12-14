@@ -36,8 +36,8 @@ module.exports = {
         .addChannelOption((opt) =>
           opt
             .setName('chat_registro')
-            .setDescription('Canal onde os tópicos privados das fichas são criados e aprovadores são marcados')
-            .addChannelTypes(ChannelType.GuildText),
+            .setDescription('Canal ou fórum onde o jogador abre o tópico público da ficha e aprovadores são marcados')
+            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildForum),
         )
         .addRoleOption((opt) =>
           opt
@@ -232,7 +232,8 @@ module.exports = {
         `• **Casa:** ${updated.name}`,
         `• **Cargo atribuído no /aprovado:** <@&${role.id}>`,
       ];
-      if (!role.editable) {
+      const guildRole = guild.roles?.cache?.get(role.id) || role;
+      if (typeof guildRole.editable === 'boolean' && !guildRole.editable) {
         lines.push(
           '',
           `**Aviso:** o cargo **${role.name}** está acima do cargo do bot na hierarquia do servidor. Mova o cargo do bot para cima dele para que a entrega automática funcione.`,
