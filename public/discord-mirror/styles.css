@@ -3507,7 +3507,7 @@ button:not(:disabled):active,
   resize: vertical;
 }
 
-/* Atlas dos Sistemas (hardcoded, organizado em abas) */
+/* Sistemas (hardcoded, organizado em abas) */
 .atlas-shell {
   display: flex;
   flex-direction: column;
@@ -3516,65 +3516,18 @@ button:not(:disabled):active,
   color: #d7dee8;
 }
 
-.atlas-svg {
-  width: 1.15em;
-  height: 1.15em;
-  flex-shrink: 0;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.65;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.atlas-topbar {
+.atlas-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   flex-wrap: wrap;
-}
-
-.atlas-topbar-title {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.atlas-brand-badge {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  background: #172334;
-  border: 1px solid rgba(212, 180, 74, 0.4);
-  color: #d4b44a;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.atlas-brand-badge .atlas-svg {
-  width: 24px;
-  height: 24px;
-}
-
-.atlas-topbar-title h2 {
-  margin: 0 0 2px;
-  font-family: var(--font);
-  font-size: 24px;
-  letter-spacing: 0.08em;
-  color: #f5ebd4;
-}
-
-.atlas-topbar-title p {
-  margin: 0;
-  font-size: 13.5px;
-  color: #9ba7b8;
 }
 
 .atlas-search-wrap {
   position: relative;
-  width: min(380px, 100%);
+  width: min(300px, 100%);
+  flex-shrink: 0;
 }
 
 .atlas-search-box {
@@ -3688,19 +3641,20 @@ button:not(:disabled):active,
 .atlas-tabs-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 6px;
   border-radius: 10px;
   border: 1px solid rgba(212, 180, 74, 0.22);
   background: #101926;
   overflow-x: auto;
   scrollbar-width: thin;
+  flex: 1;
+  min-width: 0;
 }
 
 .atlas-tab-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
   min-height: 40px;
   padding: 8px 13px;
   border-radius: 7px;
@@ -3727,7 +3681,6 @@ button:not(:disabled):active,
 }
 
 .atlas-tab-btn:focus-visible,
-.atlas-filter-btn:focus-visible,
 .atlas-module-card:focus-visible,
 .atlas-route-card:focus-visible,
 .atlas-aside-btn:focus-visible,
@@ -3744,18 +3697,9 @@ button:not(:disabled):active,
   outline: none;
 }
 
-.atlas-hero-panel {
-  padding: 28px 30px;
-  border-radius: 12px;
-  border: 1px solid rgba(212, 180, 74, 0.28);
-  background: #111c2b;
-  margin-bottom: 24px;
-}
-
 .atlas-eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -3763,7 +3707,6 @@ button:not(:disabled):active,
   color: #d4b44a;
 }
 
-.atlas-hero-panel h2,
 .atlas-detail-head h2 {
   margin: 8px 0 8px;
   font-family: var(--font);
@@ -3782,7 +3725,11 @@ button:not(:disabled):active,
 }
 
 .atlas-section {
-  margin-top: 26px;
+  margin-top: 28px;
+}
+
+.atlas-section.is-first {
+  margin-top: 0;
 }
 
 .atlas-section h3 {
@@ -3791,49 +3738,6 @@ button:not(:disabled):active,
   font-size: 21px;
   letter-spacing: 0.05em;
   color: #f5ebd4;
-}
-
-.atlas-section-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-}
-
-.atlas-section-head h3 {
-  margin-bottom: 0;
-}
-
-.atlas-filters {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.atlas-filter-btn {
-  min-height: 36px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(212, 180, 74, 0.26);
-  background: #101926;
-  color: #cbd4e1;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
-}
-
-.atlas-filter-btn:hover {
-  border-color: #d4b44a;
-  color: #f8ecd1;
-}
-
-.atlas-filter-btn.is-selected {
-  background: #d4b44a;
-  border-color: #d4b44a;
-  color: #0e1520;
 }
 
 .atlas-cards-grid {
@@ -3861,55 +3765,8 @@ button:not(:disabled):active,
   background: #152233;
 }
 
-.atlas-card-top {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.atlas-module-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 9px;
-  background: #182538;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: var(--atlas-accent, #d4b44a);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.atlas-module-icon .atlas-svg {
-  width: 22px;
-  height: 22px;
-}
-
-.atlas-module-icon.is-lg {
-  width: 50px;
-  height: 50px;
-}
-
-.atlas-module-icon.is-lg .atlas-svg {
-  width: 26px;
-  height: 26px;
-}
-
-.atlas-card-category {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #9ba7b8;
-}
-
-.atlas-card-arrow {
-  margin-left: auto;
-  color: #8492a6;
-}
-
 .atlas-module-card h4 {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   font-family: var(--font);
   font-size: 18px;
   color: #f8ecd1;
@@ -3924,9 +3781,6 @@ button:not(:disabled):active,
 }
 
 .atlas-card-rel {
-  display: flex;
-  align-items: center;
-  gap: 7px;
   margin-top: 14px;
   padding-top: 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -3965,11 +3819,6 @@ button:not(:disabled):active,
   background: #1a293d;
 }
 
-.atlas-route-icon {
-  color: #d4b44a;
-  margin-bottom: 2px;
-}
-
 .atlas-route-card strong {
   font-family: var(--font);
   font-size: 17px;
@@ -3994,12 +3843,6 @@ button:not(:disabled):active,
   padding-bottom: 20px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.09);
   margin-bottom: 22px;
-}
-
-.atlas-detail-title-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
 }
 
 .atlas-read-grid {
@@ -4499,13 +4342,19 @@ button:not(:disabled):active,
 }
 
 @media (max-width: 640px) {
+  .atlas-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .atlas-search-wrap {
+    width: 100%;
+  }
   .atlas-cards-grid,
   .atlas-routes-grid {
     grid-template-columns: 1fr;
   }
   .atlas-detail,
-  .atlas-connections,
-  .atlas-hero-panel {
+  .atlas-connections {
     padding: 18px 16px;
   }
   .atlas-dragon-choices {
@@ -4522,7 +4371,6 @@ button:not(:disabled):active,
 
 @media (prefers-reduced-motion: reduce) {
   .atlas-tab-btn,
-  .atlas-filter-btn,
   .atlas-module-card,
   .atlas-route-card,
   .atlas-dragon-choice {

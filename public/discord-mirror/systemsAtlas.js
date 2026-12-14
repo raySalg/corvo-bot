@@ -1,26 +1,4 @@
 (function () {
-  const ICONS = {
-    crest: '<path d="m3 15 5-8 3 3 4-7 6 11-6-4-1 6-4 4-5-1 5-3 1-4-4 2 2-4z"/>',
-    xp: '<path d="m12 2 2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4zM20 2v4m-2-2h4"/>',
-    dragoes: '<path d="m2 17 4-9 4 2 4-7 4 1-1 3 5 4-2 3-5-1-3 6-5 2-4-2 6-2 2-5-4 2 1-3z"/>',
-    casas: '<path d="M6 3h12v16l-6-4-6 4zM4 3h16M12 6v5m-2.5-2.5h5"/>',
-    habilidades: '<path d="m4 20 3-6L18 3l3 3L10 17zM7 14l3 3M14 7l3 3M3 21l4-1"/>',
-    producao: '<path d="M12 3v18m-5 0h10M3 7l9-2 9 2M5 7l-3 7h6zM19 7l-3 7h6z"/>',
-    tempo: '<path d="M6 3h12M6 21h12M7 3c0 5 1 6 5 9-4 3-5 4-5 9m10-18c0 5-1 6-5 9 4 3 5 4 5 9M9 17h6"/>',
-    guerras: '<path d="m3 3 4 1 12 13-2 2L4 7zM16 19l4-4m-2 3 3 3M21 3l-4 1-4 5m-3 4-5 5 2 2 5-6M4 15l5 5m-3-2-3 3"/>',
-    book: '<path d="M12 6c-3-2-7-2-10-1v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1zm0 0v14"/>',
-    links: '<circle cx="5" cy="12" r="2.6"/><circle cx="18" cy="5" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="m7 11 9-5m-9 7 9 5"/>',
-    search: '<circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>',
-    compass: '<circle cx="12" cy="12" r="9"/><path d="m16 7-2.5 7L7 17l3-7z"/>',
-    chevron: '<path d="m9 5 7 7-7 7"/>',
-    external: '<path d="M14 5h5v5M10 14 19 5M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>',
-    close: '<path d="M6 6l12 12M18 6 6 18"/>',
-  };
-
-  function iconSvg(name) {
-    return `<svg class="atlas-svg" aria-hidden="true" viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
-  }
-
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
       '&': '&amp;',
@@ -93,7 +71,7 @@
         '<tr><th>Sabedoria</th><td>Percepção, intuição, vontade, orientação e leitura do ambiente.</td></tr>',
         '</tbody></table>',
         '<h3>Graduação e potencial</h3>',
-        '<p>A graduação atual do atributo permite alcançar determinada especialidade. A graduação inicial também define o potencial final do atributo. Escolha um atributo Péssimo como debilidade. Ele recebe −20 nos testes e suas habilidades ficam fora da seleção inicial.</p>',
+        '<p>A graduação atual do atributo permite alcançar determinada especialidade. A graduação inicial também define o potencial final do atributo. Escolha um atributo Péssimo como debilidade. Ele recebe <strong>−20</strong> nos testes e suas habilidades ficam fora da seleção inicial.</p>',
         '<table><thead><tr><th>Graduação inicial</th><th>Especialidade permitida</th><th>Potencial final</th></tr></thead><tbody>',
         '<tr><th>Excelente</th><td>Até nível 3</td><td>Ápice</td></tr>',
         '<tr><th>Ótimo</th><td>Até nível 2</td><td>Excelente</td></tr>',
@@ -108,74 +86,74 @@
         '<h3>Catálogo de consulta por atributo</h3>',
         '<p>O documento de referência da versão 2.0 reúne as 60 habilidades abaixo. Cada entrada indica o teste, o bônus-base e as três especialidades na ordem de evolução. Para uma ficha de Dragon’s Legacy, consulte a redação homologada pela moderação quando houver divergência com esse catálogo de referência.</p>',
         '<details><summary>Social · 12 habilidades</summary><dl>',
-        '<dt><strong>Presença Imponente</strong></dt><dd>+25 em Presença / Intimidação. Autoridade natural, postura dominante e capacidade de impor respeito.<br><small>N1 Sangue Antigo (+5) · N2 Autoridade Inata (+8) · N3 Soberania Absoluta (+12)</small></dd>',
-        '<dt><strong>Cortesia Impecável</strong></dt><dd>+15 em Dissimulação Social. Controle de expressão, etiqueta e capacidade de ocultar intenções sob polidez.<br><small>N1 Rosto de Pedra (+8) · N2 Véu de Etiqueta (+12) · N3 Muralha de Polidez (+15)</small></dd>',
-        '<dt><strong>Oratória Cativante</strong></dt><dd>+25 em Persuasão. Capacidade de organizar argumentos e prender a atenção de um público ou interlocutor.<br><small>N1 Cadência Melódica (+5) · N2 Verbo Cativante (+8) · N3 Voz Irresistível (+12)</small></dd>',
-        '<dt><strong>Beleza Magnética</strong></dt><dd>+25 em Sedução. Uso consciente da aparência, postura e contato pessoal em interações de atração.<br><small>N1 Olhar de Lenda (+5) · N2 Presença Inebriante (+8) · N3 Fascínio de Corte (+12)</small></dd>',
-        '<dt><strong>Língua de Prata</strong></dt><dd>+25 em Engodo. Mentiras, meias-verdades, blefes e manipulação verbal.<br><small>N1 Sussurro de Dúvida (+5) · N2 Trama Invisível (+8) · N3 Mestre do Engodo (+12)</small></dd>',
-        '<dt><strong>Negociador</strong></dt><dd>+25 em Negociação. Barganha, concessões, preços, acordos e trocas de interesse.<br><small>N1 Acordo Salva-Face (+5) · N2 Conciliador (+8) · N3 Diplomacia do Ouro (+12)</small></dd>',
-        '<dt><strong>Homem de Palavra</strong></dt><dd>+25 em Confiança. Reputação pessoal de honra e credibilidade ao assumir compromissos.<br><small>N1 Juramento Firme (+5) · N2 Reputação de Ferro (+8) · N3 Símbolo de Verdade (+12)</small></dd>',
-        '<dt><strong>Diplomata de Corte</strong></dt><dd>+15 em Dissimulação / Etiqueta. Leitura das convenções nobres, ameaças veladas e comunicação indireta em ambientes formais.<br><small>N1 Fala Dupla (+8) · N2 Sagacidade Velada (+12) · N3 Mestre de Corte (+15)</small></dd>',
-        '<dt><strong>Favor Popular</strong></dt><dd>+15 em Reputação. Prestígio entre povo, soldados, cortesãos ou plateias, quando essa fama for relevante.<br><small>N1 Canções de Glória (+8) · N2 Brilho Público (+12) · N3 Lenda Viva (+15)</small></dd>',
-        '<dt><strong>Voz de Comando</strong></dt><dd>+25 em Liderança. Dar ordens claras e manter atenção em situações de tensão ou urgência.<br><small>N1 Tom de Ferro (+5) · N2 Ordem Inquestionável (+8) · N3 Comando Absoluto (+12)</small></dd>',
-        '<dt><strong>Conselheiro</strong></dt><dd>+25 em Persuasão. Convencer por prudência, aconselhamento e apresentação calma de riscos e alternativas.<br><small>N1 Calma Contagiante (+5) · N2 Conselho Sábio (+8) · N3 Visão de Estado (+12)</small></dd>',
-        '<dt><strong>Autoridade Moral</strong></dt><dd>+25 em Persuasão Moral. Influência baseada em reputação ética, religiosa ou exemplar quando pertinente à cena.<br><small>N1 Exemplo Público (+5) · N2 Peso Moral (+8) · N3 Voz da Doutrina (+12)</small></dd>',
+        '<dt><strong>Presença Imponente</strong></dt><dd><strong>+25</strong> em Presença / Intimidação. Autoridade natural, postura dominante e capacidade de impor respeito.<br><small>N1 Sangue Antigo (<strong>+5</strong>) · N2 Autoridade Inata (<strong>+8</strong>) · N3 Soberania Absoluta (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Cortesia Impecável</strong></dt><dd><strong>+15</strong> em Dissimulação Social. Controle de expressão, etiqueta e capacidade de ocultar intenções sob polidez.<br><small>N1 Rosto de Pedra (<strong>+8</strong>) · N2 Véu de Etiqueta (<strong>+12</strong>) · N3 Muralha de Polidez (<strong>+15</strong>)</small></dd>',
+        '<dt><strong>Oratória Cativante</strong></dt><dd><strong>+25</strong> em Persuasão. Capacidade de organizar argumentos e prender a atenção de um público ou interlocutor.<br><small>N1 Cadência Melódica (<strong>+5</strong>) · N2 Verbo Cativante (<strong>+8</strong>) · N3 Voz Irresistível (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Beleza Magnética</strong></dt><dd><strong>+25</strong> em Sedução. Uso consciente da aparência, postura e contato pessoal em interações de atração.<br><small>N1 Olhar de Lenda (<strong>+5</strong>) · N2 Presença Inebriante (<strong>+8</strong>) · N3 Fascínio de Corte (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Língua de Prata</strong></dt><dd><strong>+25</strong> em Engodo. Mentiras, meias-verdades, blefes e manipulação verbal.<br><small>N1 Sussurro de Dúvida (<strong>+5</strong>) · N2 Trama Invisível (<strong>+8</strong>) · N3 Mestre do Engodo (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Negociador</strong></dt><dd><strong>+25</strong> em Negociação. Barganha, concessões, preços, acordos e trocas de interesse.<br><small>N1 Acordo Salva-Face (<strong>+5</strong>) · N2 Conciliador (<strong>+8</strong>) · N3 Diplomacia do Ouro (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Homem de Palavra</strong></dt><dd><strong>+25</strong> em Confiança. Reputação pessoal de honra e credibilidade ao assumir compromissos.<br><small>N1 Juramento Firme (<strong>+5</strong>) · N2 Reputação de Ferro (<strong>+8</strong>) · N3 Símbolo de Verdade (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Diplomata de Corte</strong></dt><dd><strong>+15</strong> em Dissimulação / Etiqueta. Leitura das convenções nobres, ameaças veladas e comunicação indireta em ambientes formais.<br><small>N1 Fala Dupla (<strong>+8</strong>) · N2 Sagacidade Velada (<strong>+12</strong>) · N3 Mestre de Corte (<strong>+15</strong>)</small></dd>',
+        '<dt><strong>Favor Popular</strong></dt><dd><strong>+15</strong> em Reputação. Prestígio entre povo, soldados, cortesãos ou plateias, quando essa fama for relevante.<br><small>N1 Canções de Glória (<strong>+8</strong>) · N2 Brilho Público (<strong>+12</strong>) · N3 Lenda Viva (<strong>+15</strong>)</small></dd>',
+        '<dt><strong>Voz de Comando</strong></dt><dd><strong>+25</strong> em Liderança. Dar ordens claras e manter atenção em situações de tensão ou urgência.<br><small>N1 Tom de Ferro (<strong>+5</strong>) · N2 Ordem Inquestionável (<strong>+8</strong>) · N3 Comando Absoluto (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Conselheiro</strong></dt><dd><strong>+25</strong> em Persuasão. Convencer por prudência, aconselhamento e apresentação calma de riscos e alternativas.<br><small>N1 Calma Contagiante (<strong>+5</strong>) · N2 Conselho Sábio (<strong>+8</strong>) · N3 Visão de Estado (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Autoridade Moral</strong></dt><dd><strong>+25</strong> em Persuasão Moral. Influência baseada em reputação ética, religiosa ou exemplar quando pertinente à cena.<br><small>N1 Exemplo Público (<strong>+5</strong>) · N2 Peso Moral (<strong>+8</strong>) · N3 Voz da Doutrina (<strong>+12</strong>)</small></dd>',
         '</dl></details>',
         '<details><summary>Físico · 12 habilidades</summary><dl>',
-        '<dt><strong>Constituição Robusta</strong></dt><dd>+25 em Vigor. Resistência geral a fadiga, privação e desgaste físico.<br><small>N1 Corpo Calejado (+5) · N2 Ritmo Inquebrável (+8) · N3 Vitalidade Ancestral (+12)</small></dd>',
-        '<dt><strong>Armadura Familiar</strong></dt><dd>+15 em Vigor em Armadura. Reduz o impacto do peso e do esforço prolongado ao lutar ou marchar com armadura pesada.<br><small>N1 Ajuste de Escudeiro (+8) · N2 Segunda Pele (+12) · N3 Casca de Aço (+15)</small></dd>',
-        '<dt><strong>Atleta</strong></dt><dd>+25 em Estamina / Atletismo. Esforços contínuos, corrida, escalada, natação e resistência esportiva.<br><small>N1 Pulmões de Ferro (+5) · N2 Ritmo de Guerra (+8) · N3 Fôlego Lendário (+12)</small></dd>',
-        '<dt><strong>Tolerância a Toxinas</strong></dt><dd>+25 em Resistência. Resistência a venenos, álcool e outras substâncias tóxicas.<br><small>N1 Estômago Forte (+5) · N2 Sangue Resistente (+8) · N3 Antídoto Vivo (+12)</small></dd>',
-        '<dt><strong>Recuperação Veloz</strong></dt><dd>+15 em Cura / Recuperação. Favorece recuperação física e testes ligados à cicatrização natural.<br><small>N1 Fôlego Renovado (+8) · N2 Cicatriz Rápida (+12) · N3 Vitalidade de Guerra (+15)</small></dd>',
-        '<dt><strong>Força Bruta</strong></dt><dd>+25 em Força. Empurrar, erguer, quebrar, segurar ou vencer oposição puramente muscular.<br><small>N1 Pegada de Urso (+5) · N2 Poder do Martelo (+8) · N3 Força de Gigante (+12)</small></dd>',
-        '<dt><strong>Primeiros Socorros</strong></dt><dd>+25 em Medicina de Campo. Estancar sangramento, estabilizar feridos e realizar atendimento imediato.<br><small>N1 Estancamento Ágil (+5) · N2 Sutura de Guerra (+8) · N3 Cirurgião de Batalha (+12)</small></dd>',
-        '<dt><strong>Tolerância à Dor</strong></dt><dd>+25 em Dor / Choque. Manter ação e concentração sob dor física, ferimentos e impacto.<br><small>N1 Calma no Caos (+5) · N2 Desprezo à Dor (+8) · N3 Determinação de Ferro (+12)</small></dd>',
-        '<dt><strong>Equilíbrio Marcial</strong></dt><dd>+15 em Acrobacia Física. Quedas, impactos, empurrões e recuperação de postura em combate.<br><small>N1 Queda Suave (+8) · N2 Base Marcial (+12) · N3 Reflexo Acrobático (+15)</small></dd>',
-        '<dt><strong>Punhos Pesados</strong></dt><dd>+15 em Dano Desarmado. Aumenta a eficácia de golpes desarmados e impactos corporais.<br><small>N1 Junta Pesada (+8) · N2 Golpe de Marreta (+12) · N3 Impacto Brutal (+15)</small></dd>',
-        '<dt><strong>Pegada de Ferro</strong></dt><dd>+25 em Resistência a Desarme. Manter arma, escudo ou objeto sob tentativa direta de desarme.<br><small>N1 Aperto Firme (+5) · N2 Punho de Tenaz (+8) · N3 Garra de Dragão (+12)</small></dd>',
-        '<dt><strong>Veterano de Batalha</strong></dt><dd>+25 em Choque Físico. Resistir ao impacto psicológico e corporal imediato de golpes, sangue e caos de combate.<br><small>N1 Pele Calejada (+5) · N2 Memória do Aço (+8) · N3 Indiferença ao Golpe (+12)</small></dd>',
+        '<dt><strong>Constituição Robusta</strong></dt><dd><strong>+25</strong> em Vigor. Resistência geral a fadiga, privação e desgaste físico.<br><small>N1 Corpo Calejado (<strong>+5</strong>) · N2 Ritmo Inquebrável (<strong>+8</strong>) · N3 Vitalidade Ancestral (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Armadura Familiar</strong></dt><dd><strong>+15</strong> em Vigor em Armadura. Reduz o impacto do peso e do esforço prolongado ao lutar ou marchar com armadura pesada.<br><small>N1 Ajuste de Escudeiro (<strong>+8</strong>) · N2 Segunda Pele (<strong>+12</strong>) · N3 Casca de Aço (<strong>+15</strong>)</small></dd>',
+        '<dt><strong>Atleta</strong></dt><dd><strong>+25</strong> em Estamina / Atletismo. Esforços contínuos, corrida, escalada, natação e resistência esportiva.<br><small>N1 Pulmões de Ferro (<strong>+5</strong>) · N2 Ritmo de Guerra (<strong>+8</strong>) · N3 Fôlego Lendário (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Tolerância a Toxinas</strong></dt><dd><strong>+25</strong> em Resistência. Resistência a venenos, álcool e outras substâncias tóxicas.<br><small>N1 Estômago Forte (<strong>+5</strong>) · N2 Sangue Resistente (<strong>+8</strong>) · N3 Antídoto Vivo (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Recuperação Veloz</strong></dt><dd><strong>+15</strong> em Cura / Recuperação. Favorece recuperação física e testes ligados à cicatrização natural.<br><small>N1 Fôlego Renovado (<strong>+8</strong>) · N2 Cicatriz Rápida (<strong>+12</strong>) · N3 Vitalidade de Guerra (<strong>+15</strong>)</small></dd>',
+        '<dt><strong>Força Bruta</strong></dt><dd><strong>+25</strong> em Força. Empurrar, erguer, quebrar, segurar ou vencer oposição puramente muscular.<br><small>N1 Pegada de Urso (<strong>+5</strong>) · N2 Poder do Martelo (<strong>+8</strong>) · N3 Força de Gigante (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Primeiros Socorros</strong></dt><dd><strong>+25</strong> em Medicina de Campo. Estancar sangramento, estabilizar feridos e realizar atendimento imediato.<br><small>N1 Estancamento Ágil (<strong>+5</strong>) · N2 Sutura de Guerra (<strong>+8</strong>) · N3 Cirurgião de Batalha (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Tolerância à Dor</strong></dt><dd><strong>+25</strong> em Dor / Choque. Manter ação e concentração sob dor física, ferimentos e impacto.<br><small>N1 Calma no Caos (<strong>+5</strong>) · N2 Desprezo à Dor (<strong>+8</strong>) · N3 Determinação de Ferro (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Equilíbrio Marcial</strong></dt><dd><strong>+15</strong> em Acrobacia Física. Quedas, impactos, empurrões e recuperação de postura em combate.<br><small>N1 Queda Suave (<strong>+8</strong>) · N2 Base Marcial (<strong>+12</strong>) · N3 Reflexo Acrobático (<strong>+15</strong>)</small></dd>',
+        '<dt><strong>Punhos Pesados</strong></dt><dd><strong>+15</strong> em Dano Desarmado. Aumenta a eficácia de golpes desarmados e impactos corporais.<br><small>N1 Junta Pesada (<strong>+8</strong>) · N2 Golpe de Marreta (<strong>+12</strong>) · N3 Impacto Brutal (<strong>+15</strong>)</small></dd>',
+        '<dt><strong>Pegada de Ferro</strong></dt><dd><strong>+25</strong> em Resistência a Desarme. Manter arma, escudo ou objeto sob tentativa direta de desarme.<br><small>N1 Aperto Firme (<strong>+5</strong>) · N2 Punho de Tenaz (<strong>+8</strong>) · N3 Garra de Dragão (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Veterano de Batalha</strong></dt><dd><strong>+25</strong> em Choque Físico. Resistir ao impacto psicológico e corporal imediato de golpes, sangue e caos de combate.<br><small>N1 Pele Calejada (<strong>+5</strong>) · N2 Memória do Aço (<strong>+8</strong>) · N3 Indiferença ao Golpe (<strong>+12</strong>)</small></dd>',
         '</dl></details>',
         '<details><summary>Destreza · 12 habilidades</summary><dl>',
-        '<dt><strong>Reflexos de Duelista</strong></dt><dd>+25 em Iniciativa. Reagir rapidamente ao início de confrontos e mudanças súbitas em combate.<br><small>N1 Saque Ágil (+5) · N2 Instinto de Lâmina (+8) · N3 Dança da Morte (+12)</small></dd>',
-        '<dt><strong>Mãos Firmes</strong></dt><dd>+25 em Precisão. Controle fino das mãos sob pressão, inclusive ataques direcionados e tarefas delicadas.<br><small>N1 Nervos Calmos (+5) · N2 Toque de Precisão (+8) · N3 Rigor de Mestre (+12)</small></dd>',
-        '<dt><strong>Passos Silenciosos</strong></dt><dd>+25 em Furtividade. Mover-se sem produzir ruído e aproximar-se sem ser percebido.<br><small>N1 Sombra Silenciosa (+5) · N2 Pegada Fantasma (+8) · N3 Presença Inaudível (+12)</small></dd>',
-        '<dt><strong>Cavaleiro</strong></dt><dd>+25 em Cavalgar. Controle de montaria em deslocamento, combate, fuga e terreno difícil.<br><small>N1 Trote Nobre (+5) · N2 Galope de Guerra (+8) · N3 Cavaleiro Lendário (+12)</small></dd>',
-        '<dt><strong>Equilíbrio Natural</strong></dt><dd>+15 em Acrobacia. Manter equilíbrio em superfícies instáveis, estreitas ou durante movimentos bruscos.<br><small>N1 Centro Estável (+8) · N2 Postura de Gato (+12) · N3 Acrobatismo Superior (+15)</small></dd>',
-        '<dt><strong>Golpe de Precisão</strong></dt><dd>+25 em Ataque. Explorar brechas, juntas e pontos vulneráveis na defesa do oponente.<br><small>N1 Furo de Malha (+5) · N2 Olho na Brecha (+8) · N3 Lâmina Cirúrgica (+12)</small></dd>',
-        '<dt><strong>Mãos Livres na Sela</strong></dt><dd>+25 em Cavalgar. Controlar a montaria com pernas e peso corporal enquanto usa arma, arco ou escudo.<br><small>N1 Controle de Joelho (+5) · N2 Guia de Batalha (+8) · N3 Unidade com a Montaria (+12)</small></dd>',
-        '<dt><strong>Prestidigitação</strong></dt><dd>+25 em Prestidigitação. Furtos discretos, truques manuais, manipulação de pequenos objetos e ações rápidas.<br><small>N1 Furto Sutil (+5) · N2 Mão Invisível (+8) · N3 Mestre das Mãos (+12)</small></dd>',
-        '<dt><strong>Arqueiro</strong></dt><dd>+25 em Pontaria. Disparos com arco ou besta, inclusive alvos móveis e distâncias difíceis.<br><small>N1 Tiro Longo (+5) · N2 Flecha de Falcão (+8) · N3 Olho de Corvo (+12)</small></dd>',
-        '<dt><strong>Escalador</strong></dt><dd>+25 em Acrobacia / Escalada. Telhados, muralhas, árvores, penhascos e deslocamento vertical perigoso.<br><small>N1 Salto Vertical (+5) · N2 Andarilho de Telhados (+8) · N3 Senhor das Alturas (+12)</small></dd>',
-        '<dt><strong>Arremesso Certeiro</strong></dt><dd>+25 em Pontaria de Arremesso. Facas, machados, lanças leves e outros projéteis lançados à mão.<br><small>N1 Giro Estável (+5) · N2 Lâmina Voadora (+8) · N3 Letalidade de Longo Alcance (+12)</small></dd>',
-        '<dt><strong>Evasão</strong></dt><dd>+25 em Evasão. Escapar de agarrões, restrições corporais e ataques que dependam de mobilidade.<br><small>N1 Desatar Nós (+5) · N2 Corpo de Enguia (+8) · N3 Mestre da Evasão (+12)</small></dd>',
+        '<dt><strong>Reflexos de Duelista</strong></dt><dd><strong>+25</strong> em Iniciativa. Reagir rapidamente ao início de confrontos e mudanças súbitas em combate.<br><small>N1 Saque Ágil (<strong>+5</strong>) · N2 Instinto de Lâmina (<strong>+8</strong>) · N3 Dança da Morte (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Mãos Firmes</strong></dt><dd><strong>+25</strong> em Precisão. Controle fino das mãos sob pressão, inclusive ataques direcionados e tarefas delicadas.<br><small>N1 Nervos Calmos (<strong>+5</strong>) · N2 Toque de Precisão (<strong>+8</strong>) · N3 Rigor de Mestre (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Passos Silenciosos</strong></dt><dd><strong>+25</strong> em Furtividade. Mover-se sem produzir ruído e aproximar-se sem ser percebido.<br><small>N1 Sombra Silenciosa (<strong>+5</strong>) · N2 Pegada Fantasma (<strong>+8</strong>) · N3 Presença Inaudível (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Cavaleiro</strong></dt><dd><strong>+25</strong> em Cavalgar. Controle de montaria em deslocamento, combate, fuga e terreno difícil.<br><small>N1 Trote Nobre (<strong>+5</strong>) · N2 Galope de Guerra (<strong>+8</strong>) · N3 Cavaleiro Lendário (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Equilíbrio Natural</strong></dt><dd><strong>+15</strong> em Acrobacia. Manter equilíbrio em superfícies instáveis, estreitas ou durante movimentos bruscos.<br><small>N1 Centro Estável (<strong>+8</strong>) · N2 Postura de Gato (<strong>+12</strong>) · N3 Acrobatismo Superior (<strong>+15</strong>)</small></dd>',
+        '<dt><strong>Golpe de Precisão</strong></dt><dd><strong>+25</strong> em Ataque. Explorar brechas, juntas e pontos vulneráveis na defesa do oponente.<br><small>N1 Furo de Malha (<strong>+5</strong>) · N2 Olho na Brecha (<strong>+8</strong>) · N3 Lâmina Cirúrgica (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Mãos Livres na Sela</strong></dt><dd><strong>+25</strong> em Cavalgar. Controlar a montaria com pernas e peso corporal enquanto usa arma, arco ou escudo.<br><small>N1 Controle de Joelho (<strong>+5</strong>) · N2 Guia de Batalha (<strong>+8</strong>) · N3 Unidade com a Montaria (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Prestidigitação</strong></dt><dd><strong>+25</strong> em Prestidigitação. Furtos discretos, truques manuais, manipulação de pequenos objetos e ações rápidas.<br><small>N1 Furto Sutil (<strong>+5</strong>) · N2 Mão Invisível (<strong>+8</strong>) · N3 Mestre das Mãos (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Arqueiro</strong></dt><dd><strong>+25</strong> em Pontaria. Disparos com arco ou besta, inclusive alvos móveis e distâncias difíceis.<br><small>N1 Tiro Longo (<strong>+5</strong>) · N2 Flecha de Falcão (<strong>+8</strong>) · N3 Olho de Corvo (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Escalador</strong></dt><dd><strong>+25</strong> em Acrobacia / Escalada. Telhados, muralhas, árvores, penhascos e deslocamento vertical perigoso.<br><small>N1 Salto Vertical (<strong>+5</strong>) · N2 Andarilho de Telhados (<strong>+8</strong>) · N3 Senhor das Alturas (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Arremesso Certeiro</strong></dt><dd><strong>+25</strong> em Pontaria de Arremesso. Facas, machados, lanças leves e outros projéteis lançados à mão.<br><small>N1 Giro Estável (<strong>+5</strong>) · N2 Lâmina Voadora (<strong>+8</strong>) · N3 Letalidade de Longo Alcance (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Evasão</strong></dt><dd><strong>+25</strong> em Evasão. Escapar de agarrões, restrições corporais e ataques que dependam de mobilidade.<br><small>N1 Desatar Nós (<strong>+5</strong>) · N2 Corpo de Enguia (<strong>+8</strong>) · N3 Mestre da Evasão (<strong>+12</strong>)</small></dd>',
         '</dl></details>',
         '<details><summary>Intelecto · 12 habilidades</summary><dl>',
-        '<dt><strong>Investigador</strong></dt><dd>+25 em Investigação. Encontrar inconsistências, pistas documentais, detalhes suspeitos e relações entre evidências.<br><small>N1 Olho Clínico (+5) · N2 Detetive de Pergaminhos (+8) · N3 Erudição Investigativa (+12)</small></dd>',
-        '<dt><strong>Toxicologista</strong></dt><dd>+25 em Alquimia de Venenos. Identificar, preparar e compreender venenos, peçonhas e antídotos, conforme regras próprias de produção.<br><small>N1 Alquimia de Sombras (+5) · N2 Mestre Toxicologista (+8) · N3 Beijo da Viúva (+12)</small></dd>',
-        '<dt><strong>Fisionomista</strong></dt><dd>+15 em Reconhecimento. Reconhecer rostos, traços, disfarces simples e identidades já conhecidas.<br><small>N1 Reconhecimento Ágil (+8) · N2 Fisionomista de Corte (+12) · N3 Sentinela de Identidades (+15)</small></dd>',
-        '<dt><strong>Mente Analítica</strong></dt><dd>+25 em Lógica. Conectar fatos, testar coerência e desmontar contradições.<br><small>N1 Percepção de Fatos (+5) · N2 Raciocínio Frio (+8) · N3 Oráculo da Razão (+12)</small></dd>',
-        '<dt><strong>Erudição</strong></dt><dd>+15 em Conhecimento. Formação acadêmica geral: história, leis, ciência, textos e cultura erudita.<br><small>N1 Estudioso (+8) · N2 Conhecimento de Cidadela (+12) · N3 Sábio do Reino (+15)</small></dd>',
-        '<dt><strong>Estrategista</strong></dt><dd>+25 em Estratégia. Planejamento de operações, posicionamento, recursos e antecipação de respostas adversárias.<br><small>N1 Previsão de Falhas (+5) · N2 Mestre de Logística (+8) · N3 Grande Estrategista (+12)</small></dd>',
-        '<dt><strong>Heráldica e Genealogia</strong></dt><dd>+25 em Conhecimento Nobiliárquico. Casas, brasões, linhagens, alianças, precedentes familiares e legitimidade.<br><small>N1 Identificador de Selos (+5) · N2 Genealogista Real (+8) · N3 Mestre das Linhagens (+12)</small></dd>',
-        '<dt><strong>Cartografia e Rotas</strong></dt><dd>+25 em Navegação / Logística. Mapas, estradas, rotas de marcha, distâncias e planejamento de deslocamento.<br><small>N1 Guia de Estradas (+5) · N2 Cartógrafo de Guerra (+8) · N3 Olho de Mapa (+12)</small></dd>',
-        '<dt><strong>Alquimista</strong></dt><dd>+25 em Alquimia. Compostos, reagentes, óleos, fumaças, ácidos e processos químicos não venenosos.<br><small>N1 Mistura Volátil (+5) · N2 Manipulador de Reações (+8) · N3 Mestre Alquímico (+12)</small></dd>',
-        '<dt><strong>Arquitetura e Estruturas</strong></dt><dd>+25 em Engenharia. Construção, estabilidade, passagens, pontos frágeis e análise técnica de edificações.<br><small>N1 Olhar de Pedreiro (+5) · N2 Arquiteto de Brechas (+8) · N3 Mestre Construtor (+12)</small></dd>',
-        '<dt><strong>Idiomas</strong></dt><dd>+15 em Linguagem. Aprendizado e uso de línguas estrangeiras e dialetos relevantes.<br><small>N1 Dialeto Estrangeiro (+8) · N2 Mestre de Idiomas (+12) · N3 Voz do Mundo (+15)</small></dd>',
-        '<dt><strong>Contabilidade</strong></dt><dd>+25 em Gestão. Livros-caixa, custos, desvios, contratos financeiros e administração de recursos.<br><small>N1 Tesoureiro de Casa (+5) · N2 Auditor de Ouro (+8) · N3 Mestre da Moeda (+12)</small></dd>',
+        '<dt><strong>Investigador</strong></dt><dd><strong>+25</strong> em Investigação. Encontrar inconsistências, pistas documentais, detalhes suspeitos e relações entre evidências.<br><small>N1 Olho Clínico (<strong>+5</strong>) · N2 Detetive de Pergaminhos (<strong>+8</strong>) · N3 Erudição Investigativa (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Toxicologista</strong></dt><dd><strong>+25</strong> em Alquimia de Venenos. Identificar, preparar e compreender venenos, peçonhas e antídotos, conforme regras próprias de produção.<br><small>N1 Alquimia de Sombras (<strong>+5</strong>) · N2 Mestre Toxicologista (<strong>+8</strong>) · N3 Beijo da Viúva (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Fisionomista</strong></dt><dd><strong>+15</strong> em Reconhecimento. Reconhecer rostos, traços, disfarces simples e identidades já conhecidas.<br><small>N1 Reconhecimento Ágil (<strong>+8</strong>) · N2 Fisionomista de Corte (<strong>+12</strong>) · N3 Sentinela de Identidades (<strong>+15</strong>)</small></dd>',
+        '<dt><strong>Mente Analítica</strong></dt><dd><strong>+25</strong> em Lógica. Conectar fatos, testar coerência e desmontar contradições.<br><small>N1 Percepção de Fatos (<strong>+5</strong>) · N2 Raciocínio Frio (<strong>+8</strong>) · N3 Oráculo da Razão (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Erudição</strong></dt><dd><strong>+15</strong> em Conhecimento. Formação acadêmica geral: história, leis, ciência, textos e cultura erudita.<br><small>N1 Estudioso (<strong>+8</strong>) · N2 Conhecimento de Cidadela (<strong>+12</strong>) · N3 Sábio do Reino (<strong>+15</strong>)</small></dd>',
+        '<dt><strong>Estrategista</strong></dt><dd><strong>+25</strong> em Estratégia. Planejamento de operações, posicionamento, recursos e antecipação de respostas adversárias.<br><small>N1 Previsão de Falhas (<strong>+5</strong>) · N2 Mestre de Logística (<strong>+8</strong>) · N3 Grande Estrategista (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Heráldica e Genealogia</strong></dt><dd><strong>+25</strong> em Conhecimento Nobiliárquico. Casas, brasões, linhagens, alianças, precedentes familiares e legitimidade.<br><small>N1 Identificador de Selos (<strong>+5</strong>) · N2 Genealogista Real (<strong>+8</strong>) · N3 Mestre das Linhagens (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Cartografia e Rotas</strong></dt><dd><strong>+25</strong> em Navegação / Logística. Mapas, estradas, rotas de marcha, distâncias e planejamento de deslocamento.<br><small>N1 Guia de Estradas (<strong>+5</strong>) · N2 Cartógrafo de Guerra (<strong>+8</strong>) · N3 Olho de Mapa (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Alquimista</strong></dt><dd><strong>+25</strong> em Alquimia. Compostos, reagentes, óleos, fumaças, ácidos e processos químicos não venenosos.<br><small>N1 Mistura Volátil (<strong>+5</strong>) · N2 Manipulador de Reações (<strong>+8</strong>) · N3 Mestre Alquímico (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Arquitetura e Estruturas</strong></dt><dd><strong>+25</strong> em Engenharia. Construção, estabilidade, passagens, pontos frágeis e análise técnica de edificações.<br><small>N1 Olhar de Pedreiro (<strong>+5</strong>) · N2 Arquiteto de Brechas (<strong>+8</strong>) · N3 Mestre Construtor (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Idiomas</strong></dt><dd><strong>+15</strong> em Linguagem. Aprendizado e uso de línguas estrangeiras e dialetos relevantes.<br><small>N1 Dialeto Estrangeiro (<strong>+8</strong>) · N2 Mestre de Idiomas (<strong>+12</strong>) · N3 Voz do Mundo (<strong>+15</strong>)</small></dd>',
+        '<dt><strong>Contabilidade</strong></dt><dd><strong>+25</strong> em Gestão. Livros-caixa, custos, desvios, contratos financeiros e administração de recursos.<br><small>N1 Tesoureiro de Casa (<strong>+5</strong>) · N2 Auditor de Ouro (<strong>+8</strong>) · N3 Mestre da Moeda (<strong>+12</strong>)</small></dd>',
         '</dl></details>',
         '<details><summary>Sabedoria · 12 habilidades</summary><dl>',
-        '<dt><strong>Mente Inabalável</strong></dt><dd>+25 em Resistência Mental. Resistir a pressão psicológica, medo, provocação e tentativas de quebrar a concentração.<br><small>N1 Mente Firme (+5) · N2 Fortaleza de Espírito (+8) · N3 Insubjugável (+12)</small></dd>',
-        '<dt><strong>Atenção ao Ambiente</strong></dt><dd>+25 em Percepção. Ruídos, movimentos, alterações no cenário e sinais imediatos de perigo.<br><small>N1 Percepção Acústica (+5) · N2 Sentinela de Sombras (+8) · N3 Vigilância Total (+12)</small></dd>',
-        '<dt><strong>Leitura de Autoridade</strong></dt><dd>+25 em Intuição. Perceber hierarquias informais, liderança real e relações de poder.<br><small>N1 Olhar de Julgador (+5) · N2 Intuição de Poder (+8) · N3 Mestre das Hierarquias (+12)</small></dd>',
-        '<dt><strong>Olhar de Caçador</strong></dt><dd>+25 em Percepção Visual. Rastrear visualmente alvos, movimentos e detalhes em ambientes movimentados.<br><small>N1 Rastreador de Olhar (+5) · N2 Visão de Águia (+8) · N3 Predador do Horizonte (+12)</small></dd>',
-        '<dt><strong>Calma Treinada</strong></dt><dd>+25 em Resistência Mental. Manter controle sob caos, urgência, pânico e pressão intensa.<br><small>N1 Calma Sob Fogo (+5) · N2 Serenidade Marcial (+8) · N3 Frieza de General (+12)</small></dd>',
-        '<dt><strong>Vontade Própria</strong></dt><dd>+25 em Vontade. Resistir a coerção social, ordens abusivas, chantagem emocional e tentações contrárias aos próprios objetivos.<br><small>N1 Convicção Própria (+5) · N2 Espírito Independente (+8) · N3 Voz da Consciência (+12)</small></dd>',
-        '<dt><strong>Visão na Penumbra</strong></dt><dd>+15 em Percepção em Baixa Luz. Adaptação visual em ambientes escuros sem conceder visão sobrenatural.<br><small>N1 Visão de Crepúsculo (+8) · N2 Olho da Noite (+12) · N3 Senhor das Sombras (+15)</small></dd>',
-        '<dt><strong>Sentido de Trilha</strong></dt><dd>+15 em Percepção de Viagem. Identificar sinais de passagem, emboscada, alterações em estradas e terreno.<br><small>N1 Sentido de Trilhas (+8) · N2 Mateiro de Fronteira (+12) · N3 Instinto Selvagem (+15)</small></dd>',
-        '<dt><strong>Orientação</strong></dt><dd>+15 em Navegação Intuitiva. Manter direção por terreno, vento, estrelas e referências naturais.<br><small>N1 Bússola Humana (+8) · N2 Navegador de Estrelas (+12) · N3 Guia do Reino (+15)</small></dd>',
-        '<dt><strong>Boticário</strong></dt><dd>+25 em Cura / Ervas. Preparar unguentos, infusões e cuidados medicinais simples, conforme regras de medicina e produção.<br><small>N1 Mistura de Ervas (+5) · N2 Curandeiro de Campo (+8) · N3 Mestre de Unguentos (+12)</small></dd>',
-        '<dt><strong>Leitura do Ânimo</strong></dt><dd>+25 em Percepção Social. Perceber tensão, medo, descontentamento e mudanças coletivas de humor.<br><small>N1 Empatia Social (+5) · N2 Olhar de Pastor (+8) · N3 Leitor de Multidões (+12)</small></dd>',
-        '<dt><strong>Instinto de Guerra</strong></dt><dd>+25 em Tática. Ler o campo de batalha em tempo real, identificar pressão, fadiga e oportunidades táticas.<br><small>N1 Analista de Linhas (+5) · N2 Tático de Campo (+8) · N3 Olho de General (+12)</small></dd>',
+        '<dt><strong>Mente Inabalável</strong></dt><dd><strong>+25</strong> em Resistência Mental. Resistir a pressão psicológica, medo, provocação e tentativas de quebrar a concentração.<br><small>N1 Mente Firme (<strong>+5</strong>) · N2 Fortaleza de Espírito (<strong>+8</strong>) · N3 Insubjugável (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Atenção ao Ambiente</strong></dt><dd><strong>+25</strong> em Percepção. Ruídos, movimentos, alterações no cenário e sinais imediatos de perigo.<br><small>N1 Percepção Acústica (<strong>+5</strong>) · N2 Sentinela de Sombras (<strong>+8</strong>) · N3 Vigilância Total (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Leitura de Autoridade</strong></dt><dd><strong>+25</strong> em Intuição. Perceber hierarquias informais, liderança real e relações de poder.<br><small>N1 Olhar de Julgador (<strong>+5</strong>) · N2 Intuição de Poder (<strong>+8</strong>) · N3 Mestre das Hierarquias (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Olhar de Caçador</strong></dt><dd><strong>+25</strong> em Percepção Visual. Rastrear visualmente alvos, movimentos e detalhes em ambientes movimentados.<br><small>N1 Rastreador de Olhar (<strong>+5</strong>) · N2 Visão de Águia (<strong>+8</strong>) · N3 Predador do Horizonte (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Calma Treinada</strong></dt><dd><strong>+25</strong> em Resistência Mental. Manter controle sob caos, urgência, pânico e pressão intensa.<br><small>N1 Calma Sob Fogo (<strong>+5</strong>) · N2 Serenidade Marcial (<strong>+8</strong>) · N3 Frieza de General (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Vontade Própria</strong></dt><dd><strong>+25</strong> em Vontade. Resistir a coerção social, ordens abusivas, chantagem emocional e tentações contrárias aos próprios objetivos.<br><small>N1 Convicção Própria (<strong>+5</strong>) · N2 Espírito Independente (<strong>+8</strong>) · N3 Voz da Consciência (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Visão na Penumbra</strong></dt><dd><strong>+15</strong> em Percepção em Baixa Luz. Adaptação visual em ambientes escuros sem conceder visão sobrenatural.<br><small>N1 Visão de Crepúsculo (<strong>+8</strong>) · N2 Olho da Noite (<strong>+12</strong>) · N3 Senhor das Sombras (<strong>+15</strong>)</small></dd>',
+        '<dt><strong>Sentido de Trilha</strong></dt><dd><strong>+15</strong> em Percepção de Viagem. Identificar sinais de passagem, emboscada, alterações em estradas e terreno.<br><small>N1 Sentido de Trilhas (<strong>+8</strong>) · N2 Mateiro de Fronteira (<strong>+12</strong>) · N3 Instinto Selvagem (<strong>+15</strong>)</small></dd>',
+        '<dt><strong>Orientação</strong></dt><dd><strong>+15</strong> em Navegação Intuitiva. Manter direção por terreno, vento, estrelas e referências naturais.<br><small>N1 Bússola Humana (<strong>+8</strong>) · N2 Navegador de Estrelas (<strong>+12</strong>) · N3 Guia do Reino (<strong>+15</strong>)</small></dd>',
+        '<dt><strong>Boticário</strong></dt><dd><strong>+25</strong> em Cura / Ervas. Preparar unguentos, infusões e cuidados medicinais simples, conforme regras de medicina e produção.<br><small>N1 Mistura de Ervas (<strong>+5</strong>) · N2 Curandeiro de Campo (<strong>+8</strong>) · N3 Mestre de Unguentos (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Leitura do Ânimo</strong></dt><dd><strong>+25</strong> em Percepção Social. Perceber tensão, medo, descontentamento e mudanças coletivas de humor.<br><small>N1 Empatia Social (<strong>+5</strong>) · N2 Olhar de Pastor (<strong>+8</strong>) · N3 Leitor de Multidões (<strong>+12</strong>)</small></dd>',
+        '<dt><strong>Instinto de Guerra</strong></dt><dd><strong>+25</strong> em Tática. Ler o campo de batalha em tempo real, identificar pressão, fadiga e oportunidades táticas.<br><small>N1 Analista de Linhas (<strong>+5</strong>) · N2 Tático de Campo (<strong>+8</strong>) · N3 Olho de General (<strong>+12</strong>)</small></dd>',
         '</dl></details>',
       ].join(''),
     },
@@ -205,17 +183,17 @@
         '<p>Calcule a receita base com <strong>RIQ × 2.000</strong>. Aplique o modificador de Lei à arrecadação bruta uma vez, antes das despesas. A Casa deve ao suserano 20% da arrecadação base. A Coroa é isenta desse pagamento. Registre os tributos recebidos, as despesas e o saldo do tesouro.</p>',
         '<p>Duas semanas negativas levam à perda de 5 INF por semana de endividamento. Durante um bloqueio naval, três dias OFF consecutivos no ciclo semanal bastam para reduzir em 20% a arrecadação base da Casa bloqueada naquele fechamento.</p>',
         '<table><caption>Custos de Defesa e efeito de Lei por faixa</caption><thead><tr><th scope="col">Pontos no atributo</th><th scope="col">Manutenção semanal de DEF</th><th scope="col">Efeito de LEI na arrecadação</th></tr></thead><tbody>',
-        '<tr><th scope="row">0–10</th><td>150 dragões</td><td>−30%</td></tr>',
-        '<tr><th scope="row">11–30</th><td>400 dragões</td><td>−15%</td></tr>',
+        '<tr><th scope="row">0–10</th><td>150 dragões</td><td><strong>−30%</strong></td></tr>',
+        '<tr><th scope="row">11–30</th><td>400 dragões</td><td><strong>−15%</strong></td></tr>',
         '<tr><th scope="row">31–50</th><td>1.000 dragões</td><td>0%</td></tr>',
-        '<tr><th scope="row">51–70</th><td>2.500 dragões</td><td>+5%</td></tr>',
-        '<tr><th scope="row">71–90</th><td>6.000 dragões</td><td>+10%</td></tr>',
-        '<tr><th scope="row">91–100</th><td>12.000 dragões</td><td>+15%</td></tr>',
+        '<tr><th scope="row">51–70</th><td>2.500 dragões</td><td><strong>+5%</strong></td></tr>',
+        '<tr><th scope="row">71–90</th><td>6.000 dragões</td><td><strong>+10%</strong></td></tr>',
+        '<tr><th scope="row">91–100</th><td>12.000 dragões</td><td><strong>+15%</strong></td></tr>',
         '</tbody></table>',
         '<p>Consulte cada atributo separadamente. Uma Casa com DEF 40 e LEI 55 paga 1.000 dragões pela defesa e acrescenta 5% à arrecadação bruta.</p>',
         '<h3>Investimentos da semana</h3>',
         '<p>A Casa pode investir até dois pontos por semana, no mesmo atributo ou em dois atributos diferentes, conforme os custos da faixa e a validação da administração. Influência e Terras ficam fora da compra por investimento semanal.</p>',
-        '<table><caption>Custo de +1 ponto, em dragões de ouro, conforme a faixa alcançada</caption><thead><tr><th>Faixa</th><th>DEF</th><th>LEI</th><th>POD</th><th>POP</th><th>RIQ</th></tr></thead><tbody>',
+        '<table><caption>Custo de <strong>+1</strong> ponto, em dragões de ouro, conforme a faixa alcançada</caption><thead><tr><th>Faixa</th><th>DEF</th><th>LEI</th><th>POD</th><th>POP</th><th>RIQ</th></tr></thead><tbody>',
         '<tr><th>0–10</th><td>2.000</td><td>1.000</td><td>2.000</td><td>1.000</td><td>5.000</td></tr>',
         '<tr><th>11–30</th><td>4.000</td><td>2.000</td><td>4.000</td><td>2.000</td><td>10.000</td></tr>',
         '<tr><th>31–50</th><td>7.000</td><td>4.000</td><td>6.000</td><td>4.000</td><td>15.000</td></tr>',
@@ -238,7 +216,7 @@
         '<tr><th scope="row">Transporte</th><td>Até 200 soldados embarcados além da tripulação</td></tr>',
         '<tr><th scope="row">Bloqueio</th><td>Mais 100 dragões por dia OFF desde o primeiro dia</td></tr>',
         '</tbody></table>',
-        '<details><summary>Exemplo de ficha com 300 pontos</summary><p>Uma Casa da Campina distribui DEF 40, INF 35, LEI 45, POD 35, POP 40, RIQ 45 e TER 60. Seus 400.000 habitantes permitem até 40.000 recrutados pelo limite populacional. Com POD 35, o teto efetivo é de 35.000 soldados.</p><p>A Casa arrecada 90.000 dragões de ouro de base por semana. Se deve tributo ao suserano, o valor é de 18.000 dragões. Uma fortificação de DEF 40 dispõe de 40 PV estruturais e soma +20 na defesa. A produção e o consumo desta mesma ficha aparecem no exemplo da Campina em Produção e Comércio.</p></details>',
+        '<details><summary>Exemplo de ficha com 300 pontos</summary><p>Uma Casa da Campina distribui DEF 40, INF 35, LEI 45, POD 35, POP 40, RIQ 45 e TER 60. Seus 400.000 habitantes permitem até 40.000 recrutados pelo limite populacional. Com POD 35, o teto efetivo é de 35.000 soldados.</p><p>A Casa arrecada 90.000 dragões de ouro de base por semana. Se deve tributo ao suserano, o valor é de 18.000 dragões. Uma fortificação de DEF 40 dispõe de 40 PV estruturais e soma <strong>+20</strong> na defesa. A produção e o consumo desta mesma ficha aparecem no exemplo da Campina em Produção e Comércio.</p></details>',
       ].join(''),
     },
 
@@ -266,9 +244,9 @@
         '<h3>Consumo e escassez</h3>',
         '<p>O consumo usa os <strong>pontos de POP</strong> da ficha. A Casa começa com estoque suficiente para um mês de consumo. Registre o saldo de cada recurso separadamente.</p>',
         '<table><thead><tr><th scope="col">Recurso</th><th scope="col">Consumo mensal</th><th scope="col">Consequência da falta</th></tr></thead><tbody>',
-        '<tr><th scope="row">Alimentos</th><td>POP × 100 UR</td><td>−2 POP e −2 LEI</td></tr>',
-        '<tr><th scope="row">Madeira</th><td>POP × 50 UR</td><td>−1 DEF</td></tr>',
-        '<tr><th scope="row">Tecidos</th><td>POP × 25 UR</td><td>−1 LEI</td></tr>',
+        '<tr><th scope="row">Alimentos</th><td>POP × 100 UR</td><td><strong>−2</strong> POP e <strong>−2</strong> LEI</td></tr>',
+        '<tr><th scope="row">Madeira</th><td>POP × 50 UR</td><td><strong>−1</strong> DEF</td></tr>',
+        '<tr><th scope="row">Tecidos</th><td>POP × 25 UR</td><td><strong>−1</strong> LEI</td></tr>',
         '<tr><th scope="row">Pedra, metais e luxo</th><td>Sem consumo populacional ordinário</td><td>—</td></tr>',
         '</tbody></table>',
         '<h3>Como fechar o mês</h3>',
@@ -317,9 +295,9 @@
         '<h3>Estações de Westeros</h3>',
         '<p>A cada quatro semanas OFF, uma rolagem de <strong>1d100</strong> determina a estação em todo o continente. A ambientação acompanha a região. O mesmo inverno pode trazer nevascas no Norte e frio mais brando em Dorne.</p>',
         '<table><thead><tr><th>Rolagem</th><th>Estação</th><th>Colheitas</th><th>Viagens</th></tr></thead><tbody>',
-        '<tr><td>01–15</td><td>Inverno</td><td>−50%</td><td>+50% de duração</td></tr>',
-        '<tr><td>16–32</td><td>Primavera</td><td>+50%</td><td>Duração normal</td></tr>',
-        '<tr><td>33–50</td><td>Outono</td><td>−15%</td><td>Duração normal</td></tr>',
+        '<tr><td>01–15</td><td>Inverno</td><td><strong>−50%</strong></td><td><strong>+50%</strong> de duração</td></tr>',
+        '<tr><td>16–32</td><td>Primavera</td><td><strong>+50%</strong></td><td>Duração normal</td></tr>',
+        '<tr><td>33–50</td><td>Outono</td><td><strong>−15%</strong></td><td>Duração normal</td></tr>',
         '<tr><td>51–100</td><td>Verão</td><td>Produção normal</td><td>Duração normal</td></tr>',
         '</tbody></table>',
         '<p>As colheitas rendem <strong>50% a menos no inverno</strong> e <strong>50% a mais na primavera</strong>. Por exemplo, uma colheita-base de 2.000 unidades rende 1.000 no inverno ou 3.000 na primavera. Aplique o efeito na produção e só então compare o resultado ao consumo da população.</p>',
@@ -342,7 +320,7 @@
       related: ['habilidades', 'guerras', 'casas', 'tempo'],
       journey: 'batalha',
       html: [
-        '<h3>Os dez dragões de 212 d.C.</h3>',
+        '<h3>Os dez dragões</h3>',
         '<p>Os dragões antigos estão dispersos. A reivindicação de cada fera pelos personagens define quais Casas terão cavaleiros e como as forças se distribuirão durante a rebelião.</p>',
         '<section class="atlas-dragon-gallery" aria-label="Bestiário ilustrado">',
         '<div class="atlas-dragon-choices" role="group" aria-label="Escolher dragão">',
@@ -360,7 +338,7 @@
         '<figure class="atlas-dragon-figure">',
         '<a class="atlas-dragon-zoom" href="/bestiario/vermithor.webp" target="_blank" rel="noopener" aria-label="Ampliar a arte de Vermithor em nova aba">',
         '<img class="atlas-dragon-art" src="/bestiario/vermithor.webp" alt="Vermithor de escamas bronzeadas e asas abertas, levantando poeira sobre as rochas.">',
-        `<span class="atlas-dragon-zoom-label">Ampliar arte ${iconSvg('external')}</span>`,
+        '<span class="atlas-dragon-zoom-label">Ampliar arte</span>',
         '</a>',
         '<figcaption class="atlas-dragon-caption" aria-live="polite">',
         '<div><small class="atlas-dragon-size"></small><strong class="atlas-dragon-name">Vermithor</strong></div>',
@@ -369,36 +347,36 @@
         '</figure>',
         '</section>',
         '<table class="atlas-dragon-table"><caption>Ficha de combate por dragão</caption><thead><tr><th>Dragão</th><th>Porte</th><th>PV</th><th>Ataque</th><th>Defesa ou esquiva</th></tr></thead><tbody>',
-        '<tr><th>Vermithor</th><td>Ancião Colossal</td><td>250</td><td>+40</td><td>+40 Defesa</td></tr>',
-        '<tr><th>Silverwing</th><td>Anciã Colossal</td><td>250</td><td>+35</td><td>+35 Defesa</td></tr>',
-        '<tr><th>Dreamfyre</th><td>Anciã Colossal</td><td>250</td><td>+30</td><td>+34 Esquiva</td></tr>',
-        '<tr><th>Syrax</th><td>Antiga Gigante</td><td>200</td><td>+25</td><td>+28 Defesa</td></tr>',
-        '<tr><th>Tessarion</th><td>Antiga Gigante</td><td>200</td><td>+28</td><td>+29 Esquiva</td></tr>',
-        '<tr><th>Seasmoke</th><td>Antigo Gigante</td><td>200</td><td>+32</td><td>+35 Esquiva</td></tr>',
-        '<tr><th>Moondancer</th><td>Adulta Grande</td><td>150</td><td>+22</td><td>+24 Esquiva</td></tr>',
-        '<tr><th>Morghul</th><td>Adulto Grande</td><td>150</td><td>+26</td><td>+27 Defesa</td></tr>',
-        '<tr><th>Shrykos</th><td>Adulta Grande</td><td>150</td><td>+20</td><td>+22 Defesa</td></tr>',
-        '<tr><th>Morning</th><td>Adulta Grande</td><td>150</td><td>+18</td><td>+20 Esquiva</td></tr>',
+        '<tr><th>Vermithor</th><td>Ancião Colossal</td><td>250</td><td><strong>+40</strong></td><td><strong>+40</strong> Defesa</td></tr>',
+        '<tr><th>Silverwing</th><td>Anciã Colossal</td><td>250</td><td><strong>+35</strong></td><td><strong>+35</strong> Defesa</td></tr>',
+        '<tr><th>Dreamfyre</th><td>Anciã Colossal</td><td>250</td><td><strong>+30</strong></td><td><strong>+34</strong> Esquiva</td></tr>',
+        '<tr><th>Syrax</th><td>Antiga Gigante</td><td>200</td><td><strong>+25</strong></td><td><strong>+28</strong> Defesa</td></tr>',
+        '<tr><th>Tessarion</th><td>Antiga Gigante</td><td>200</td><td><strong>+28</strong></td><td><strong>+29</strong> Esquiva</td></tr>',
+        '<tr><th>Seasmoke</th><td>Antigo Gigante</td><td>200</td><td><strong>+32</strong></td><td><strong>+35</strong> Esquiva</td></tr>',
+        '<tr><th>Moondancer</th><td>Adulta Grande</td><td>150</td><td><strong>+22</strong></td><td><strong>+24</strong> Esquiva</td></tr>',
+        '<tr><th>Morghul</th><td>Adulto Grande</td><td>150</td><td><strong>+26</strong></td><td><strong>+27</strong> Defesa</td></tr>',
+        '<tr><th>Shrykos</th><td>Adulta Grande</td><td>150</td><td><strong>+20</strong></td><td><strong>+22</strong> Defesa</td></tr>',
+        '<tr><th>Morning</th><td>Adulta Grande</td><td>150</td><td><strong>+18</strong></td><td><strong>+20</strong> Esquiva</td></tr>',
         '</tbody></table>',
         '<h3>Doma e reivindicação</h3>',
-        '<p>O personagem precisa ter sangue valiriano. São elegíveis os Targaryen, os Blackfyre, os Velaryon e os bastardos Targaryen. O teste usa <strong>1d20</strong>. Cada cena de aproximação rende +1, até três cenas, com uma por dia.</p>',
+        '<p>O personagem precisa ter sangue valiriano. São elegíveis os Targaryen, os Blackfyre, os Velaryon e os bastardos Targaryen. O teste usa <strong>1d20</strong>. Cada cena de aproximação rende <strong>+1</strong>, até três cenas, com uma por dia.</p>',
         '<p>Antes de rolar, confirme com a moderação a dificuldade individual da fera e o bônus ou a penalidade de linhagem. Os registros consultados divergem nos modificadores de Targaryen, Blackfyre, bastardos e Velaryon.</p>',
         '<table><thead><tr><th>Tentativa</th><th>Rolagem</th><th>Consequência da falha</th></tr></thead><tbody>',
         '<tr><th>Primeira</th><td>Teste com os bônus aplicáveis</td><td>O personagem pode tentar novamente e sai ileso.</td></tr>',
-        '<tr><th>Segunda</th><td>Teste com penalidade de −3</td><td>Resta a terceira tentativa.</td></tr>',
-        '<tr><th>Terceira</th><td>Teste com penalidade de −3</td><td>O personagem corre risco de morte.</td></tr>',
+        '<tr><th>Segunda</th><td>Teste com penalidade de <strong>−3</strong></td><td>Resta a terceira tentativa.</td></tr>',
+        '<tr><th>Terceira</th><td>Teste com penalidade de <strong>−3</strong></td><td>O personagem corre risco de morte.</td></tr>',
         '</tbody></table>',
         '<h3>Duelo entre dragões</h3>',
         '<ol><li>Cada dragão rola <strong>1d10 puro</strong> para iniciativa. Quem obtiver o maior resultado começa. Em caso de empate, repita a rolagem. Uma rodada de duelo compreende as duas cenas, A e B.</li>',
-        '<li>O atacante rola <strong>1d100 + Ataque natural</strong>. Cavaleiro de Dragões acrescenta +10 quando aplicável. O defensor rola <strong>1d100 + Defesa ou Esquiva natural</strong>, conforme sua ficha. Dragão Belicoso acrescenta +10 quando aplicável.</li>',
+        '<li>O atacante rola <strong>1d100 + Ataque natural</strong>. Cavaleiro de Dragões acrescenta <strong>+10</strong> quando aplicável. O defensor rola <strong>1d100 + Defesa ou Esquiva natural</strong>, conforme sua ficha. Dragão Belicoso acrescenta <strong>+10</strong> quando aplicável.</li>',
         '<li>Se o ataque superar a defesa, o alvo perde PV iguais à diferença entre os totais. O empate favorece o defensor.</li>',
         '<li>Depois de resolver o dano, cada dragão em voo perde <strong>5 PV por rodada</strong> por desgaste.</li></ol>',
         '<p><strong>Exemplo.</strong> Morghul rola 68 e soma 26 de Ataque, totalizando 94. Tessarion rola 55 e soma 29 de Esquiva, totalizando 84. Tessarion perde 10 PV pelo ataque. Se ambos terminarem a rodada em voo, cada um perde mais 5 PV por desgaste.</p>',
         '<details><summary>Fuga e combate com vários dragões</summary>',
-        '<p>Fugir ocupa a ação de ataque. Quem foge usa 1d100 + Defesa ou Esquiva, com +10 de Dragão Belicoso se aplicável. Quem persegue usa 1d100 + Ataque, com +10 de Cavaleiro de Dragões se aplicável. Um total igual ou superior ao do perseguidor permite escapar. Uma falha causa dano pela diferença.</p>',
+        '<p>Fugir ocupa a ação de ataque. Quem foge usa <strong>1d100 + Defesa ou Esquiva</strong>, com <strong>+10</strong> de Dragão Belicoso se aplicável. Quem persegue usa <strong>1d100 + Ataque</strong>, com <strong>+10</strong> de Cavaleiro de Dragões se aplicável. Um total igual ou superior ao do perseguidor permite escapar. Uma falha causa dano pela diferença.</p>',
         '<p>Quando há vários dragões, cada um rola sua própria iniciativa e decide individualmente se vai fugir. Resolva cada oposição à fuga separadamente. Cada dragão pode defender-se de todos os ataques recebidos. A superioridade numérica, por si só, não acrescenta bônus à rolagem.</p></details>',
         '<h3>Balistas</h3>',
-        '<p>A iniciativa usa 1d10 puro. O maior resultado começa e empates pedem nova rolagem. Cada balista realiza um disparo por rodada. O equipamento usa 1d100 sem modificador próprio. Some o bônus individual do operador. Caçador de Dragões alcança +50 no nível 3 e vale para o humano operando a artilharia. O dragão faz uma defesa separada contra cada disparo. Várias balistas podem escolher o mesmo alvo.</p>',
+        '<p>A iniciativa usa <strong>1d10 puro</strong>. O maior resultado começa e empates pedem nova rolagem. Cada balista realiza um disparo por rodada. O equipamento usa <strong>1d100</strong> sem modificador próprio. Some o bônus individual do operador. Caçador de Dragões alcança <strong>+50</strong> no nível 3 e vale para o humano operando a artilharia. O dragão faz uma defesa separada contra cada disparo. Várias balistas podem escolher o mesmo alvo.</p>',
         '<p>Um dragão pode dedicar sua ação ofensiva a destruir uma balista. Precisa atingir total de ataque <strong>70 ou superior</strong> e pode destruir até uma por rodada. Para fugir, enfrenta uma oposição por balista que ainda possa disparar e precisa vencer todas as oposições. A tentativa de impedir a retirada consome o disparo da rodada. Cada ataque que superar a fuga causa dano pela diferença e impede a retirada. Se nenhuma balista puder disparar, a retirada é livre. Cada navio comporta até uma balista naval, com as mesmas regras.</p>',
         '<h3>Dragões na guerra</h3>',
         '<p>Cada dragão atua como unidade independente e tem uma ação ofensiva por rodada. Resolva as ações dos dragões e da artilharia antes da rodada de combate convencional. O porte determina o efeito da ação contra o alvo escolhido.</p>',
@@ -408,13 +386,13 @@
         '<tr><th>Adulto Grande</th><td>Ataque total × 3</td><td>Diferença × 1</td></tr>',
         '</tbody></table>',
         '<details open><summary>Contra exércitos e guarnições</summary>',
-        '<p>Role 1d100 + Ataque natural + bônus aplicáveis e multiplique o total pelo coeficiente do porte. As tropas sofrem as baixas diretamente, até o limite do contingente disponível. Uma guarnição protegida sofre 50% das baixas. Quando a estrutura chega a 0 PV, passa a sofrer 100%.</p>',
-        '<p>As tropas convencionais só podem atacar um dragão que tenha pousado a 0 PV por desgaste. Nesse caso, ambos os lados rolam 1d100 puro. Um resultado superior das tropas mata o dragão.</p></details>',
+        '<p>Role <strong>1d100 + Ataque natural + bônus aplicáveis</strong> e multiplique o total pelo coeficiente do porte. As tropas sofrem as baixas diretamente, até o limite do contingente disponível. Uma guarnição protegida sofre 50% das baixas. Quando a estrutura chega a 0 PV, passa a sofrer 100%.</p>',
+        '<p>As tropas convencionais só podem atacar um dragão que tenha pousado a 0 PV por desgaste. Nesse caso, ambos os lados rolam <strong>1d100 puro</strong>. Um resultado superior das tropas mata o dragão.</p></details>',
         '<details><summary>Contra fortificações</summary>',
-        '<p>O dragão rola 1d100 + Ataque natural + bônus aplicáveis. A fortificação rola 1d100 + metade da Defesa da Casa (DEF ÷ 2). Se o ataque superar a defesa, multiplique a diferença pelo coeficiente estrutural do porte. O empate favorece a fortificação.</p>',
+        '<p>O dragão rola <strong>1d100 + Ataque natural + bônus aplicáveis</strong>. A fortificação rola <strong>1d100 + metade da Defesa da Casa (DEF ÷ 2)</strong>. Se o ataque superar a defesa, multiplique a diferença pelo coeficiente estrutural do porte. O empate favorece a fortificação.</p>',
         '<p>A estrutura começa com PV iguais à DEF. A 0 PV, a fortificação é rompida. Ao fim da guerra, cada 4 PV estruturais perdidos custam 1 ponto permanente de DEF à Casa.</p></details>',
         '<details><summary>Contra frotas</summary>',
-        '<p>Role 1d100 + Ataque natural + bônus aplicáveis. Localize o maior limiar alcançado na linha do dragão. Cada navio destruído perde 100 marinheiros e até 200 soldados que estiverem embarcados.</p>',
+        '<p>Role <strong>1d100 + Ataque natural + bônus aplicáveis</strong>. Localize o maior limiar alcançado na linha do dragão. Cada navio destruído perde 100 marinheiros e até 200 soldados que estiverem embarcados.</p>',
         '<table><caption>Total mínimo para destruir navios na rodada</caption><thead><tr><th>Porte</th><th>1 navio</th><th>2 navios</th><th>3 navios</th><th>4 navios</th></tr></thead><tbody>',
         '<tr><th>Ancião Colossal</th><td>50</td><td>80</td><td>110</td><td>140</td></tr>',
         '<tr><th>Antigo Gigante</th><td>50</td><td>90</td><td>130</td><td>—</td></tr>',
@@ -424,7 +402,7 @@
         '<h3>Derrota e recuperação</h3>',
         '<table><thead><tr><th>O que reduziu os PV a zero?</th><th>Resultado</th></tr></thead><tbody>',
         '<tr><th>Dano de combate</th><td>O dragão morre.</td></tr>',
-        '<tr><th>Desgaste do voo</th><td>O dragão faz pouso forçado. Só pode defender-se, com 1d100 puro. Qualquer dano recebido nessa condição é fatal.</td></tr>',
+        '<tr><th>Desgaste do voo</th><td>O dragão faz pouso forçado. Só pode defender-se, com <strong>1d100 puro</strong>. Qualquer dano recebido nessa condição é fatal.</td></tr>',
         '</tbody></table>',
         '<p>A morte do cavaleiro rompe o vínculo com o dragão. Para um dragão vivo, cada <strong>30 minutos OFF em repouso</strong> recuperam até 10 PV de desgaste e até 10 PV de ferimentos, simultaneamente, respeitando as perdas de cada tipo e o limite da ficha. Voo, viagem e combate interrompem o repouso. Com PV positivos, o dragão já pode retornar.</p>',
         '<p><strong>Exemplo.</strong> Se faltam 15 PV por desgaste e 6 por ferimentos, os primeiros 30 minutos OFF de repouso recuperam 10 de desgaste e os 6 de ferimentos. Restam 5 de desgaste para o próximo período.</p>',
@@ -446,22 +424,22 @@
         '<h3>Uma rodada em terra</h3>',
         '<p>Quando há dragões ou artilharia, resolva suas ações antes do confronto convencional e atualize as forças que ainda podem lutar. Cada lado então rola <strong>1d100</strong> e soma os modificadores aplicáveis. Compare os contingentes disponíveis para identificar a faixa de superioridade.</p>',
         '<table><thead><tr><th>Razão entre a força maior e a menor</th><th>Bônus da força maior</th></tr></thead><tbody>',
-        '<tr><td>Menos de 1,5 vez</td><td>+0</td></tr>',
-        '<tr><td>A partir de 1,5 vez</td><td>+10</td></tr>',
-        '<tr><td>A partir de 2 vezes</td><td>+20</td></tr>',
-        '<tr><td>A partir de 3 vezes</td><td>+30</td></tr>',
+        '<tr><td>Menos de 1,5 vez</td><td><strong>+0</strong></td></tr>',
+        '<tr><td>A partir de 1,5 vez</td><td><strong>+10</strong></td></tr>',
+        '<tr><td>A partir de 2 vezes</td><td><strong>+20</strong></td></tr>',
+        '<tr><td>A partir de 3 vezes</td><td><strong>+30</strong></td></tr>',
         '</tbody></table>',
-        '<p>Use o maior bônus numérico alcançado. A administração pode conceder +10 por vantagem tática, como terreno favorável ou surpresa. Esse bônus se aplica uma única vez. Habilidades pertinentes entram conforme a ficha, sem duplicar bônus de comando. Em posição fortificada, acrescente o bônus defensivo de DEF ÷ 2.</p>',
+        '<p>Use o maior bônus numérico alcançado. A administração pode conceder <strong>+10</strong> por vantagem tática, como terreno favorável ou surpresa. Esse bônus se aplica uma única vez. Habilidades pertinentes entram conforme a ficha, sem duplicar bônus de comando. Em posição fortificada, acrescente o bônus defensivo de <strong>DEF ÷ 2</strong>.</p>',
         '<table><thead><tr><th>Resultado</th><th>Consequência</th></tr></thead><tbody>',
         '<tr><td>Vencedor da rodada</td><td>Perde 5% de seu efetivo.</td></tr>',
         '<tr><td>Perdedor da rodada</td><td>Perde 10% de seu efetivo.</td></tr>',
         '<tr><td>Retirada voluntária</td><td>Perde 5% dos soldados restantes.</td></tr>',
         '</tbody></table>',
         '<p>O combate terrestre termina quando um lado perde 50% de seu efetivo inicial, recua ou se rende.</p>',
-        '<details><summary>Exemplo de uma rodada terrestre</summary><p>Uma Casa entra na rodada com 3.000 soldados contra 2.000. Tem exatamente 1,5 vez a força adversária e recebe +10. Os totais ficam em 72 contra 65. A vencedora perde 150 soldados (5% de 3.000), e a derrotada perde 200 (10% de 2.000). Restam 2.850 contra 1.800 para a rodada seguinte.</p></details>',
+        '<details><summary>Exemplo de uma rodada terrestre</summary><p>Uma Casa entra na rodada com 3.000 soldados contra 2.000. Tem exatamente 1,5 vez a força adversária e recebe <strong>+10</strong>. Os totais ficam em 72 contra 65. A vencedora perde 150 soldados (5% de 3.000), e a derrotada perde 200 (10% de 2.000). Restam 2.850 contra 1.800 para a rodada seguinte.</p></details>',
         '<h3>Fortificações e cercos</h3>',
         '<p>Os PV estruturais iniciais correspondem à DEF da Casa. Durante um cerco, o bônus defensivo sofre redução de 10 por dia OFF até chegar a zero. O dano estrutural de um ataque é registrado à parte. Quando os PV chegam a zero, há uma brecha. Ao fim da guerra, a Casa perde permanentemente 1 ponto de DEF para cada 4 PV estruturais perdidos.</p>',
-        '<p>Uma fortificação com DEF 40 começa com 40 PV estruturais e concede +20 à defesa. Se perder 12 PV por dano, a perda permanente será de 3 DEF ao fim da guerra.</p>',
+        '<p>Uma fortificação com DEF 40 começa com 40 PV estruturais e concede <strong>+20</strong> à defesa. Se perder 12 PV por dano, a perda permanente será de 3 DEF ao fim da guerra.</p>',
         '<h3>Batalhas navais</h3>',
         '<p>Cada frota rola <strong>1d100 por rodada</strong>. Conte os navios para determinar a superioridade numérica. A frota vencedora perde 5% dos navios e a perdedora, 10%. Arredonde as perdas para cima. Se a vencedora tinha um único navio, ele permanece em serviço.</p>',
         '<p>Cada navio mobilizado exige 100 marinheiros e pode transportar até 200 soldados. Um navio custa 10.000 dragões e tem manutenção semanal de 500 dragões. Quando um dragão destrói um navio mobilizado, a Casa perde seus 100 marinheiros e os soldados que estiverem a bordo, até o limite de transporte. A balista naval ocupa no máximo uma posição por navio e segue a regra de balista contra dragão.</p>',
@@ -481,7 +459,6 @@
   const JOURNEYS = {
     semana: {
       title: 'Fechar a semana',
-      icon: 'tempo',
       description: 'Do calendário aos registros de XP e da Casa.',
       steps: [
         ['tempo', 'Sete dias OFF encerram um mês ON. A estação segue o ciclo de quatro semanas OFF.'],
@@ -493,7 +470,6 @@
     },
     recursos: {
       title: 'Abastecer uma Casa',
-      icon: 'producao',
       description: 'Das terras e da estação ao saldo de recursos.',
       steps: [
         ['casas', 'Terras determina a capacidade produtiva. População define quantas unidades a Casa consome.'],
@@ -503,7 +479,6 @@
     },
     batalha: {
       title: 'Conduzir uma batalha',
-      icon: 'guerras',
       description: 'Da mobilização às perdas de uma rodada.',
       steps: [
         ['casas', 'Confira o contingente recrutado e reserve cinco dias OFF para a mobilização.'],
@@ -516,12 +491,10 @@
   };
 
   const TABS = [
-    { id: 'inicio', label: 'Visão geral', icon: 'compass' },
-    ...MODULE_ORDER.map((id) => ({ id, label: MODULES[id].shortLabel, icon: id })),
-    { id: 'conexoes', label: 'Conexões', icon: 'links' },
+    { id: 'inicio', label: 'Visão geral' },
+    ...MODULE_ORDER.map((id) => ({ id, label: MODULES[id].shortLabel })),
+    { id: 'conexoes', label: 'Conexões' },
   ];
-
-  const CATEGORIES = ['Todos', 'Personagem', 'Domínios', 'Conflito', 'Campanha'];
 
   const REGION_COEFFS = [
     { name: 'Terras da Coroa', values: [100, 100, 50, 50, 150, 100] },
@@ -600,55 +573,21 @@
     return entries;
   }
 
-  function renderOverviewHtml(activeCategory) {
+  function renderOverviewHtml() {
     return `
       <section class="atlas-overview">
-        <div class="atlas-hero-panel">
-          <div class="atlas-eyebrow">${iconSvg('compass')} Westeros · 212 d.C.</div>
-          <h2>Atlas dos Sistemas</h2>
-          <p class="atlas-lede">Um guia completo para jogar Dragon’s Legacy. Explore as regras em cada aba e veja como elas se conectam na mesa de jogo.</p>
-        </div>
-
-        <div class="atlas-section">
-          <div class="atlas-section-head">
-            <div>
-              <div class="atlas-eyebrow">Guia de consulta</div>
-              <h3>Os sete sistemas</h3>
-            </div>
-            <div class="atlas-filters" role="group" aria-label="Filtrar sistemas por área">
-              ${CATEGORIES.map(
-                (cat) => `
-                  <button
-                    type="button"
-                    class="atlas-filter-btn${cat === activeCategory ? ' is-selected' : ''}"
-                    data-atlas-filter="${escapeHtml(cat)}"
-                    aria-pressed="${String(cat === activeCategory)}"
-                  >${escapeHtml(cat)}</button>
-                `,
-              ).join('')}
-            </div>
-          </div>
+        <div class="atlas-section is-first">
+          <div class="atlas-eyebrow">Guia de consulta</div>
+          <h3>Os sete sistemas</h3>
 
           <div class="atlas-cards-grid">
             ${MODULE_ORDER.map((id) => {
               const mod = MODULES[id];
-              const hidden = activeCategory !== 'Todos' && mod.category !== activeCategory;
               return `
-                <button
-                  type="button"
-                  class="atlas-module-card"
-                  data-atlas-open="${id}"
-                  data-atlas-category="${escapeHtml(mod.category)}"
-                  ${hidden ? 'hidden' : ''}
-                >
-                  <div class="atlas-card-top">
-                    <span class="atlas-module-icon" style="--atlas-accent:${mod.accent}">${iconSvg(id)}</span>
-                    <span class="atlas-card-category">${escapeHtml(mod.category)}</span>
-                    <span class="atlas-card-arrow">${iconSvg('chevron')}</span>
-                  </div>
+                <button type="button" class="atlas-module-card" data-atlas-open="${id}">
                   <h4>${escapeHtml(mod.name)}</h4>
                   <p>${escapeHtml(mod.summary)}</p>
-                  <div class="atlas-card-rel">${iconSvg('links')}<span>${escapeHtml(mod.relationsLabel)}</span></div>
+                  <div class="atlas-card-rel">${escapeHtml(mod.relationsLabel)}</div>
                 </button>
               `;
             }).join('')}
@@ -663,7 +602,6 @@
               .map(
                 ([jId, j]) => `
                   <button type="button" class="atlas-route-card" data-atlas-journey="${jId}">
-                    <span class="atlas-route-icon">${iconSvg(j.icon)}</span>
                     <strong>${escapeHtml(j.title)}</strong>
                     <small>${escapeHtml(j.description)}</small>
                   </button>
@@ -740,7 +678,7 @@
     return `
       <section class="atlas-connections">
         <div class="atlas-detail-head">
-          <div class="atlas-eyebrow">${iconSvg('links')} Guia de jogo</div>
+          <div class="atlas-eyebrow">Guia de jogo</div>
           <h2>Como os sistemas se conectam</h2>
           <p class="atlas-lede">Acompanhe uma situação de jogo e abra as regras usadas em cada etapa.</p>
         </div>
@@ -756,7 +694,6 @@
                   class="atlas-route-card${jId === journeyId ? ' is-active' : ''}"
                   data-atlas-journey="${jId}"
                 >
-                  <span class="atlas-route-icon">${iconSvg(j.icon)}</span>
                   <strong>${escapeHtml(j.title)}</strong>
                   <small>${escapeHtml(j.description)}</small>
                 </button>
@@ -794,14 +731,9 @@
     return `
       <article class="atlas-detail">
         <header class="atlas-detail-head">
-          <div class="atlas-detail-title-row">
-            <span class="atlas-module-icon is-lg" style="--atlas-accent:${mod.accent}">${iconSvg(moduleId)}</span>
-            <div>
-              <div class="atlas-eyebrow">${escapeHtml(mod.category)}</div>
-              <h2>${escapeHtml(mod.name)}</h2>
-              <p class="atlas-lede">${escapeHtml(mod.summary)}</p>
-            </div>
-          </div>
+          <div class="atlas-eyebrow">${escapeHtml(mod.category)}</div>
+          <h2>${escapeHtml(mod.name)}</h2>
+          <p class="atlas-lede">${escapeHtml(mod.summary)}</p>
         </header>
 
         <div class="atlas-read-grid">
@@ -818,13 +750,13 @@
                   .map(
                     (relId) => `
                       <button type="button" class="atlas-aside-btn" data-atlas-open="${relId}">
-                        ${iconSvg(relId)}<span>${escapeHtml(MODULES[relId].name)}</span>
+                        ${escapeHtml(MODULES[relId].name)}
                       </button>
                     `,
                   )
                   .join('')}
                 <button type="button" class="atlas-aside-btn is-accent" data-atlas-journey="${mod.journey}">
-                  ${iconSvg('links')}<span>Ver exemplo de jogo</span>
+                  Ver exemplo de jogo
                 </button>
               </div>
             </div>
@@ -994,55 +926,40 @@
     rootEl.dataset.atlasMounted = '1';
 
     let activeTab = 'inicio';
-    let activeCategory = 'Todos';
     let activeJourney = 'semana';
 
     rootEl.innerHTML = `
       <div class="atlas-shell">
-        <div class="atlas-topbar">
-          <div class="atlas-topbar-title">
-            <span class="atlas-brand-badge">${iconSvg('crest')}</span>
-            <div>
-              <h2>Sistemas de Regras</h2>
-              <p>Atlas oficial de Dragon’s Legacy · Westeros 212 d.C.</p>
-            </div>
+        <div class="atlas-toolbar">
+          <div class="atlas-tabs-bar" role="tablist" aria-label="Abas de sistemas">
+            ${TABS.map(
+              (tab) => `
+                <button
+                  type="button"
+                  role="tab"
+                  id="atlas-tab-${tab.id}"
+                  class="atlas-tab-btn${tab.id === activeTab ? ' is-active' : ''}"
+                  data-atlas-tab="${tab.id}"
+                  aria-selected="${String(tab.id === activeTab)}"
+                  aria-controls="atlas-tabpanel"
+                >${escapeHtml(tab.label)}</button>
+              `,
+            ).join('')}
           </div>
 
           <div class="atlas-search-wrap">
             <label class="atlas-search-box" for="atlas-search-input">
-              ${iconSvg('search')}
               <input
                 id="atlas-search-input"
                 type="search"
                 autocomplete="off"
-                placeholder="Buscar regra, dragão, habilidade ou sistema…"
-                aria-label="Buscar no Atlas dos Sistemas"
+                placeholder="Buscar regra, dragão, habilidade…"
+                aria-label="Buscar nos sistemas"
               />
-              <button type="button" id="atlas-search-clear" class="atlas-search-clear hidden" aria-label="Limpar busca">
-                ${iconSvg('close')}
-              </button>
+              <button type="button" id="atlas-search-clear" class="atlas-search-clear hidden" aria-label="Limpar busca">&times;</button>
             </label>
             <div id="atlas-search-results" class="atlas-search-results hidden" role="listbox" aria-label="Resultados da busca"></div>
           </div>
-        </div>
-
-        <div class="atlas-tabs-bar" role="tablist" aria-label="Abas de sistemas">
-          ${TABS.map(
-            (tab) => `
-              <button
-                type="button"
-                role="tab"
-                id="atlas-tab-${tab.id}"
-                class="atlas-tab-btn${tab.id === activeTab ? ' is-active' : ''}"
-                data-atlas-tab="${tab.id}"
-                aria-selected="${String(tab.id === activeTab)}"
-                aria-controls="atlas-tabpanel"
-              >
-                ${iconSvg(tab.icon)}
-                <span>${escapeHtml(tab.label)}</span>
-              </button>
-            `,
-          ).join('')}
         </div>
 
         <div
@@ -1080,7 +997,7 @@
       panelEl.setAttribute('aria-labelledby', `atlas-tab-${activeTab}`);
 
       if (activeTab === 'inicio') {
-        panelEl.innerHTML = renderOverviewHtml(activeCategory);
+        panelEl.innerHTML = renderOverviewHtml();
       } else if (activeTab === 'conexoes') {
         panelEl.innerHTML = renderConnectionsHtml(activeJourney);
         bindSimulator(panelEl);
@@ -1122,20 +1039,6 @@
     });
 
     panelEl.addEventListener('click', (e) => {
-      const filterBtn = e.target.closest('[data-atlas-filter]');
-      if (filterBtn) {
-        activeCategory = filterBtn.dataset.atlasFilter;
-        panelEl.querySelectorAll('[data-atlas-filter]').forEach((b) => {
-          const selected = b === filterBtn;
-          b.classList.toggle('is-selected', selected);
-          b.setAttribute('aria-pressed', String(selected));
-        });
-        panelEl.querySelectorAll('[data-atlas-category]').forEach((card) => {
-          card.hidden = activeCategory !== 'Todos' && card.dataset.atlasCategory !== activeCategory;
-        });
-        return;
-      }
-
       const openBtn = e.target.closest('[data-atlas-open]');
       if (openBtn) {
         openTab(openBtn.dataset.atlasOpen);
