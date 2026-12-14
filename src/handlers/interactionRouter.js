@@ -5,6 +5,19 @@ function loadRpHandler() {
 }
 
 async function routeInteraction(interaction, commands, { skipAcknowledge = false } = {}) {
+  if (interaction.isAutocomplete?.()) {
+    const command = commands.get(interaction.commandName);
+    if (command?.autocomplete) {
+      try {
+        await command.autocomplete(interaction);
+      } catch (error) {
+        console.error(`Erro no autocomplete de /${interaction.commandName}:`, error);
+        await interaction.respond([]).catch(() => {});
+      }
+    }
+    return;
+  }
+
   if (interaction.isButton()) {
     const prefix = interaction.customId.split(':')[0];
     if (prefix === 'rp') {
@@ -147,7 +160,7 @@ async function routeInteraction(interaction, commands, { skipAcknowledge = false
     console.error(`Erro ao executar /${interaction.commandName}:`, error);
     await sendEphemeral(
       interaction,
-      '### Erro\nOcorreu um erro ao executar este comando. Tente novamente.',
+      `### Erro\n${error.message || 'Ocorreu um erro ao executar este comando. Tente novamente.'}`,
     );
   }
 }

@@ -1,7 +1,6 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { isDatabaseReady } = require('../config/database');
 const {
   ChannelType,
   EmbedBuilder,
@@ -9,6 +8,7 @@ const {
   ButtonBuilder,
   ButtonStyle,
 } = require('discord.js');
+const { isDatabaseReady } = require('../config/database');
 const { CharacterSheet, ACTIVE_STATUSES } = require('../models/CharacterSheet');
 const {
   getRpHouseById,
@@ -21,7 +21,6 @@ const {
 const {
   getGuildRpConfig,
   inspectBotPermissions,
-  publishOrUpdateStartHerePanel,
   writeAuditLog,
 } = require('./rpConfigService');
 const { refreshVacancyBoard } = require('./rpVacancyBoard');
@@ -31,17 +30,25 @@ const {
   STATUS_LABELS,
   WIZARD_STEPS,
   STEP_LABELS,
-  RANKS,
-  ARCHETYPES,
+  ATTRIBUTE_KEYS,
+  ATTRIBUTE_MAP,
+  REQUIRED_SKILLS_COUNT,
+  SKILLS_BY_ID,
+  INITIAL_BLESSINGS,
   getTitleSpec,
-  validateTitleSelection,
+  normalizeAttributeGrade,
+  normalizeAttributeGrades,
+  getWeakAttributeKey,
+  validateAttributeGrades,
+  normalizeSkillsList,
+  validateSkillsSelection,
+  validateBlessingsSelection,
   validateIdentity,
-  validateAttributesForTitle,
-  validateStory,
   evaluateSheetCompleteness,
   generateProtocol,
-  formatAttributesInline,
-  buildRevisionDiff,
+  formatAttributesMultiline,
+  formatSkillsInline,
+  formatBlessingsInline,
 } = require('../constants/rpRules');
 
 const SHEETS_FALLBACK_FILE = path.join(__dirname, '..', '..', 'data', 'rp-sheets.json');
@@ -110,13 +117,9 @@ function serializeSheet(doc) {
       rank: plain.classification?.rank || '',
       archetype: plain.classification?.archetype || '',
     },
-    attributes: {
-      martial: Number(plain.attributes?.martial) || 0,
-      intrigue: Number(plain.attributes?.intrigue) || 0,
-      diplomacy: Number(plain.attributes?.diplomacy) || 0,
-      vigor: Number(plain.attributes?.vigor) || 0,
-      erudition: Number(plain.attributes?.erudition) || 0,
-    },
+    attributes: normalizeAttributeGrades(plain.attributes),
+    skills: normalizeSkillsList(plain.skills),
+    blessings: Array.isArray(plain.blessings) ? plain.blessings.map(String).filter(Boolean) : [],
     storySnapshot: {
       text: plain.storySnapshot?.text || '',
       messageIds: Array.isArray(plain.storySnapshot?.messageIds) ? plain.storySnapshot.messageIds : [],
@@ -158,6 +161,20 @@ async function getSheetById(guildId, sheetId) {
     return serializeSheet(found);
   }
   const doc = await CharacterSheet.findById(sId, gId);
+  return serializeSheet(doc);
+}
+
+async function getSheetByThreadId(guildId, threadId) {
+  const gId = String(guildId);
+  const tId = String(threadId || '');
+  if (!tId) return null;
+  if (!isDatabaseReady()) {
+    const found = [...getMemorySheets(gId)]
+      .reverse()
+      .find((s) => String(s.threadId) === tId);
+    return serializeSheet(found);
+  }
+  const doc = await CharacterSheet.findByThreadId(gId, tId);
   return serializeSheet(doc);
 }
 
@@ -236,25 +253,41 @@ async function updateSheetRecord(guildId, sheetId, patch) {
 }
 
 async function syncMemberRoles(guild, userId, { addRoleIds = [], removeRoleIds = [] } = {}) {
-  if (!guild || !userId) return;
+  const results = { added: [], removed: [], failed: [] };
+  if (!guild || !userId) return results;
   const member = await guild.members.fetch(userId).catch(() => null);
-  if (!member) return;
+  if (!member) return results;
 
   for (const roleId of removeRoleIds.filter(Boolean)) {
     if (!member.roles.cache.has(roleId)) continue;
     const role = await guild.roles.fetch(roleId).catch(() => null);
     if (role?.editable) {
-      await member.roles.remove(role, 'Sincronização automática de ficha RP').catch(() => {});
+      await member.roles
+        .remove(role, 'Sincronização automática de ficha RP')
+        .then(() => results.removed.push(roleId))
+        .catch(() => results.failed.push(roleId));
+    } else if (role) {
+      results.failed.push(roleId);
     }
   }
 
   for (const roleId of addRoleIds.filter(Boolean)) {
-    if (member.roles.cache.has(roleId)) continue;
+    if (member.roles.cache.has(roleId)) {
+      results.added.push(roleId);
+      continue;
+    }
     const role = await guild.roles.fetch(roleId).catch(() => null);
     if (role?.editable) {
-      await member.roles.add(role, 'Sincronização automática de ficha RP').catch(() => {});
+      await member.roles
+        .add(role, 'Sincronização automática de ficha RP')
+        .then(() => results.added.push(roleId))
+        .catch(() => results.failed.push(roleId));
+    } else if (role) {
+      results.failed.push(roleId);
     }
   }
+
+  return results;
 }
 
 async function resolveThread(guild, threadId) {
@@ -274,7 +307,7 @@ async function setThreadLockState(guild, threadId, locked, archive = false, reas
       await thread.setLocked(locked, reason || 'Atualização de estado da ficha RP');
     }
     if (archive && !thread.archived) {
-      await thread.setArchived(true, reason || 'Arquivamento de tópico RP');
+      await thread.setArchived(true, reason || 'Fechamento de tópico RP');
     }
   } catch (error) {
     console.error('[Corvo] Falha ao atualizar estado do tópico RP:', error.message ?? error);
@@ -291,185 +324,185 @@ function isStepEditable(sheet, step) {
   return false;
 }
 
-function buildWizardMessagePayload(sheet, house, config = {}) {
-  const evalResult = evaluateSheetCompleteness(sheet, config);
-  const titleSpec = getTitleSpec(sheet.classification?.title);
+function buildWizardMessagePayload(sheet, house) {
+  const evalResult = evaluateSheetCompleteness(sheet);
   const isDraftLike =
     sheet.status === SHEET_STATUSES.RASCUNHO ||
     sheet.status === SHEET_STATUSES.AJUSTES_SOLICITADOS;
 
-  const stepIcon = (step) => {
-    if (sheet.status === SHEET_STATUSES.AJUSTES_SOLICITADOS && sheet.unlockedSteps.includes(step)) {
-      return '🛠️';
-    }
-    return evalResult.steps[step] ? '✅' : '⬜';
-  };
-
-  const idSummary = sheet.identity?.name
-    ? `**${sheet.identity.name}**${sheet.identity.epithet ? `, "${sheet.identity.epithet}"` : ''} • Idade: ${sheet.identity.age ?? '—'} • Região: ${sheet.identity.region || '—'} • Religião: ${sheet.identity.religion || '—'}`
-    : 'Não preenchido';
-
-  const clsSummary = sheet.classification?.title
-    ? `Título: **${sheet.classification.title}** • Rank: **${sheet.classification.rank || '—'}** • Arquétipo: **${sheet.classification.archetype || '—'}**`
-    : 'Não preenchido';
-
-  const attrSummary = titleSpec
-    ? `${formatAttributesInline(sheet.attributes)} (\`${evalResult.attributeTotal}/${evalResult.attributeCap}\`, máx. ${titleSpec.maxPerAttr}/atrib.)`
-    : 'Defina o Título primeiro na Etapa 2.';
-
-  const storySummary =
-    sheet.storySnapshot?.charCount > 0
-      ? `Snapshot salvo (${sheet.storySnapshot.charCount} caracteres).`
-      : `Escreva a história do personagem aqui no tópico (mín. ${config.storyMinChars || 150} caracteres) e clique em **4. Capturar História**. Linhas iniciadas por \`//\` ou \`((\` são ignoradas.`;
+  const idParts = [
+    `**${sheet.identity?.name || 'Sem nome'}**${sheet.identity?.epithet ? `, "${sheet.identity.epithet}"` : ''}`,
+    sheet.identity?.age ? `Idade: ${sheet.identity.age}` : null,
+    sheet.identity?.region ? `Região: ${sheet.identity.region}` : null,
+    sheet.identity?.religion ? `Religião: ${sheet.identity.religion}` : null,
+  ].filter(Boolean);
 
   const lines = [
-    `**Jogador:** <@${sheet.userId}> • **Casa:** ${house?.name || sheet.houseName}`,
-    `**Status:** ${STATUS_LABELS[sheet.status] || sheet.status}${sheet.protocol ? ` • **Protocolo:** \`${sheet.protocol}\`` : ''}${sheet.isImported ? ' • 📦 *Ficha Importada*' : ''}`,
+    `**Jogador:** <@${sheet.userId}> (\`${sheet.userId}\`)`,
+    `**Casa:** ${house?.name || sheet.houseName}`,
+    `**Status:** ${STATUS_LABELS[sheet.status] || sheet.status}${sheet.protocol ? ` • **Protocolo:** \`${sheet.protocol}\`` : ''}`,
   ];
 
   if (sheet.reservationExpiresAt && isDraftLike) {
     const unix = Math.floor(new Date(sheet.reservationExpiresAt).getTime() / 1000);
-    lines.push(`**Prazo de entrega (TTL):** <t:${unix}:F> (<t:${unix}:R>)`);
+    lines.push(`**Prazo de preenchimento:** <t:${unix}:F> (<t:${unix}:R>)`);
   }
 
   if (sheet.status === SHEET_STATUSES.AJUSTES_SOLICITADOS && sheet.staffFeedback) {
-    const unlockedLabels = sheet.unlockedSteps.map((s) => STEP_LABELS[s] || s).join(', ');
-    lines.push('', `> ⚠️ **Ajustes solicitados pela Staff:** ${sheet.staffFeedback}`, `> **Etapas liberadas:** ${unlockedLabels}`);
+    lines.push('', `> **Ajustes solicitados:** ${sheet.staffFeedback}`);
   }
 
+  if (isDraftLike) {
+    lines.push(
+      '',
+      'Preencha seus **Atributos** (1 classificação por atributo conforme o sistema), escolha **5 Habilidades** (exceto do atributo Péssimo), escreva a história/detalhes do personagem neste tópico e clique em **Enviar Ficha**.',
+    );
+  } else if (sheet.status === SHEET_STATUSES.EM_ANALISE) {
+    lines.push('', 'Ficha enviada para avaliação. Um aprovador usará `/aprovado` ou `/reprovado` neste tópico.');
+  } else if (sheet.status === SHEET_STATUSES.ATIVA) {
+    lines.push('', 'Ficha aprovada e travada para edição. Este tópico permanece aberto apenas para consulta.');
+  }
+
+  const color =
+    sheet.status === SHEET_STATUSES.ATIVA
+      ? 0x2e8b57
+      : sheet.status === SHEET_STATUSES.REPROVADA
+        ? 0xd9534f
+        : evalResult.ready
+          ? 0x2e8b57
+          : 0xb8860b;
+
   const embed = new EmbedBuilder()
-    .setColor(evalResult.ready ? 0x2e8b57 : 0xb8860b)
-    .setTitle(`📜 Criação Guiada de Ficha — ${sheet.identity?.name || 'Novo Personagem'}`)
+    .setColor(color)
+    .setTitle(`Ficha de Personagem — ${sheet.identity?.name || 'Novo Personagem'}`)
     .setDescription(lines.join('\n'))
     .addFields(
-      { name: `${stepIcon('identity')} 1. Identidade`, value: idSummary.slice(0, 1024) },
-      { name: `${stepIcon('classification')} 2. Classificação`, value: clsSummary.slice(0, 1024) },
-      { name: `${stepIcon('attributes')} 3. Atributos`, value: attrSummary.slice(0, 1024) },
-      { name: `${stepIcon('story')} 4. História via Tópico`, value: storySummary.slice(0, 1024) },
+      {
+        name: `Identidade ${evalResult.steps.identity ? '(OK)' : '(Pendente)'}`,
+        value: idParts.join(' • ').slice(0, 1024),
+      },
+      {
+        name: `Atributos ${evalResult.steps.attributes ? '(5/5 OK)' : '(Pendente)'}`,
+        value: formatAttributesMultiline(sheet.attributes).slice(0, 1024),
+      },
+      {
+        name: `Habilidades (${sheet.skills.length}/${REQUIRED_SKILLS_COUNT})`,
+        value: formatSkillsInline(sheet.skills).slice(0, 1024),
+      },
+      {
+        name: 'Bênção Inicial',
+        value: formatBlessingsInline(sheet.blessings).slice(0, 1024),
+      },
     )
     .setFooter({
-      text: evalResult.ready
-        ? 'Todas as 4 etapas válidas — pronto para clicar em Entregar Ficha.'
-        : `Pendente: ${evalResult.missingSteps.map((s) => STEP_LABELS[s]).join(' • ')}`,
+      text: isDraftLike
+        ? evalResult.ready
+          ? 'Ficha pronta para envio — clique em Enviar Ficha.'
+          : `Pendente: ${evalResult.missingSteps.map((s) => STEP_LABELS[s]).join(' • ')}`
+        : `Status: ${STATUS_LABELS[sheet.status] || sheet.status}`,
     })
     .setTimestamp();
 
   const row1 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`rp:wiz:id:${sheet.id}`)
-      .setLabel('1. Identidade')
+      .setLabel('Identidade')
       .setStyle(evalResult.steps.identity ? ButtonStyle.Success : ButtonStyle.Secondary)
       .setDisabled(!isStepEditable(sheet, 'identity')),
     new ButtonBuilder()
-      .setCustomId(`rp:wiz:cls:${sheet.id}`)
-      .setLabel('2. Classificação')
-      .setStyle(evalResult.steps.classification ? ButtonStyle.Success : ButtonStyle.Secondary)
-      .setDisabled(!isStepEditable(sheet, 'classification')),
-    new ButtonBuilder()
       .setCustomId(`rp:wiz:attr:${sheet.id}`)
-      .setLabel('3. Atributos')
-      .setStyle(evalResult.steps.attributes ? ButtonStyle.Success : ButtonStyle.Secondary)
+      .setLabel('Atributos')
+      .setStyle(evalResult.steps.attributes ? ButtonStyle.Success : ButtonStyle.Primary)
       .setDisabled(!isStepEditable(sheet, 'attributes')),
     new ButtonBuilder()
-      .setCustomId(`rp:wiz:story:${sheet.id}`)
-      .setLabel('4. Capturar História')
-      .setStyle(evalResult.steps.story ? ButtonStyle.Success : ButtonStyle.Secondary)
-      .setDisabled(!isStepEditable(sheet, 'story')),
+      .setCustomId(`rp:wiz:skills:${sheet.id}`)
+      .setLabel(`Habilidades (${sheet.skills.length}/${REQUIRED_SKILLS_COUNT})`)
+      .setStyle(evalResult.steps.skills ? ButtonStyle.Success : ButtonStyle.Primary)
+      .setDisabled(!isStepEditable(sheet, 'skills')),
+    new ButtonBuilder()
+      .setCustomId(`rp:wiz:blessing:${sheet.id}`)
+      .setLabel('Bênção Inicial')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(!isStepEditable(sheet, 'blessing')),
   );
 
   const row2 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`rp:wiz:submit:${sheet.id}`)
-      .setLabel('Entregar Ficha')
-      .setStyle(ButtonStyle.Primary)
+      .setLabel('Enviar Ficha')
+      .setStyle(ButtonStyle.Success)
       .setDisabled(!isDraftLike || !evalResult.ready),
   );
 
   return { embeds: [embed], components: [row1, row2] };
 }
 
-function buildSheetSummaryEmbed(sheet, house, config = {}, { includeStoryPreview = true, includeRevisionDiff = false } = {}) {
-  const evalResult = evaluateSheetCompleteness(sheet, config);
+function buildSheetSummaryEmbed(sheet, house, { includeStoryPreview = true } = {}) {
+  const idParts = [
+    sheet.identity?.age ? `Idade: **${sheet.identity.age}**` : null,
+    sheet.identity?.region ? `Região: **${sheet.identity.region}**` : null,
+    sheet.identity?.religion ? `Religião: **${sheet.identity.religion}**` : null,
+  ].filter(Boolean);
+
   const embed = new EmbedBuilder()
     .setColor(sheet.status === SHEET_STATUSES.ATIVA ? 0x2e8b57 : 0x5865f2)
-    .setTitle(`🛡️ ${sheet.identity?.name || 'Personagem sem nome'}${sheet.identity?.epithet ? `, "${sheet.identity.epithet}"` : ''}`)
+    .setTitle(`${sheet.identity?.name || 'Personagem sem nome'}${sheet.identity?.epithet ? `, "${sheet.identity.epithet}"` : ''}`)
     .setDescription(
       [
-        `**Jogador:** <@${sheet.userId}>`,
+        `**Jogador:** <@${sheet.userId}> (\`${sheet.userId}\`)`,
         `**Casa:** ${house?.name || sheet.houseName}`,
         `**Status:** ${STATUS_LABELS[sheet.status] || sheet.status}`,
         sheet.protocol ? `**Protocolo:** \`${sheet.protocol}\`` : null,
-        sheet.isImported ? '**Origem:** Ficha Importada' : null,
         sheet.threadId ? `**Tópico:** <#${sheet.threadId}>` : null,
       ]
         .filter(Boolean)
         .join('\n'),
     )
     .addFields(
+      ...(idParts.length > 0 ? [{ name: 'Identidade', value: idParts.join(' • ').slice(0, 1024) }] : []),
       {
-        name: 'Identidade',
-        value: `Idade: **${sheet.identity?.age ?? '—'}** • Região: **${sheet.identity?.region || '—'}** • Religião: **${sheet.identity?.religion || '—'}**`,
+        name: 'Atributos',
+        value: formatAttributesMultiline(sheet.attributes).slice(0, 1024),
       },
       {
-        name: 'Classificação',
-        value: `Título: **${sheet.classification?.title || '—'}** • Rank: **${sheet.classification?.rank || '—'}** • Arquétipo: **${sheet.classification?.archetype || '—'}**`,
+        name: `Habilidades (${sheet.skills.length}/${REQUIRED_SKILLS_COUNT})`,
+        value: formatSkillsInline(sheet.skills).slice(0, 1024),
       },
       {
-        name: `Atributos (${evalResult.attributeTotal}/${evalResult.attributeCap})`,
-        value: formatAttributesInline(sheet.attributes),
+        name: 'Bênção Inicial',
+        value: formatBlessingsInline(sheet.blessings).slice(0, 1024),
       },
     )
     .setTimestamp();
 
-  if (includeStoryPreview) {
-    const rawText = sheet.storySnapshot?.text || '';
+  if (includeStoryPreview && sheet.storySnapshot?.text) {
+    const rawText = sheet.storySnapshot.text;
     const preview =
       rawText.length > 950
         ? `${rawText.slice(0, 950)}...\n_(${rawText.length} caracteres no total)_`
-        : rawText || 'História não capturada.';
-    embed.addFields({ name: 'História (Snapshot)', value: preview.slice(0, 1024) });
-  }
-
-  if (includeRevisionDiff && sheet.pendingRevision?.diffSummary) {
-    embed.addFields({
-      name: '🔄 Alterações Solicitadas na Revisão (Diff)',
-      value: `${sheet.pendingRevision.diffSummary}\n${sheet.pendingRevision.reason ? `\n**Motivo:** ${sheet.pendingRevision.reason}` : ''}`.slice(0, 1024),
-    });
+        : rawText;
+    embed.addFields({ name: 'História / Registro', value: preview.slice(0, 1024) });
   }
 
   return embed;
 }
 
-function buildCharacterPanelPayload(sheet, house, config = {}) {
-  const embed = buildSheetSummaryEmbed(sheet, house, config, {
-    includeStoryPreview: true,
-    includeRevisionDiff: sheet.status === SHEET_STATUSES.EM_REVISAO,
-  });
-
-  const components = [];
-  if (sheet.status === SHEET_STATUSES.ATIVA || sheet.status === SHEET_STATUSES.EM_REVISAO) {
-    const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`rp:rev:open:${sheet.id}`)
-        .setLabel(sheet.status === SHEET_STATUSES.EM_REVISAO ? 'Revisão em Análise' : 'Revisar')
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(sheet.status === SHEET_STATUSES.EM_REVISAO),
-    );
-    components.push(row);
-  }
-
-  return { embeds: [embed], components };
+function buildCharacterPanelPayload(sheet, house) {
+  const embed = buildSheetSummaryEmbed(sheet, house, { includeStoryPreview: true });
+  return { embeds: [embed], components: [] };
 }
 
 async function createPrivateSheetThread(guild, config, sheet, house) {
   if (!guild) return null;
-  const parentId = config.startHereChannelId || config.vacanciesChannelId;
+  const parentId = config.registrationChannelId || config.vacanciesChannelId;
   if (!parentId) return null;
   const parent = await guild.channels.fetch(parentId).catch(() => null);
   if (!parent?.threads?.create) return null;
 
   const safeName = `ficha-${(sheet.identity?.name || 'personagem')
     .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 50) || 'rp'}`;
@@ -482,9 +515,9 @@ async function createPrivateSheetThread(guild, config, sheet, house) {
   });
 
   await thread.members.add(sheet.userId).catch(() => {});
-  const payload = buildWizardMessagePayload(sheet, house, config);
+  const payload = buildWizardMessagePayload(sheet, house);
   const controlMsg = await thread.send({
-    content: `<@${sheet.userId}> Bem-vindo ao seu tópico privado de criação de ficha!`,
+    content: `<@${sheet.userId}> Bem-vindo ao seu tópico privado de registro da ficha! Use os botões abaixo para classificar seus atributos, definir suas 5 habilidades e enviar sua ficha para aprovação.`,
     ...payload,
   });
   await controlMsg.pin().catch(() => {});
@@ -503,11 +536,8 @@ async function refreshWizardMessage(client, guildId, sheet) {
   const thread = await resolveThread(guild, sheet.threadId);
   if (!thread) return;
 
-  const [house, config] = await Promise.all([
-    getRpHouseById(guildId, sheet.houseId),
-    getGuildRpConfig(guildId),
-  ]);
-  const payload = buildWizardMessagePayload(sheet, house, config);
+  const house = await getRpHouseById(guildId, sheet.houseId);
+  const payload = buildWizardMessagePayload(sheet, house);
 
   if (sheet.controlMessageId) {
     const msg = await thread.messages.fetch(sheet.controlMessageId).catch(() => null);
@@ -522,27 +552,68 @@ async function refreshWizardMessage(client, guildId, sheet) {
   }
 }
 
-async function notifyStaffQueue(client, guildId, title, description) {
-  if (!client || !guildId) return;
-  const config = await getGuildRpConfig(guildId);
-  if (!config.staffQueueChannelId) return;
-  const channel = await client.channels.fetch(config.staffQueueChannelId).catch(() => null);
-  if (!channel?.isTextBased?.()) return;
-
-  const embed = new EmbedBuilder()
-    .setColor(0xd99b26)
-    .setTitle(title)
-    .setDescription(`${description}\n\nUse \`/fila-pendente\` para analisar com 1 clique.`)
-    .setTimestamp();
-
-  await channel.send({ embeds: [embed] }).catch(() => {});
+async function addApproversToThread(guild, thread, approverRoleId) {
+  if (!guild || !thread || !approverRoleId) return;
+  try {
+    let role = guild.roles.cache.get(approverRoleId);
+    if (!role) role = await guild.roles.fetch(approverRoleId).catch(() => null);
+    if (!role) return;
+    if (role.members.size === 0) {
+      await guild.members.fetch().catch(() => {});
+    }
+    const members = [...role.members.values()].slice(0, 25);
+    for (const member of members) {
+      if (member.user?.bot) continue;
+      await thread.members.add(member.id).catch(() => {});
+    }
+  } catch (error) {
+    console.warn('[Corvo] Não foi possível adicionar aprovadores ao tópico privado:', error.message ?? error);
+  }
 }
 
-async function openPetition({ client, guild, userId, houseId, characterName, isImported = false }) {
+async function notifyApproversInRegistrationChannel(client, guild, config, sheet, house) {
+  const channelId = config.registrationChannelId || config.vacanciesChannelId;
+  if (!channelId) return;
+  const channel = await client.channels.fetch(channelId).catch(() => null);
+  if (!channel?.isTextBased?.()) return;
+
+  const mention = config.approverRoleId ? `<@&${config.approverRoleId}>` : 'Equipe de Aprovação';
+  const embed = buildSheetSummaryEmbed(sheet, house, { includeStoryPreview: false });
+  embed.setTitle(`Nova Ficha para Avaliação — ${sheet.identity?.name || 'Personagem'}`);
+  embed.setColor(0xd99b26);
+  embed.setFooter({ text: 'Use /aprovado ou /reprovado dentro do tópico privado da ficha.' });
+
+  const components = sheet.threadId
+    ? [
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setStyle(ButtonStyle.Link)
+            .setLabel('Abrir tópico da ficha')
+            .setURL(`https://discord.com/channels/${guild.id}/${sheet.threadId}`),
+        ),
+      ]
+    : [];
+
+  await channel
+    .send({
+      content: `${mention} Nova ficha enviada por <@${sheet.userId}> para **${house?.name || sheet.houseName}** (${sheet.threadId ? `<#${sheet.threadId}>` : 'sem tópico'}).`,
+      embeds: [embed],
+      components,
+      allowedMentions: config.approverRoleId ? { roles: [config.approverRoleId] } : { parse: [] },
+    })
+    .catch((err) => {
+      console.error('[Corvo] Falha ao notificar aprovadores no chat_registro:', err.message ?? err);
+    });
+}
+
+async function openPetition({ client, guild, userId, houseId, identityInput = {}, characterName = '' }) {
   const guildId = String(guild.id);
-  const cleanName = String(characterName || '').trim();
-  if (cleanName.length < 2 || cleanName.length > 80) {
-    throw Object.assign(new Error('O nome do personagem deve ter entre 2 e 80 caracteres.'), { status: 400 });
+  const idCheck = validateIdentity({
+    ...identityInput,
+    name: identityInput?.name ?? characterName,
+  });
+  if (!idCheck.valid) {
+    throw Object.assign(new Error(idCheck.errors.join('\n')), { status: 400 });
   }
 
   return withKeyLock(`user:${guildId}:${userId}`, async () => {
@@ -550,7 +621,7 @@ async function openPetition({ client, guild, userId, houseId, characterName, isI
     if (existing) {
       throw Object.assign(
         new Error(
-          `Você já possui um cadastro ativo (${STATUS_LABELS[existing.status] || existing.status}) na **${existing.houseName}**. Use **Meu Cadastro** para acompanhar.`,
+          `Você já possui um cadastro ativo (${STATUS_LABELS[existing.status] || existing.status}) na **${existing.houseName}**.`,
         ),
         { status: 409 },
       );
@@ -566,19 +637,14 @@ async function openPetition({ client, guild, userId, houseId, characterName, isI
 
     const config = await getGuildRpConfig(guildId);
     const expiresAt = new Date(Date.now() + (config.reservationTtlHours || 48) * 3600_000);
-    const initialStatus = house.requiresApproval
-      ? SHEET_STATUSES.PETICAO_PENDENTE
-      : SHEET_STATUSES.RASCUNHO;
-
     const preId = crypto.randomUUID();
-    const sheetIdStr = String(preId);
 
     await reserveHouseSlot({
       guildId,
       houseId: house.id,
       userId,
-      sheetId: sheetIdStr,
-      characterName: cleanName,
+      sheetId: preId,
+      characterName: idCheck.data.name,
       expiresAt,
     });
 
@@ -590,10 +656,13 @@ async function openPetition({ client, guild, userId, houseId, characterName, isI
         userId,
         houseId: house.id,
         houseName: house.name,
-        status: initialStatus,
-        isImported: Boolean(isImported),
-        reservationExpiresAt: initialStatus === SHEET_STATUSES.RASCUNHO ? expiresAt : null,
-        identity: { name: cleanName },
+        status: SHEET_STATUSES.RASCUNHO,
+        isImported: false,
+        reservationExpiresAt: expiresAt,
+        identity: idCheck.data,
+        attributes: {},
+        skills: [],
+        blessings: [],
         unlockedSteps: [...WIZARD_STEPS],
       });
     } catch (error) {
@@ -601,7 +670,7 @@ async function openPetition({ client, guild, userId, houseId, characterName, isI
         guildId,
         houseId: house.id,
         userId,
-        characterName: cleanName,
+        characterName: idCheck.data.name,
         reason: 'rollback',
         archiveToPast: false,
       }).catch(() => {});
@@ -609,22 +678,16 @@ async function openPetition({ client, guild, userId, houseId, characterName, isI
     }
 
     let thread = null;
-    if (initialStatus === SHEET_STATUSES.RASCUNHO) {
-      const created = await createPrivateSheetThread(guild, config, sheet, house);
-      if (created) {
-        thread = created.thread;
-        sheet = created.sheet;
-      }
+    const created = await createPrivateSheetThread(guild, config, sheet, house);
+    if (created) {
+      thread = created.thread;
+      sheet = created.sheet;
+    }
+
+    if (config.awaitingSheetRoleId) {
       await syncMemberRoles(guild, userId, {
         addRoleIds: [config.awaitingSheetRoleId],
       });
-    } else {
-      await notifyStaffQueue(
-        client,
-        guildId,
-        '🛡️ Nova Petição Restrita Aguardando Aprovação',
-        `**Jogador:** <@${userId}>\n**Casa:** ${house.name}\n**Personagem:** ${cleanName}${isImported ? '\n**Tipo:** Importação de ficha antiga' : ''}`,
-      );
     }
 
     await refreshVacancyBoard(client, guildId).catch(() => {});
@@ -633,61 +696,12 @@ async function openPetition({ client, guild, userId, houseId, characterName, isI
       targetUserId: userId,
       sheetId: sheet.id,
       houseId: house.id,
-      action: isImported ? 'IMPORT_PETITION_OPENED' : 'PETITION_OPENED',
-      summary: `Petição aberta para **${cleanName}** na **${house.name}** (status: ${initialStatus}).`,
+      action: 'PETITION_OPENED',
+      summary: `Vaga reservada para **${idCheck.data.name}** na **${house.name}**.`,
     });
-
-    const openerMember = await guild.members?.fetch?.(userId).catch(() => null);
-    if (openerMember) {
-      const synced = await syncTitleFromRoles(client, openerMember).catch(() => null);
-      if (synced) sheet = synced;
-    }
 
     return { sheet, house, thread };
   });
-}
-
-async function approvePendingPetition({ client, guild, actorId, sheetId }) {
-  const guildId = String(guild.id);
-  const sheet = await getSheetById(guildId, sheetId);
-  if (!sheet || sheet.status !== SHEET_STATUSES.PETICAO_PENDENTE) {
-    throw Object.assign(new Error('Petição não está mais pendente.'), { status: 400 });
-  }
-
-  const [house, config] = await Promise.all([
-    getRpHouseById(guildId, sheet.houseId),
-    getGuildRpConfig(guildId),
-  ]);
-  const expiresAt = new Date(Date.now() + (config.reservationTtlHours || 48) * 3600_000);
-
-  let updated = await updateSheetRecord(guildId, sheet.id, {
-    status: SHEET_STATUSES.RASCUNHO,
-    reservationExpiresAt: expiresAt,
-    ttlWarnedAt: null,
-    unlockedSteps: [...WIZARD_STEPS],
-    reviewedBy: actorId,
-    reviewedAt: new Date(),
-  });
-
-  const created = await createPrivateSheetThread(guild, config, updated, house);
-  if (created) {
-    updated = created.sheet;
-  }
-
-  await syncMemberRoles(guild, updated.userId, {
-    addRoleIds: [config.awaitingSheetRoleId],
-  });
-  await refreshVacancyBoard(client, guildId).catch(() => {});
-  await writeAuditLog(client, guildId, {
-    actorId,
-    targetUserId: updated.userId,
-    sheetId: updated.id,
-    houseId: updated.houseId,
-    action: 'PETITION_APPROVED',
-    summary: `Petição de **${updated.identity.name}** na **${updated.houseName}** aprovada. Tópico privado criado.`,
-  });
-
-  return { sheet: updated, house };
 }
 
 async function saveIdentityStep({ client, guild, userId, sheetId, identityInput }) {
@@ -697,7 +711,7 @@ async function saveIdentityStep({ client, guild, userId, sheetId, identityInput 
     throw Object.assign(new Error('Você só pode editar a sua própria ficha.'), { status: 403 });
   }
   if (!isStepEditable(sheet, 'identity')) {
-    throw Object.assign(new Error('A etapa de Identidade está bloqueada no estado atual da ficha.'), { status: 400 });
+    throw Object.assign(new Error('Esta ficha está travada e não pode mais ser editada.'), { status: 400 });
   }
 
   const check = validateIdentity(identityInput);
@@ -712,115 +726,152 @@ async function saveIdentityStep({ client, guild, userId, sheetId, identityInput 
   return updated;
 }
 
-function resolveRoleMappedTitle(member, titleRoles = {}) {
-  if (!member?.roles?.cache) return null;
-  let best = null;
-  for (const [title, roleId] of Object.entries(titleRoles)) {
-    if (!member.roles.cache.has(roleId)) continue;
-    const spec = getTitleSpec(title);
-    if (spec && (!best || spec.pointCap > best.pointCap)) best = spec;
-  }
-  return best;
-}
-
-async function syncTitleFromRoles(client, member) {
-  const guild = member?.guild;
-  if (!guild || !member?.id) return null;
-  const config = await getGuildRpConfig(guild.id);
-  const spec = resolveRoleMappedTitle(member, config.titleRoles);
-  if (!spec) return null;
-  const sheet = await getActiveSheetByUser(guild.id, member.id);
-  if (!sheet || sheet.classification?.title === spec.id) return null;
-
-  const previous = sheet.classification?.title || '—';
-  const updated = await updateSheetRecord(guild.id, sheet.id, {
-    classification: { ...sheet.classification, title: spec.id },
-  });
-
-  if (updated.status === SHEET_STATUSES.ATIVA || updated.status === SHEET_STATUSES.EM_REVISAO) {
-    await confirmHouseMember({
-      guildId: guild.id,
-      houseId: updated.houseId,
-      userId: updated.userId,
-      sheetId: updated.id,
-      characterName: updated.identity.name,
-      title: spec.id,
-    });
-    await refreshVacancyBoard(client, guild.id).catch(() => {});
-  } else {
-    await refreshWizardMessage(client, guild.id, updated);
-  }
-
-  await writeAuditLog(client, guild.id, {
-    actorId: 'system',
-    targetUserId: member.id,
-    sheetId: updated.id,
-    houseId: updated.houseId,
-    action: 'TITLE_ROLE_SYNC',
-    summary: `Título de **${updated.identity?.name || 'Sem nome'}** atualizado por cargo do Discord: ${previous} → **${spec.label}**.`,
-  });
-  return updated;
-}
-
-async function saveClassificationField({ client, guild, userId, sheetId, field, value, allowStaffOnly = false }) {
-  const guildId = String(guild.id);
-  const sheet = await getSheetById(guildId, sheetId);
-  if (!sheet || (!allowStaffOnly && sheet.userId !== userId)) {
-    throw Object.assign(new Error('Você só pode editar a sua própria ficha.'), { status: 403 });
-  }
-  if (!allowStaffOnly && !isStepEditable(sheet, 'classification')) {
-    throw Object.assign(new Error('A etapa de Classificação está bloqueada no estado atual da ficha.'), { status: 400 });
-  }
-  if (field === 'title' && !allowStaffOnly) {
-    const config = await getGuildRpConfig(guildId);
-    const member = await guild.members?.fetch?.(sheet.userId).catch(() => null);
-    const mapped = resolveRoleMappedTitle(member, config.titleRoles);
-    if (mapped) {
-      throw Object.assign(
-        new Error(`Seu Título é definido pelo cargo do Discord: **${mapped.label}**.`),
-        { status: 400 },
-      );
-    }
-  }
-
-  const next = { ...sheet.classification };
-  if (field === 'title') {
-    const check = validateTitleSelection(value, allowStaffOnly);
-    if (!check.valid) throw Object.assign(new Error(check.error), { status: 400 });
-    next.title = check.spec.id;
-  } else if (field === 'rank') {
-    if (!RANKS.includes(value)) throw Object.assign(new Error('Rank inválido.'), { status: 400 });
-    next.rank = value;
-  } else if (field === 'archetype') {
-    if (!ARCHETYPES.includes(value)) throw Object.assign(new Error('Arquétipo inválido.'), { status: 400 });
-    next.archetype = value;
-  } else {
-    throw Object.assign(new Error('Campo de classificação inválido.'), { status: 400 });
-  }
-
-  const updated = await updateSheetRecord(guildId, sheet.id, { classification: next });
-  await refreshWizardMessage(client, guildId, updated);
-  return updated;
-}
-
-async function saveAttributesStep({ client, guild, userId, sheetId, attributesInput }) {
+async function saveSingleAttributeGrade({ client, guild, userId, sheetId, attrKey, gradeValue }) {
   const guildId = String(guild.id);
   const sheet = await getSheetById(guildId, sheetId);
   if (!sheet || sheet.userId !== userId) {
     throw Object.assign(new Error('Você só pode editar a sua própria ficha.'), { status: 403 });
   }
   if (!isStepEditable(sheet, 'attributes')) {
-    throw Object.assign(new Error('A etapa de Atributos está bloqueada no estado atual da ficha.'), { status: 400 });
+    throw Object.assign(new Error('Esta ficha está travada e não pode mais ser editada.'), { status: 400 });
+  }
+  if (!ATTRIBUTE_KEYS.includes(attrKey)) {
+    throw Object.assign(new Error('Atributo inválido.'), { status: 400 });
+  }
+  const normalizedGrade = normalizeAttributeGrade(gradeValue);
+  if (!normalizedGrade) {
+    throw Object.assign(new Error('Classificação inválida.'), { status: 400 });
   }
 
-  const check = validateAttributesForTitle(attributesInput, sheet.classification?.title);
+  const nextAttrs = normalizeAttributeGrades(sheet.attributes);
+  const previousGradeOnThisAttr = nextAttrs[attrKey];
+  const conflictKey = ATTRIBUTE_KEYS.find((k) => k !== attrKey && nextAttrs[k] === normalizedGrade);
+
+  nextAttrs[attrKey] = normalizedGrade;
+  if (conflictKey) {
+    // Troca automaticamente com o atributo anterior para evitar duplicata sem travar o jogador
+    nextAttrs[conflictKey] = previousGradeOnThisAttr || '';
+  }
+
+  const weakKey = getWeakAttributeKey(nextAttrs);
+  let nextSkills = sheet.skills || [];
+  let removedBlockedSkills = [];
+  if (weakKey) {
+    removedBlockedSkills = nextSkills.filter((s) => s.attribute === weakKey);
+    if (removedBlockedSkills.length > 0) {
+      nextSkills = nextSkills.filter((s) => s.attribute !== weakKey);
+    }
+  }
+
+  const updated = await updateSheetRecord(guildId, sheet.id, {
+    attributes: nextAttrs,
+    skills: nextSkills,
+  });
+  await refreshWizardMessage(client, guildId, updated);
+  return { sheet: updated, swappedWith: conflictKey || null, removedBlockedSkills };
+}
+
+async function saveAttributesModalStep({ client, guild, userId, sheetId, attributesInput }) {
+  const guildId = String(guild.id);
+  const sheet = await getSheetById(guildId, sheetId);
+  if (!sheet || sheet.userId !== userId) {
+    throw Object.assign(new Error('Você só pode editar a sua própria ficha.'), { status: 403 });
+  }
+  if (!isStepEditable(sheet, 'attributes')) {
+    throw Object.assign(new Error('Esta ficha está travada e não pode mais ser editada.'), { status: 400 });
+  }
+
+  const check = validateAttributeGrades(attributesInput);
   if (!check.valid) {
     throw Object.assign(new Error(check.errors.join('\n')), { status: 400 });
   }
 
-  const updated = await updateSheetRecord(guildId, sheet.id, { attributes: check.data });
+  let nextSkills = sheet.skills || [];
+  if (check.weakAttributeKey) {
+    nextSkills = nextSkills.filter((s) => s.attribute !== check.weakAttributeKey);
+  }
+
+  const updated = await updateSheetRecord(guildId, sheet.id, {
+    attributes: check.data,
+    skills: nextSkills,
+  });
   await refreshWizardMessage(client, guildId, updated);
-  return { sheet: updated, total: check.total, pointCap: check.pointCap };
+  return updated;
+}
+
+async function saveSkillsForAttribute({ client, guild, userId, sheetId, attrKey, selectedSkillIds = [] }) {
+  const guildId = String(guild.id);
+  const sheet = await getSheetById(guildId, sheetId);
+  if (!sheet || sheet.userId !== userId) {
+    throw Object.assign(new Error('Você só pode editar a sua própria ficha.'), { status: 403 });
+  }
+  if (!isStepEditable(sheet, 'skills')) {
+    throw Object.assign(new Error('Esta ficha está travada e não pode mais ser editada.'), { status: 400 });
+  }
+
+  const attrCheck = validateAttributeGrades(sheet.attributes);
+  if (!attrCheck.valid) {
+    throw Object.assign(
+      new Error('Classifique primeiro todos os 5 atributos (Excelente, Ótimo, Bom, Mediano e Péssimo) antes de escolher as habilidades.'),
+      { status: 400 },
+    );
+  }
+  if (attrKey === attrCheck.weakAttributeKey) {
+    const label = ATTRIBUTE_MAP.get(attrKey)?.label || attrKey;
+    throw Object.assign(
+      new Error(`Habilidades de **${label}** (Péssimo) ficam fora da seleção inicial.`),
+      { status: 400 },
+    );
+  }
+
+  const otherSkills = (sheet.skills || []).filter((s) => s.attribute !== attrKey);
+  const pickedForAttr = [];
+  for (const id of selectedSkillIds) {
+    const spec = SKILLS_BY_ID.get(String(id));
+    if (spec && spec.attribute === attrKey) {
+      pickedForAttr.push({
+        id: spec.id,
+        name: spec.name,
+        attribute: spec.attribute,
+        bonus: spec.bonus,
+        level: 0,
+      });
+    }
+  }
+
+  const combined = [...otherSkills, ...pickedForAttr];
+  if (combined.length > REQUIRED_SKILLS_COUNT) {
+    throw Object.assign(
+      new Error(
+        `Limite máximo de **${REQUIRED_SKILLS_COUNT} habilidades** excedido (você tentou ficar com ${combined.length}). Desmarque alguma habilidade em outro atributo primeiro.`,
+      ),
+      { status: 400 },
+    );
+  }
+
+  const updated = await updateSheetRecord(guildId, sheet.id, { skills: combined });
+  await refreshWizardMessage(client, guildId, updated);
+  return updated;
+}
+
+async function saveBlessingStep({ client, guild, userId, sheetId, blessingId }) {
+  const guildId = String(guild.id);
+  const sheet = await getSheetById(guildId, sheetId);
+  if (!sheet || sheet.userId !== userId) {
+    throw Object.assign(new Error('Você só pode editar a sua própria ficha.'), { status: 403 });
+  }
+  if (!isStepEditable(sheet, 'blessing')) {
+    throw Object.assign(new Error('Esta ficha está travada e não pode mais ser editada.'), { status: 400 });
+  }
+
+  const check = validateBlessingsSelection(blessingId ? [blessingId] : []);
+  if (!check.valid) {
+    throw Object.assign(new Error(check.errors.join('\n')), { status: 400 });
+  }
+
+  const updated = await updateSheetRecord(guildId, sheet.id, { blessings: check.data });
+  await refreshWizardMessage(client, guildId, updated);
+  return updated;
 }
 
 function stripOocLines(content) {
@@ -835,17 +886,17 @@ function stripOocLines(content) {
     .trim();
 }
 
-async function readPlayerStoryFromThread(guild, sheet, config) {
+async function captureThreadMessagesQuietly(guild, sheet) {
   const thread = await resolveThread(guild, sheet.threadId);
-  if (!thread) {
-    throw Object.assign(new Error('Tópico privado não encontrado. Peça à Staff para executar /reparar-sistema.'), { status: 404 });
-  }
+  if (!thread) return null;
 
   const collected = [];
   let beforeId;
-  for (let page = 0; page < 5; page += 1) {
-    const batch = await thread.messages.fetch({ limit: 100, ...(beforeId ? { before: beforeId } : {}) });
-    if (batch.size === 0) break;
+  for (let page = 0; page < 3; page += 1) {
+    const batch = await thread.messages
+      .fetch({ limit: 100, ...(beforeId ? { before: beforeId } : {}) })
+      .catch(() => null);
+    if (!batch || batch.size === 0) break;
     for (const msg of batch.values()) {
       if (msg.author?.id === sheet.userId && !msg.author.bot && msg.content) {
         collected.push(msg);
@@ -865,103 +916,60 @@ async function readPlayerStoryFromThread(guild, sheet, config) {
       messageIds.push(msg.id);
     }
   }
-
-  const text = parts.join('\n\n').trim();
-  const validation = validateStory({ text }, config.storyMinChars, config.storyMaxChars);
+  const text = parts.join('\n\n').trim().slice(0, 16000);
+  if (!text) return null;
   return {
     text,
     messageIds,
     charCount: text.length,
-    valid: validation.valid,
-    errors: validation.errors,
+    capturedAt: new Date(),
   };
-}
-
-async function previewStoryCapture({ guild, userId, sheetId }) {
-  const guildId = String(guild.id);
-  const sheet = await getSheetById(guildId, sheetId);
-  if (!sheet || sheet.userId !== userId) {
-    throw Object.assign(new Error('Você só pode capturar a história da sua própria ficha.'), { status: 403 });
-  }
-  if (!isStepEditable(sheet, 'story')) {
-    throw Object.assign(new Error('A etapa de História está bloqueada no estado atual da ficha.'), { status: 400 });
-  }
-  const config = await getGuildRpConfig(guildId);
-  return readPlayerStoryFromThread(guild, sheet, config);
-}
-
-async function confirmStorySnapshot({ client, guild, userId, sheetId }) {
-  const guildId = String(guild.id);
-  const sheet = await getSheetById(guildId, sheetId);
-  if (!sheet || sheet.userId !== userId) {
-    throw Object.assign(new Error('Você só pode salvar a história da sua própria ficha.'), { status: 403 });
-  }
-  if (!isStepEditable(sheet, 'story')) {
-    throw Object.assign(new Error('A etapa de História está bloqueada no estado atual da ficha.'), { status: 400 });
-  }
-
-  const config = await getGuildRpConfig(guildId);
-  const capture = await readPlayerStoryFromThread(guild, sheet, config);
-  if (!capture.valid) {
-    throw Object.assign(new Error(capture.errors.join('\n')), { status: 400 });
-  }
-
-  const updated = await updateSheetRecord(guildId, sheet.id, {
-    storySnapshot: {
-      text: capture.text,
-      messageIds: capture.messageIds,
-      charCount: capture.charCount,
-      capturedAt: new Date(),
-    },
-  });
-  await refreshWizardMessage(client, guildId, updated);
-  return { sheet: updated, capture };
 }
 
 async function submitSheetForReview({ client, guild, userId, sheetId }) {
   const guildId = String(guild.id);
   const sheet = await getSheetById(guildId, sheetId);
   if (!sheet || sheet.userId !== userId) {
-    throw Object.assign(new Error('Você só pode entregar a sua própria ficha.'), { status: 403 });
+    throw Object.assign(new Error('Você só pode enviar a sua própria ficha.'), { status: 403 });
   }
   if (
     sheet.status !== SHEET_STATUSES.RASCUNHO &&
     sheet.status !== SHEET_STATUSES.AJUSTES_SOLICITADOS
   ) {
-    throw Object.assign(new Error('Esta ficha não está disponível para entrega.'), { status: 400 });
+    throw Object.assign(new Error('Esta ficha não está disponível para envio.'), { status: 400 });
   }
 
-  const config = await getGuildRpConfig(guildId);
-  const evalResult = evaluateSheetCompleteness(sheet, config);
+  const evalResult = evaluateSheetCompleteness(sheet);
   if (!evalResult.ready) {
     throw Object.assign(new Error(`Ficha incompleta:\n• ${evalResult.errors.join('\n• ')}`), { status: 400 });
   }
 
+  const [config, house, capturedStory] = await Promise.all([
+    getGuildRpConfig(guildId),
+    getRpHouseById(guildId, sheet.houseId),
+    captureThreadMessagesQuietly(guild, sheet),
+  ]);
+
   const protocol = sheet.protocol || generateProtocol();
-  const updated = await updateSheetRecord(guildId, sheet.id, {
+  const patch = {
     protocol,
     status: SHEET_STATUSES.EM_ANALISE,
     unlockedSteps: [],
     staffFeedback: '',
-  });
+  };
+  if (capturedStory) {
+    patch.storySnapshot = capturedStory;
+  }
 
-  await setThreadLockState(guild, updated.threadId, true, false, 'Ficha entregue para análise da Staff');
+  const updated = await updateSheetRecord(guildId, sheet.id, patch);
   await refreshWizardMessage(client, guildId, updated);
 
-  await notifyStaffQueue(
-    client,
-    guildId,
-    '📥 Nova Ficha Entregue para Análise',
-    [
-      `**Protocolo:** \`${protocol}\``,
-      `**Jogador:** <@${updated.userId}>`,
-      `**Personagem:** ${updated.identity.name} (${updated.classification.title})`,
-      `**Casa:** ${updated.houseName}`,
-      updated.threadId ? `**Tópico:** <#${updated.threadId}>` : null,
-    ]
-      .filter(Boolean)
-      .join('\n'),
-  );
+  const thread = await resolveThread(guild, updated.threadId);
+  if (thread && config.approverRoleId) {
+    await addApproversToThread(guild, thread, config.approverRoleId);
+  }
+
+  await notifyApproversInRegistrationChannel(client, guild, config, updated, house);
 
   await writeAuditLog(client, guildId, {
     actorId: userId,
@@ -969,102 +977,45 @@ async function submitSheetForReview({ client, guild, userId, sheetId }) {
     sheetId: updated.id,
     houseId: updated.houseId,
     action: 'SHEET_SUBMITTED',
-    summary: `Ficha **${updated.identity.name}** (\`${protocol}\`) entregue para análise.`,
+    summary: `Ficha **${updated.identity.name}** (\`${protocol}\`) enviada para avaliação.`,
   });
 
   return updated;
 }
 
-async function approveRevision({ client, guild, actorId, sheetId }) {
-  const guildId = String(guild.id);
-  const sheet = await getSheetById(guildId, sheetId);
-  if (!sheet || sheet.status !== SHEET_STATUSES.EM_REVISAO || !sheet.pendingRevision) {
-    throw Object.assign(new Error('Nenhuma revisão pendente encontrada para esta ficha.'), { status: 400 });
-  }
-
-  const rev = sheet.pendingRevision;
-  const nextIdentity = { ...sheet.identity };
-  if (rev.proposedIdentity) {
-    if (rev.proposedIdentity.name) nextIdentity.name = rev.proposedIdentity.name;
-    if (Number.isInteger(rev.proposedIdentity.age)) nextIdentity.age = rev.proposedIdentity.age;
-    if (rev.proposedIdentity.epithet !== undefined) nextIdentity.epithet = rev.proposedIdentity.epithet;
-    if (rev.proposedIdentity.religion) nextIdentity.religion = rev.proposedIdentity.religion;
-  }
-
-  const nextAttributes = rev.proposedAttributes
-    ? { ...sheet.attributes, ...rev.proposedAttributes }
-    : sheet.attributes;
-
-  const nextStory = { ...sheet.storySnapshot };
-  if (rev.proposedStoryText && rev.proposedStoryText.trim()) {
-    nextStory.text = `${nextStory.text}\n\n---\n${rev.proposedStoryText.trim()}`.trim();
-    nextStory.charCount = nextStory.text.length;
-    nextStory.capturedAt = new Date();
-  }
-
-  const updated = await updateSheetRecord(guildId, sheet.id, {
-    status: SHEET_STATUSES.ATIVA,
-    identity: nextIdentity,
-    attributes: nextAttributes,
-    storySnapshot: nextStory,
-    pendingRevision: null,
-    reviewedBy: actorId,
-    reviewedAt: new Date(),
-  });
-
-  const house = await confirmHouseMember({
-    guildId,
-    houseId: updated.houseId,
-    userId: updated.userId,
-    sheetId: updated.id,
-    characterName: updated.identity.name,
-    title: updated.classification.title,
-  });
-
-  const thread = await resolveThread(guild, updated.threadId);
-  if (thread) {
-    await thread.send(`✅ <@${updated.userId}> Sua **revisão de ficha** foi aprovada por <@${actorId}>!`).catch(() => {});
-  }
-
-  await refreshVacancyBoard(client, guildId).catch(() => {});
-  await writeAuditLog(client, guildId, {
-    actorId,
-    targetUserId: updated.userId,
-    sheetId: updated.id,
-    houseId: updated.houseId,
-    action: 'REVISION_APPROVED',
-    summary: `Revisão aprovada para **${updated.identity.name}** (\`${updated.protocol}\`).`,
-  });
-
-  return { sheet: updated, house };
-}
-
-async function approveSheet({ client, guild, actorId, sheetId }) {
+async function approveSheet({ client, guild, actorId, sheetId, lockThread = true }) {
   const guildId = String(guild.id);
   const sheet = await getSheetById(guildId, sheetId);
   if (!sheet) throw Object.assign(new Error('Ficha não encontrada.'), { status: 404 });
 
-  if (sheet.status === SHEET_STATUSES.PETICAO_PENDENTE) {
-    return approvePendingPetition({ client, guild, actorId, sheetId });
+  if (sheet.status === SHEET_STATUSES.ATIVA) {
+    throw Object.assign(new Error('Esta ficha já foi aprovada.'), { status: 400 });
   }
-  if (sheet.status === SHEET_STATUSES.EM_REVISAO) {
-    return approveRevision({ client, guild, actorId, sheetId });
-  }
-  if (sheet.status !== SHEET_STATUSES.EM_ANALISE) {
-    throw Object.assign(new Error('Esta ficha não está aguardando aprovação.'), { status: 400 });
+  if (
+    sheet.status !== SHEET_STATUSES.EM_ANALISE &&
+    sheet.status !== SHEET_STATUSES.RASCUNHO &&
+    sheet.status !== SHEET_STATUSES.AJUSTES_SOLICITADOS
+  ) {
+    throw Object.assign(new Error(`Esta ficha não pode ser aprovada no status atual (${STATUS_LABELS[sheet.status] || sheet.status}).`), { status: 400 });
   }
 
-  const config = await getGuildRpConfig(guildId);
+  const [config, existingHouse] = await Promise.all([
+    getGuildRpConfig(guildId),
+    getRpHouseById(guildId, sheet.houseId),
+  ]);
+
   const house = await confirmHouseMember({
     guildId,
     houseId: sheet.houseId,
     userId: sheet.userId,
     sheetId: sheet.id,
     characterName: sheet.identity.name,
-    title: sheet.classification.title,
+    title: sheet.classification?.title || '',
   });
 
+  const protocol = sheet.protocol || generateProtocol();
   const updated = await updateSheetRecord(guildId, sheet.id, {
+    protocol,
     status: SHEET_STATUSES.ATIVA,
     reservationExpiresAt: null,
     ttlWarnedAt: null,
@@ -1074,21 +1025,15 @@ async function approveSheet({ client, guild, actorId, sheetId }) {
     reviewedAt: new Date(),
   });
 
-  await syncMemberRoles(guild, updated.userId, {
+  const houseRoleId = house?.roleId || existingHouse?.roleId || '';
+  const roleSync = await syncMemberRoles(guild, updated.userId, {
     removeRoleIds: [config.awaitingSheetRoleId],
-    addRoleIds: [config.activeCharacterRoleId, house?.roleId],
+    addRoleIds: [houseRoleId, config.activeCharacterRoleId],
   });
 
-  const thread = await setThreadLockState(guild, updated.threadId, false, false, 'Ficha aprovada pela Staff');
   await refreshWizardMessage(client, guildId, updated);
-  if (thread) {
-    const panel = buildCharacterPanelPayload(updated, house, config);
-    await thread
-      .send({
-        content: `🎉 <@${updated.userId}> Sua ficha foi **APROVADA** por <@${actorId}>! Seu personagem agora está ativo em Westeros.`,
-        ...panel,
-      })
-      .catch(() => {});
+  if (lockThread && updated.threadId) {
+    await setThreadLockState(guild, updated.threadId, true, false, 'Ficha aprovada — tópico travado para edição');
   }
 
   await refreshVacancyBoard(client, guildId).catch(() => {});
@@ -1098,109 +1043,36 @@ async function approveSheet({ client, guild, actorId, sheetId }) {
     sheetId: updated.id,
     houseId: updated.houseId,
     action: 'SHEET_APPROVED',
-    summary: `Ficha **${updated.identity.name}** (${updated.classification.title} • ${updated.houseName} • \`${updated.protocol}\`) aprovada.`,
+    summary: `Ficha **${updated.identity.name}** (${updated.houseName} • \`${protocol}\`) aprovada por <@${actorId}>.`,
   });
 
-  return { sheet: updated, house };
+  return {
+    sheet: updated,
+    house: house || existingHouse,
+    houseRoleId,
+    roleSync,
+  };
 }
 
-async function requestSheetChanges({ client, guild, actorId, sheetId, errorSteps, feedback }) {
-  const guildId = String(guild.id);
-  const sheet = await getSheetById(guildId, sheetId);
-  if (!sheet || sheet.status !== SHEET_STATUSES.EM_ANALISE) {
-    throw Object.assign(new Error('Apenas fichas em análise podem receber pedido de alterações.'), { status: 400 });
-  }
-
-  const validSteps = [...new Set((errorSteps || []).filter((s) => WIZARD_STEPS.includes(s)))];
-  if (validSteps.length === 0) {
-    throw Object.assign(new Error('Selecione ao menos uma etapa que precisa de ajustes.'), { status: 400 });
-  }
-
-  const cleanFeedback = String(feedback || '').trim();
-  if (cleanFeedback.length < 5) {
-    throw Object.assign(new Error('Informe um parecer claro (mín. 5 caracteres).'), { status: 400 });
-  }
-
-  const config = await getGuildRpConfig(guildId);
-  const expiresAt = new Date(Date.now() + (config.reservationTtlHours || 48) * 3600_000);
-
-  const updated = await updateSheetRecord(guildId, sheet.id, {
-    status: SHEET_STATUSES.AJUSTES_SOLICITADOS,
-    unlockedSteps: validSteps,
-    staffFeedback: cleanFeedback.slice(0, 1500),
-    reservationExpiresAt: expiresAt,
-    ttlWarnedAt: null,
-    reviewedBy: actorId,
-    reviewedAt: new Date(),
-  });
-
-  const thread = await setThreadLockState(guild, updated.threadId, false, false, 'Ajustes solicitados pela Staff');
-  await refreshWizardMessage(client, guildId, updated);
-
-  if (thread) {
-    const stepList = validSteps.map((s) => `• **${STEP_LABELS[s]}**`).join('\n');
-    await thread
-      .send(
-        `🛠️ <@${updated.userId}> A Staff (<@${actorId}>) solicitou ajustes na sua ficha:\n\n> ${cleanFeedback}\n\n**Etapas destravadas para correção:**\n${stepList}\n\nApós ajustar, clique novamente em **Entregar Ficha**.`,
-      )
-      .catch(() => {});
-  }
-
-  await writeAuditLog(client, guildId, {
-    actorId,
-    targetUserId: updated.userId,
-    sheetId: updated.id,
-    houseId: updated.houseId,
-    action: 'CHANGES_REQUESTED',
-    summary: `Ajustes solicitados em **${updated.identity.name}** (${validSteps.join(', ')}): ${cleanFeedback.slice(0, 300)}`,
-  });
-
-  return updated;
-}
-
-async function rejectSheet({ client, guild, actorId, sheetId, reason }) {
+async function rejectSheet({ client, guild, actorId, sheetId, reason = '', closeThread = true }) {
   const guildId = String(guild.id);
   const sheet = await getSheetById(guildId, sheetId);
   if (!sheet) throw Object.assign(new Error('Ficha não encontrada.'), { status: 404 });
 
-  const cleanReason = String(reason || '').trim();
-  if (cleanReason.length < 5) {
-    throw Object.assign(new Error('Informe a justificativa da reprovação (mín. 5 caracteres).'), { status: 400 });
-  }
-
-  if (sheet.status === SHEET_STATUSES.EM_REVISAO) {
-    const updated = await updateSheetRecord(guildId, sheet.id, {
-      status: SHEET_STATUSES.ATIVA,
-      pendingRevision: null,
-      staffFeedback: cleanReason.slice(0, 1500),
-      reviewedBy: actorId,
-      reviewedAt: new Date(),
-    });
-    const thread = await resolveThread(guild, updated.threadId);
-    if (thread) {
-      await thread
-        .send(`❌ <@${updated.userId}> Sua solicitação de revisão foi recusada por <@${actorId}>:\n> ${cleanReason}\nSua ficha atual permanece **ativa** sem alterações.`)
-        .catch(() => {});
-    }
-    await writeAuditLog(client, guildId, {
-      actorId,
-      targetUserId: updated.userId,
-      sheetId: updated.id,
-      houseId: updated.houseId,
-      action: 'REVISION_REJECTED',
-      summary: `Revisão recusada para **${updated.identity.name}**: ${cleanReason.slice(0, 300)}`,
-    });
-    return updated;
-  }
-
   if (
-    sheet.status !== SHEET_STATUSES.PETICAO_PENDENTE &&
-    sheet.status !== SHEET_STATUSES.EM_ANALISE
+    sheet.status === SHEET_STATUSES.REPROVADA ||
+    sheet.status === SHEET_STATUSES.ARQUIVADA ||
+    sheet.status === SHEET_STATUSES.EXPIRADA
   ) {
-    throw Object.assign(new Error('Esta ficha não está em estado reprovável na fila.'), { status: 400 });
+    throw Object.assign(new Error('Esta ficha já foi encerrada/reprovada.'), { status: 400 });
   }
 
-  const config = await getGuildRpConfig(guildId);
+  const cleanReason = String(reason || '').trim() || 'Ficha reprovada pela equipe de avaliação.';
+  const [config, house] = await Promise.all([
+    getGuildRpConfig(guildId),
+    getRpHouseById(guildId, sheet.houseId),
+  ]);
+
   const updated = await updateSheetRecord(guildId, sheet.id, {
     status: SHEET_STATUSES.REPROVADA,
     staffFeedback: cleanReason.slice(0, 1500),
@@ -1221,15 +1093,12 @@ async function rejectSheet({ client, guild, actorId, sheetId, reason }) {
   });
 
   await syncMemberRoles(guild, updated.userId, {
-    removeRoleIds: [config.awaitingSheetRoleId],
+    removeRoleIds: [config.awaitingSheetRoleId, config.activeCharacterRoleId, house?.roleId],
   });
 
-  const thread = await resolveThread(guild, updated.threadId);
-  if (thread) {
-    await thread
-      .send(`❌ <@${updated.userId}> Sua ficha/petição foi **reprovada** por <@${actorId}>:\n> ${cleanReason}\nSua vaga na **${updated.houseName}** foi liberada.`)
-      .catch(() => {});
-    await setThreadLockState(guild, updated.threadId, true, true, 'Ficha reprovada pela Staff');
+  await refreshWizardMessage(client, guildId, updated);
+  if (closeThread && updated.threadId) {
+    await setThreadLockState(guild, updated.threadId, true, true, 'Ficha reprovada — tópico fechado');
   }
 
   await refreshVacancyBoard(client, guildId).catch(() => {});
@@ -1239,91 +1108,20 @@ async function rejectSheet({ client, guild, actorId, sheetId, reason }) {
     sheetId: updated.id,
     houseId: updated.houseId,
     action: 'SHEET_REJECTED',
-    summary: `Ficha/petição de **${updated.identity?.name || 'Sem nome'}** na **${updated.houseName}** reprovada: ${cleanReason.slice(0, 300)}`,
+    summary: `Ficha de **${updated.identity?.name || 'Sem nome'}** na **${updated.houseName}** reprovada: ${cleanReason.slice(0, 300)}`,
   });
 
-  return updated;
+  return { sheet: updated, house, reason: cleanReason };
 }
 
-async function requestPlayerRevision({
-  client,
-  guild,
-  userId,
-  sheetId,
-  proposedIdentity = null,
-  proposedAttributes = null,
-  proposedStoryText = '',
-  reason = '',
-}) {
-  const guildId = String(guild.id);
-  const sheet = await getSheetById(guildId, sheetId);
-  if (!sheet || sheet.userId !== userId) {
-    throw Object.assign(new Error('Você só pode revisar a sua própria ficha.'), { status: 403 });
-  }
-  if (sheet.status !== SHEET_STATUSES.ATIVA) {
-    throw Object.assign(new Error('Apenas fichas ATIVAS podem solicitar revisão.'), { status: 400 });
-  }
+async function lockApprovedThread(guild, threadId) {
+  if (!guild || !threadId) return null;
+  return setThreadLockState(guild, threadId, true, false, 'Ficha aprovada — tópico aberto apenas para leitura');
+}
 
-  if (proposedIdentity) {
-    const mergedIdentity = {
-      ...sheet.identity,
-      ...(proposedIdentity.name ? { name: proposedIdentity.name } : {}),
-      ...(Number.isInteger(proposedIdentity.age) ? { age: proposedIdentity.age } : {}),
-      ...(proposedIdentity.epithet !== undefined ? { epithet: proposedIdentity.epithet } : {}),
-      ...(proposedIdentity.religion ? { religion: proposedIdentity.religion } : {}),
-    };
-    const idCheck = validateIdentity(mergedIdentity);
-    if (!idCheck.valid) {
-      throw Object.assign(new Error(idCheck.errors.join('\n')), { status: 400 });
-    }
-  }
-
-  if (proposedAttributes) {
-    const attrCheck = validateAttributesForTitle(proposedAttributes, sheet.classification?.title);
-    if (!attrCheck.valid) {
-      throw Object.assign(new Error(attrCheck.errors.join('\n')), { status: 400 });
-    }
-  }
-
-  const diffSummary = buildRevisionDiff(sheet, {
-    proposedIdentity,
-    proposedAttributes,
-    proposedStoryText,
-  });
-
-  if (!diffSummary) {
-    throw Object.assign(new Error('Nenhuma alteração detectada em relação à ficha atual.'), { status: 400 });
-  }
-
-  const updated = await updateSheetRecord(guildId, sheet.id, {
-    status: SHEET_STATUSES.EM_REVISAO,
-    pendingRevision: {
-      proposedIdentity,
-      proposedAttributes,
-      proposedStoryText: String(proposedStoryText || '').trim().slice(0, 4000),
-      reason: String(reason || '').trim().slice(0, 400),
-      diffSummary,
-      requestedAt: new Date(),
-    },
-  });
-
-  await notifyStaffQueue(
-    client,
-    guildId,
-    '🔄 Revisão de Ficha Ativa Solicitada',
-    `**Jogador:** <@${userId}>\n**Personagem:** ${updated.identity.name} (\`${updated.protocol}\`)\n**Alterações:**\n${diffSummary}`,
-  );
-
-  await writeAuditLog(client, guildId, {
-    actorId: userId,
-    targetUserId: userId,
-    sheetId: updated.id,
-    houseId: updated.houseId,
-    action: 'REVISION_REQUESTED',
-    summary: `Revisão solicitada para **${updated.identity.name}**:\n${diffSummary}`,
-  });
-
-  return updated;
+async function closeRejectedThread(guild, threadId) {
+  if (!guild || !threadId) return null;
+  return setThreadLockState(guild, threadId, true, true, 'Ficha reprovada — tópico fechado');
 }
 
 async function resetPlayerSheet({ client, guild, actorId, targetUserId, archiveToPast = true }) {
@@ -1362,7 +1160,7 @@ async function resetPlayerSheet({ client, guild, actorId, targetUserId, archiveT
   if (updated.threadId) {
     const thread = await resolveThread(guild, updated.threadId);
     if (thread) {
-      await thread.send(`♻️ Ficha resetada administrativamente por <@${actorId}>.`).catch(() => {});
+      await thread.send(`Ficha resetada administrativamente por <@${actorId}>.`).catch(() => {});
     }
     await setThreadLockState(guild, updated.threadId, true, true, 'Reset administrativo de ficha');
   }
@@ -1374,7 +1172,7 @@ async function resetPlayerSheet({ client, guild, actorId, targetUserId, archiveT
     sheetId: updated.id,
     houseId: updated.houseId,
     action: 'ADMIN_RESET',
-    summary: `Cadastro de **${updated.identity?.name || 'Sem nome'}** na **${updated.houseName}** resetado (${archiveToPast ? 'movido para Reservas anteriores' : 'limpo sem histórico'}).`,
+    summary: `Cadastro de **${updated.identity?.name || 'Sem nome'}** na **${updated.houseName}** resetado.`,
   });
 
   return updated;
@@ -1417,9 +1215,8 @@ async function closePlayerSheet({ client, guild, actorId, targetUserId, reason }
   if (updated.threadId) {
     const thread = await resolveThread(guild, updated.threadId);
     if (thread) {
-      const label = validReason === 'morte' ? '⚰️ Morte em RP' : '🕯️ Aposentadoria';
       await thread
-        .send(`${label} — **${updated.identity?.name}** foi arquivado no memorial da **${updated.houseName}** por <@${actorId}>. A vaga foi liberada para um novo personagem.`)
+        .send(`**${updated.identity?.name}** foi arquivado (${validReason}) por <@${actorId}>. A vaga na **${updated.houseName}** foi liberada.`)
         .catch(() => {});
     }
     await setThreadLockState(guild, updated.threadId, true, true, `Encerramento de personagem (${validReason})`);
@@ -1432,97 +1229,7 @@ async function closePlayerSheet({ client, guild, actorId, targetUserId, reason }
     sheetId: updated.id,
     houseId: updated.houseId,
     action: validReason === 'morte' ? 'CHARACTER_DEATH' : 'CHARACTER_RETIRED',
-    summary: `**${updated.identity?.name}** arquivado no memorial da **${updated.houseName}** (${validReason}).`,
-  });
-
-  return updated;
-}
-
-async function adminEditSheet({ client, guild, actorId, targetUserId, updates = {} }) {
-  const guildId = String(guild.id);
-  const sheet = await getActiveSheetByUser(guildId, targetUserId);
-  if (!sheet) {
-    throw Object.assign(new Error('Este jogador não possui ficha ativa para editar.'), { status: 404 });
-  }
-
-  const nextIdentity = { ...sheet.identity };
-  const nextClassification = { ...sheet.classification };
-  let nextAttributes = { ...sheet.attributes };
-
-  if (updates.name !== undefined && updates.name !== null) {
-    nextIdentity.name = String(updates.name).trim();
-  }
-  if (updates.age !== undefined && updates.age !== null) {
-    nextIdentity.age = Number(updates.age);
-  }
-  if (updates.epithet !== undefined && updates.epithet !== null) {
-    nextIdentity.epithet = String(updates.epithet).trim();
-  }
-  if (updates.region !== undefined && updates.region !== null) {
-    nextIdentity.region = String(updates.region).trim();
-  }
-  if (updates.religion !== undefined && updates.religion !== null) {
-    nextIdentity.religion = String(updates.religion).trim();
-  }
-
-  if (updates.title) {
-    const titleCheck = validateTitleSelection(updates.title, true);
-    if (!titleCheck.valid) {
-      throw Object.assign(new Error(titleCheck.error), { status: 400 });
-    }
-    nextClassification.title = titleCheck.spec.id;
-  }
-  if (updates.rank) {
-    if (!RANKS.includes(updates.rank)) {
-      throw Object.assign(new Error('Rank inválido.'), { status: 400 });
-    }
-    nextClassification.rank = updates.rank;
-  }
-  if (updates.archetype) {
-    if (!ARCHETYPES.includes(updates.archetype)) {
-      throw Object.assign(new Error('Arquétipo inválido.'), { status: 400 });
-    }
-    nextClassification.archetype = updates.archetype;
-  }
-
-  if (updates.attributes) {
-    const effectiveTitle = nextClassification.title || sheet.classification?.title;
-    const attrCheck = validateAttributesForTitle(updates.attributes, effectiveTitle);
-    if (!attrCheck.valid) {
-      throw Object.assign(new Error(attrCheck.errors.join('\n')), { status: 400 });
-    }
-    nextAttributes = attrCheck.data;
-  }
-
-  const updated = await updateSheetRecord(guildId, sheet.id, {
-    identity: nextIdentity,
-    classification: nextClassification,
-    attributes: nextAttributes,
-    reviewedBy: actorId,
-    reviewedAt: new Date(),
-  });
-
-  if (updated.status === SHEET_STATUSES.ATIVA || updated.status === SHEET_STATUSES.EM_REVISAO) {
-    await confirmHouseMember({
-      guildId,
-      houseId: updated.houseId,
-      userId: updated.userId,
-      sheetId: updated.id,
-      characterName: updated.identity.name,
-      title: updated.classification.title,
-    });
-  } else {
-    await refreshWizardMessage(client, guildId, updated);
-  }
-
-  await refreshVacancyBoard(client, guildId).catch(() => {});
-  await writeAuditLog(client, guildId, {
-    actorId,
-    targetUserId,
-    sheetId: updated.id,
-    houseId: updated.houseId,
-    action: 'ADMIN_EDIT',
-    summary: `Edição administrativa em **${updated.identity.name}** (Título: **${updated.classification.title || '—'}**).`,
+    summary: `**${updated.identity?.name}** arquivado (${validReason}).`,
   });
 
   return updated;
@@ -1556,7 +1263,7 @@ async function expireSheetByTtl({ client, guild, sheet }) {
     const thread = await resolveThread(guild, updated.threadId);
     if (thread) {
       await thread
-        .send(`⏳ <@${updated.userId}> O prazo para entrega da ficha expirou. A vaga na **${updated.houseName}** foi liberada automaticamente e você poderá abrir uma nova petição quando desejar.`)
+        .send(`<@${updated.userId}> O prazo para entrega da ficha expirou. A vaga na **${updated.houseName}** foi liberada automaticamente.`)
         .catch(() => {});
     }
     await setThreadLockState(guild, updated.threadId, true, true, 'Prazo de ficha expirado (TTL)');
@@ -1569,7 +1276,7 @@ async function expireSheetByTtl({ client, guild, sheet }) {
     sheetId: updated.id,
     houseId: updated.houseId,
     action: 'TTL_EXPIRED',
-    summary: `Reserva de **${updated.identity?.name || 'Sem nome'}** na **${updated.houseName}** expirou por TTL e a vaga foi liberada.`,
+    summary: `Reserva de **${updated.identity?.name || 'Sem nome'}** na **${updated.houseName}** expirou por TTL.`,
   });
 
   return updated;
@@ -1578,12 +1285,14 @@ async function expireSheetByTtl({ client, guild, sheet }) {
 async function repairGuildRpSystem(client, guild) {
   const guildId = String(guild.id);
   const warnings = inspectBotPermissions(guild);
-  let config = await getGuildRpConfig(guildId);
+  const config = await getGuildRpConfig(guildId);
   const activeSheets = await listGuildSheets(guildId, ACTIVE_STATUSES);
 
   const reconciledHouses = await reconcileHouseCounters(guildId, activeSheets);
-  config = await publishOrUpdateStartHerePanel(guild, config);
   const boardResult = await refreshVacancyBoard(client, guildId);
+  if (!boardResult.updated && boardResult.reason) {
+    warnings.push(boardResult.reason);
+  }
 
   let syncedRoles = 0;
   let recreatedThreads = 0;
@@ -1593,7 +1302,7 @@ async function repairGuildRpSystem(client, guild) {
     if (sheet.status === SHEET_STATUSES.ATIVA || sheet.status === SHEET_STATUSES.EM_REVISAO) {
       await syncMemberRoles(guild, sheet.userId, {
         removeRoleIds: [config.awaitingSheetRoleId],
-        addRoleIds: [config.activeCharacterRoleId, house?.roleId],
+        addRoleIds: [house?.roleId, config.activeCharacterRoleId],
       });
       syncedRoles += 1;
     } else if (
@@ -1601,19 +1310,18 @@ async function repairGuildRpSystem(client, guild) {
       sheet.status === SHEET_STATUSES.EM_ANALISE ||
       sheet.status === SHEET_STATUSES.AJUSTES_SOLICITADOS
     ) {
-      await syncMemberRoles(guild, sheet.userId, {
-        addRoleIds: [config.awaitingSheetRoleId],
-      });
-      syncedRoles += 1;
+      if (config.awaitingSheetRoleId) {
+        await syncMemberRoles(guild, sheet.userId, {
+          addRoleIds: [config.awaitingSheetRoleId],
+        });
+        syncedRoles += 1;
+      }
 
       const existingThread = await resolveThread(guild, sheet.threadId);
       if (!existingThread) {
         const recreated = await createPrivateSheetThread(guild, config, sheet, house);
         if (recreated) {
           recreatedThreads += 1;
-          if (sheet.status === SHEET_STATUSES.EM_ANALISE) {
-            await setThreadLockState(guild, recreated.thread.id, true, false, 'Reconstrução de tópico em análise');
-          }
         }
       }
     }
@@ -1622,7 +1330,7 @@ async function repairGuildRpSystem(client, guild) {
   await writeAuditLog(client, guildId, {
     actorId: 'system',
     action: 'SYSTEM_REPAIR',
-    summary: `Auto-reparo concluído: ${reconciledHouses} casas reconciliadas, ${syncedRoles} perfis de cargos ressincronizados, ${recreatedThreads} tópicos órfãos recriados, quadro (${boardResult.pages} pág.).`,
+    summary: `Auto-reparo concluído: ${reconciledHouses} casas reconciliadas, ${syncedRoles} perfis de cargos ressincronizados, ${recreatedThreads} tópicos órfãos recriados.`,
   });
 
   return {
@@ -1632,6 +1340,46 @@ async function repairGuildRpSystem(client, guild) {
     boardPages: boardResult.pages || 0,
     warnings,
   };
+}
+
+function resolveRoleMappedTitle(member, titleRoles = {}) {
+  if (!member?.roles?.cache) return null;
+  let best = null;
+  for (const [title, roleId] of Object.entries(titleRoles)) {
+    if (!member.roles.cache.has(roleId)) continue;
+    const spec = getTitleSpec(title);
+    if (spec && (!best || spec.pointCap > best.pointCap)) best = spec;
+  }
+  return best;
+}
+
+async function syncTitleFromRoles(client, member) {
+  const guild = member?.guild;
+  if (!guild || !member?.id) return null;
+  const config = await getGuildRpConfig(guild.id);
+  const spec = resolveRoleMappedTitle(member, config.titleRoles);
+  if (!spec) return null;
+  const sheet = await getActiveSheetByUser(guild.id, member.id);
+  if (!sheet || sheet.classification?.title === spec.id) return null;
+
+  const updated = await updateSheetRecord(guild.id, sheet.id, {
+    classification: { ...sheet.classification, title: spec.id },
+  });
+
+  if (updated.status === SHEET_STATUSES.ATIVA) {
+    await confirmHouseMember({
+      guildId: guild.id,
+      houseId: updated.houseId,
+      userId: updated.userId,
+      sheetId: updated.id,
+      characterName: updated.identity.name,
+      title: spec.id,
+    });
+    await refreshVacancyBoard(client, guild.id).catch(() => {});
+  } else {
+    await refreshWizardMessage(client, guild.id, updated);
+  }
+  return updated;
 }
 
 async function handleGuildMemberLeave(client, member) {
@@ -1666,30 +1414,13 @@ async function handleGuildMemberLeave(client, member) {
       await setThreadLockState(guild, sheet.threadId, true, true, 'Jogador saiu do servidor');
     }
     await refreshVacancyBoard(client, guild.id).catch(() => {});
-    await writeAuditLog(client, guild.id, {
-      actorId: 'system',
-      targetUserId: userId,
-      sheetId: sheet.id,
-      houseId: sheet.houseId,
-      action: 'MEMBER_LEFT_PENDING',
-      summary: `Jogador saiu do servidor durante o cadastro de **${sheet.identity?.name || 'Sem nome'}**. Vaga na **${sheet.houseName}** liberada automaticamente.`,
-    });
-    return;
   }
-
-  await writeAuditLog(client, guild.id, {
-    actorId: 'system',
-    targetUserId: userId,
-    sheetId: sheet.id,
-    houseId: sheet.houseId,
-    action: 'MEMBER_LEFT_ACTIVE',
-    summary: `⚠️ Jogador com personagem **ATIVO** (**${sheet.identity?.name}** — **${sheet.houseName}**) saiu do servidor. Use \`/configurar-ficha encerrar\` ou \`resetar\` caso deseje liberar a vaga.`,
-  });
 }
 
 module.exports = {
   getActiveSheetByUser,
   getSheetById,
+  getSheetByThreadId,
   listGuildSheets,
   listPendingQueue,
   listExpirableSheets,
@@ -1698,21 +1429,18 @@ module.exports = {
   buildSheetSummaryEmbed,
   buildCharacterPanelPayload,
   openPetition,
-  approvePendingPetition,
   saveIdentityStep,
-  saveClassificationField,
-  saveAttributesStep,
-  previewStoryCapture,
-  confirmStorySnapshot,
+  saveSingleAttributeGrade,
+  saveAttributesModalStep,
+  saveSkillsForAttribute,
+  saveBlessingStep,
   submitSheetForReview,
   approveSheet,
-  approveRevision,
-  requestSheetChanges,
   rejectSheet,
-  requestPlayerRevision,
+  lockApprovedThread,
+  closeRejectedThread,
   resetPlayerSheet,
   closePlayerSheet,
-  adminEditSheet,
   expireSheetByTtl,
   repairGuildRpSystem,
   handleGuildMemberLeave,

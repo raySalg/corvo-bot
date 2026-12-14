@@ -51,7 +51,7 @@ async function runTtlSweep(client) {
           const unix = Math.floor(expiresAtMs / 1000);
           await thread
             .send(
-              `⏰ <@${sheet.userId}> Aviso de prazo: sua reserva na **${sheet.houseName}** expira <t:${unix}:R> (<t:${unix}:F>). Finalize e clique em **Entregar Ficha** antes do vencimento!`,
+              `<@${sheet.userId}> Aviso de prazo: sua reserva na **${sheet.houseName}** expira <t:${unix}:R> (<t:${unix}:F>). Finalize e clique em **Enviar Ficha** antes do vencimento.`,
             )
             .catch(() => {});
         }

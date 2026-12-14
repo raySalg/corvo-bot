@@ -7,70 +7,65 @@ const { refreshVacancyBoard } = require('../services/rpVacancyBoard');
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('setup-servidor')
-    .setDescription('Provisiona ou vincula canais, cargos e painéis fixos do sistema de fichas RP.')
+    .setDescription('Cria ou vincula os canais chat-peticao e chat-registro do sistema de fichas.')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
     .addChannelOption((opt) =>
       opt
-        .setName('vagas')
-        .setDescription('Canal do quadro de vagas (#vagas-e-casas)')
+        .setName('chat_peticao')
+        .setDescription('Canal do quadro de vagas e botões das casas (#chat-peticao)')
         .addChannelTypes(ChannelType.GuildText),
     )
     .addChannelOption((opt) =>
       opt
-        .setName('comece_aqui')
-        .setDescription('Canal do painel Comece Aqui (#comece-aqui)')
-        .addChannelTypes(ChannelType.GuildText),
-    )
-    .addChannelOption((opt) =>
-      opt
-        .setName('fila_staff')
-        .setDescription('Canal de avisos da fila da Staff (#fila-staff)')
-        .addChannelTypes(ChannelType.GuildText),
-    )
-    .addChannelOption((opt) =>
-      opt
-        .setName('audit_log')
-        .setDescription('Canal de auditoria RP (#audit-log)')
+        .setName('chat_registro')
+        .setDescription('Canal de tópicos privados e marcação de aprovadores (#chat-registro)')
         .addChannelTypes(ChannelType.GuildText),
     )
     .addRoleOption((opt) =>
-      opt.setName('cargo_aguardando').setDescription('Cargo temporário Aguardando Ficha'),
+      opt.setName('cargo_aprovador').setDescription('Cargo responsável por aprovar/reprovar fichas'),
     )
     .addRoleOption((opt) =>
-      opt.setName('cargo_ativo').setDescription('Cargo definitivo Personagem Ativo'),
+      opt.setName('cargo_aguardando').setDescription('Cargo temporário Aguardando Ficha (opcional)'),
+    )
+    .addRoleOption((opt) =>
+      opt.setName('cargo_ativo').setDescription('Cargo geral Personagem Ativo (opcional)'),
     ),
 
   async execute(interaction) {
     if (!(await requireRoleManager(interaction))) return;
-    if (!interaction.guild) {
+    const guild =
+      interaction.guild ||
+      (interaction.guildId ? await interaction.client.guilds.fetch(interaction.guildId).catch(() => null) : null);
+    if (!guild) {
       await sendEphemeral(interaction, '### Erro\nEste comando só funciona em um servidor.');
       return;
     }
 
-    const { config, warnings } = await provisionServerSetup(interaction.guild, {
-      vacanciesChannel: interaction.options.getChannel('vagas'),
-      startHereChannel: interaction.options.getChannel('comece_aqui'),
-      staffQueueChannel: interaction.options.getChannel('fila_staff'),
-      auditLogChannel: interaction.options.getChannel('audit_log'),
+    const { config, warnings } = await provisionServerSetup(guild, {
+      petitionsChannel: interaction.options.getChannel('chat_peticao'),
+      registrationChannel: interaction.options.getChannel('chat_registro'),
+      approverRole: interaction.options.getRole('cargo_aprovador'),
       awaitingSheetRole: interaction.options.getRole('cargo_aguardando'),
       activeCharacterRole: interaction.options.getRole('cargo_ativo'),
     });
 
-    const board = await refreshVacancyBoard(interaction.client, interaction.guildId);
+    const board = await refreshVacancyBoard(interaction.client, guild.id);
+    if (!board.updated && board.reason) {
+      warnings.push(board.reason);
+    }
 
     const lines = [
       '### Setup do Sistema de Fichas Concluído',
-      `• **Quadro de Vagas:** <#${config.vacanciesChannelId}> (${board.pages || 0} página(s) publicada(s))`,
-      `• **Comece Aqui:** <#${config.startHereChannelId}>`,
-      `• **Fila Staff:** <#${config.staffQueueChannelId}>`,
-      `• **Audit Log:** <#${config.auditLogChannelId}>`,
-      `• **Cargo Aguardando Ficha:** <@&${config.awaitingSheetRoleId}>`,
-      `• **Cargo Personagem Ativo:** <@&${config.activeCharacterRoleId}>`,
+      `• **chat-peticao:** <#${config.vacanciesChannelId}> (${board.pages || 0} página(s) publicada(s))`,
+      `• **chat_registro:** <#${config.registrationChannelId}>`,
+      `• **Cargo Aprovador:** ${config.approverRoleId ? `<@&${config.approverRoleId}>` : 'Não definido'}`,
+      `• **Cargo Aguardando:** ${config.awaitingSheetRoleId ? `<@&${config.awaitingSheetRoleId}>` : 'Não definido'}`,
+      `• **Cargo Ativo:** ${config.activeCharacterRoleId ? `<@&${config.activeCharacterRoleId}>` : 'Não definido'}`,
       `• **Prazo padrão (TTL):** ${config.reservationTtlHours}h`,
     ];
 
     if (warnings.length > 0) {
-      lines.push('', '⚠️ **Avisos de permissão/hierarquia:**', ...warnings.map((w) => `• ${w}`));
+      lines.push('', '**Avisos de permissão/hierarquia:**', ...warnings.map((w) => `• ${w}`));
     }
 
     await sendEphemeral(interaction, lines.join('\n'));

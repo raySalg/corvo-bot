@@ -3,11 +3,8 @@ const path = require('node:path');
 const {
   ChannelType,
   PermissionFlagsBits,
-  EmbedBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
 } = require('discord.js');
+const { isRoleManager } = require('../utils/permissions');
 const { isDatabaseReady } = require('../config/database');
 const { RpGuildConfig } = require('../models/RpGuildConfig');
 const { RpAuditLog } = require('../models/RpAuditLog');
@@ -43,6 +40,8 @@ function defaultConfig(guildId) {
     guildId: String(guildId),
     vacanciesChannelId: '',
     vacanciesMessageIds: [],
+    registrationChannelId: '',
+    approverRoleId: '',
     startHereChannelId: '',
     startHereMessageId: '',
     staffQueueChannelId: '',
@@ -75,6 +74,8 @@ function normalizeConfig(doc, guildId) {
     guildId: String(doc.guildId || guildId),
     vacanciesChannelId: doc.vacanciesChannelId || '',
     vacanciesMessageIds: Array.isArray(doc.vacanciesMessageIds) ? doc.vacanciesMessageIds : [],
+    registrationChannelId: doc.registrationChannelId || '',
+    approverRoleId: doc.approverRoleId || '',
     startHereChannelId: doc.startHereChannelId || '',
     startHereMessageId: doc.startHereMessageId || '',
     staffQueueChannelId: doc.staffQueueChannelId || '',
@@ -119,42 +120,14 @@ async function saveGuildRpConfig(guildId, patch = {}) {
   return normalizeConfig(updated, key);
 }
 
-function buildStartHerePanelPayload() {
-  const embed = new EmbedBuilder()
-    .setColor(0xb8860b)
-    .setTitle('⚔️ Comece Aqui — Petições e Fichas de Westeros')
-    .setDescription(
-      [
-        'Bem-vindo ao sistema oficial de criação de personagens.',
-        '',
-        '• **Abrir Petição:** escolha uma Casa jogável com vaga disponível e inicie sua ficha em um tópico privado.',
-        '• **Meu Cadastro:** consulte o status da sua petição/ficha, protocolo e atalho direto para seu tópico.',
-        '• **Importar Ficha Antiga:** migre um personagem pré-existente no servidor.',
-        '• **Meu Personagem:** visualize sua ficha ativa ou solicite revisão à Staff.',
-      ].join('\n'),
-    )
-    .setFooter({ text: 'Sistema automatizado • Apenas 1 ficha ativa por jogador' });
-
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId('rp:start:petition')
-      .setLabel('Abrir Petição')
-      .setStyle(ButtonStyle.Success),
-    new ButtonBuilder()
-      .setCustomId('rp:start:status')
-      .setLabel('Meu Cadastro')
-      .setStyle(ButtonStyle.Primary),
-    new ButtonBuilder()
-      .setCustomId('rp:start:import')
-      .setLabel('Importar Ficha Antiga')
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId('rp:start:character')
-      .setLabel('Meu Personagem')
-      .setStyle(ButtonStyle.Secondary),
-  );
-
-  return { embeds: [embed], components: [row] };
+function hasSheetApproverPermission(interaction, config = {}) {
+  if (isRoleManager(interaction)) return true;
+  const approverRoleId = String(config?.approverRoleId || '').trim();
+  if (!approverRoleId) return false;
+  const roles = interaction.member?.roles;
+  if (roles?.cache?.has?.(approverRoleId)) return true;
+  if (Array.isArray(roles) && roles.includes(approverRoleId)) return true;
+  return false;
 }
 
 function inspectBotPermissions(guild) {
@@ -179,126 +152,69 @@ function inspectBotPermissions(guild) {
   return warnings;
 }
 
-async function resolveOrCreateTextChannel(guild, preferredChannel, fallbackName, privateForStaff = false) {
+async function resolveOrCreateTextChannel(guild, preferredChannel, fallbackName) {
   if (preferredChannel) return preferredChannel;
   const existing = guild.channels.cache.find(
     (ch) => ch.type === ChannelType.GuildText && ch.name.toLowerCase() === fallbackName.toLowerCase(),
   );
   if (existing) return existing;
 
-  const permissionOverwrites = [];
-  if (privateForStaff) {
-    permissionOverwrites.push({
-      id: guild.roles.everyone.id,
-      deny: [PermissionFlagsBits.ViewChannel],
-    });
-    if (guild.members.me) {
-      permissionOverwrites.push({
-        id: guild.members.me.id,
-        allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks],
-      });
-    }
-  }
-
   return guild.channels.create({
     name: fallbackName,
     type: ChannelType.GuildText,
-    permissionOverwrites,
-    reason: 'Setup automático do sistema de fichas RP',
+    reason: 'Setup do sistema de fichas RP',
   });
-}
-
-async function resolveOrCreateRole(guild, preferredRole, fallbackName, color) {
-  if (preferredRole) return preferredRole;
-  const existing = guild.roles.cache.find((r) => r.name.toLowerCase() === fallbackName.toLowerCase());
-  if (existing) return existing;
-  return guild.roles.create({
-    name: fallbackName,
-    color,
-    reason: 'Setup automático do sistema de fichas RP',
-  });
-}
-
-async function publishOrUpdateStartHerePanel(guild, config) {
-  if (!config.startHereChannelId) return config;
-  const channel = await guild.channels.fetch(config.startHereChannelId).catch(() => null);
-  if (!channel?.isTextBased?.()) return config;
-
-  const payload = buildStartHerePanelPayload();
-  if (config.startHereMessageId) {
-    const existing = await channel.messages.fetch(config.startHereMessageId).catch(() => null);
-    if (existing) {
-      await existing.edit(payload);
-      return config;
-    }
-  }
-  const sent = await channel.send(payload);
-  return saveGuildRpConfig(guild.id, { startHereMessageId: sent.id });
 }
 
 async function provisionServerSetup(guild, options = {}) {
   const warnings = inspectBotPermissions(guild);
   const current = await getGuildRpConfig(guild.id);
 
-  const vacanciesChannel = await resolveOrCreateTextChannel(
+  const petitionsChannel = await resolveOrCreateTextChannel(
     guild,
-    options.vacanciesChannel || (current.vacanciesChannelId ? await guild.channels.fetch(current.vacanciesChannelId).catch(() => null) : null),
-    'vagas-e-casas',
-    false,
+    options.petitionsChannel ||
+      (current.vacanciesChannelId ? await guild.channels.fetch(current.vacanciesChannelId).catch(() => null) : null),
+    'chat-peticao',
   );
-  const startHereChannel = await resolveOrCreateTextChannel(
+  const registrationChannel = await resolveOrCreateTextChannel(
     guild,
-    options.startHereChannel || (current.startHereChannelId ? await guild.channels.fetch(current.startHereChannelId).catch(() => null) : null),
-    'comece-aqui',
-    false,
-  );
-  const staffQueueChannel = await resolveOrCreateTextChannel(
-    guild,
-    options.staffQueueChannel || (current.staffQueueChannelId ? await guild.channels.fetch(current.staffQueueChannelId).catch(() => null) : null),
-    'fila-staff',
-    true,
-  );
-  const auditLogChannel = await resolveOrCreateTextChannel(
-    guild,
-    options.auditLogChannel || (current.auditLogChannelId ? await guild.channels.fetch(current.auditLogChannelId).catch(() => null) : null),
-    'audit-log',
-    true,
+    options.registrationChannel ||
+      (current.registrationChannelId ? await guild.channels.fetch(current.registrationChannelId).catch(() => null) : null),
+    'chat-registro',
   );
 
-  const awaitingRole = await resolveOrCreateRole(
-    guild,
-    options.awaitingSheetRole || (current.awaitingSheetRoleId ? await guild.roles.fetch(current.awaitingSheetRoleId).catch(() => null) : null),
-    'Aguardando Ficha',
-    0xd99b26,
-  );
-  const activeRole = await resolveOrCreateRole(
-    guild,
-    options.activeCharacterRole || (current.activeCharacterRoleId ? await guild.roles.fetch(current.activeCharacterRoleId).catch(() => null) : null),
-    'Personagem Ativo',
-    0x2e8b57,
-  );
+  const patch = {
+    vacanciesChannelId: petitionsChannel.id,
+    registrationChannelId: registrationChannel.id,
+    auditLogChannelId: '',
+    startHereChannelId: '',
+    staffQueueChannelId: '',
+  };
 
-  if (!awaitingRole.editable) {
-    warnings.push(`O cargo **${awaitingRole.name}** está acima da hierarquia do bot.`);
+  if (petitionsChannel.id !== current.vacanciesChannelId) {
+    patch.vacanciesMessageIds = [];
   }
-  if (!activeRole.editable) {
-    warnings.push(`O cargo **${activeRole.name}** está acima da hierarquia do bot.`);
+  if (options.approverRole) {
+    patch.approverRoleId = options.approverRole.id;
+  }
+  if (options.awaitingSheetRole) {
+    patch.awaitingSheetRoleId = options.awaitingSheetRole.id;
+    if (!options.awaitingSheetRole.editable) {
+      warnings.push(`O cargo **${options.awaitingSheetRole.name}** está acima da hierarquia do bot.`);
+    }
+  }
+  if (options.activeCharacterRole) {
+    patch.activeCharacterRoleId = options.activeCharacterRole.id;
+    if (!options.activeCharacterRole.editable) {
+      warnings.push(`O cargo **${options.activeCharacterRole.name}** está acima da hierarquia do bot.`);
+    }
   }
 
-  let saved = await saveGuildRpConfig(guild.id, {
-    vacanciesChannelId: vacanciesChannel.id,
-    startHereChannelId: startHereChannel.id,
-    staffQueueChannelId: staffQueueChannel.id,
-    auditLogChannelId: auditLogChannel.id,
-    awaitingSheetRoleId: awaitingRole.id,
-    activeCharacterRoleId: activeRole.id,
-  });
-
-  saved = await publishOrUpdateStartHerePanel(guild, saved);
+  const saved = await saveGuildRpConfig(guild.id, patch);
   return { config: saved, warnings };
 }
 
-async function writeAuditLog(client, guildId, { actorId, targetUserId = '', sheetId = '', houseId = '', action, summary }) {
+async function writeAuditLog(_client, guildId, { actorId, targetUserId = '', sheetId = '', houseId = '', action, summary }) {
   try {
     if (isDatabaseReady()) {
       await RpAuditLog.create({
@@ -314,28 +230,6 @@ async function writeAuditLog(client, guildId, { actorId, targetUserId = '', shee
   } catch (error) {
     console.error('[Corvo] Falha ao gravar RpAuditLog:', error.message ?? error);
   }
-
-  if (!client) return;
-  try {
-    const config = await getGuildRpConfig(guildId);
-    if (!config.auditLogChannelId) return;
-    const channel = await client.channels.fetch(config.auditLogChannelId).catch(() => null);
-    if (!channel?.isTextBased?.()) return;
-
-    const embed = new EmbedBuilder()
-      .setColor(0x5865f2)
-      .setTitle(`📜 Auditoria RP • ${action}`)
-      .setDescription(String(summary || 'Sem detalhes').slice(0, 4000))
-      .addFields(
-        { name: 'Responsável', value: actorId === 'system' ? 'Sistema (Automático)' : `<@${actorId}>`, inline: true },
-        { name: 'Jogador', value: targetUserId ? `<@${targetUserId}>` : '—', inline: true },
-      )
-      .setTimestamp();
-
-    await channel.send({ embeds: [embed] });
-  } catch (error) {
-    console.error('[Corvo] Falha ao enviar log para #audit-log:', error.message ?? error);
-  }
 }
 
 module.exports = {
@@ -343,9 +237,8 @@ module.exports = {
   getGuildRpConfig,
   listConfiguredGuildIds,
   saveGuildRpConfig,
-  buildStartHerePanelPayload,
+  hasSheetApproverPermission,
   inspectBotPermissions,
-  publishOrUpdateStartHerePanel,
   provisionServerSetup,
   writeAuditLog,
 };

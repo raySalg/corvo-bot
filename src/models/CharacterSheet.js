@@ -36,6 +36,8 @@ function fromRow(row) {
     identity: row.identity && typeof row.identity === 'object' ? row.identity : {},
     classification: row.classification && typeof row.classification === 'object' ? row.classification : {},
     attributes: row.attributes && typeof row.attributes === 'object' ? row.attributes : {},
+    skills: Array.isArray(row.skills) ? row.skills : [],
+    blessings: Array.isArray(row.blessings) ? row.blessings : [],
     storySnapshot: row.story_snapshot && typeof row.story_snapshot === 'object' ? row.story_snapshot : {},
     completedSteps: Array.isArray(row.completed_steps) ? row.completed_steps : [],
     unlockedSteps: Array.isArray(row.unlocked_steps) ? row.unlocked_steps : [],
@@ -70,6 +72,8 @@ function toPatchRow(patch = {}) {
   if (patch.identity !== undefined) row.identity = patch.identity ?? {};
   if (patch.classification !== undefined) row.classification = patch.classification ?? {};
   if (patch.attributes !== undefined) row.attributes = patch.attributes ?? {};
+  if (patch.skills !== undefined) row.skills = Array.isArray(patch.skills) ? patch.skills : [];
+  if (patch.blessings !== undefined) row.blessings = Array.isArray(patch.blessings) ? patch.blessings : [];
   if (patch.storySnapshot !== undefined) row.story_snapshot = patch.storySnapshot ?? {};
   if (patch.completedSteps !== undefined) {
     row.completed_steps = Array.isArray(patch.completedSteps) ? patch.completedSteps : [];
@@ -107,6 +111,21 @@ const CharacterSheet = {
       .select('*')
       .eq('id', cleanId)
       .eq('guild_id', String(guildId))
+      .maybeSingle();
+    throwIfSupabaseError(error, TABLE);
+    return fromRow(data);
+  },
+
+  async findByThreadId(guildId, threadId) {
+    const cleanThreadId = String(threadId || '').trim();
+    if (!cleanThreadId) return null;
+    const { data, error } = await getSupabaseClient()
+      .from(TABLE)
+      .select('*')
+      .eq('guild_id', String(guildId))
+      .eq('thread_id', cleanThreadId)
+      .order('created_at', { ascending: false })
+      .limit(1)
       .maybeSingle();
     throwIfSupabaseError(error, TABLE);
     return fromRow(data);

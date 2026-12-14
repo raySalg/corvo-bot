@@ -433,6 +433,24 @@ async function getRpHouseById(guildId, houseId) {
   return doc ? serializeDoc(doc) : null;
 }
 
+async function setRpHouseRole(guildId, houseId, roleId) {
+  const cleanRoleId = String(roleId || '').trim();
+  if (cleanRoleId && !/^\d{17,20}$/.test(cleanRoleId)) {
+    throw Object.assign(new Error('ID do cargo Discord inválido.'), { status: 400 });
+  }
+  if (!isDatabaseReady()) {
+    const list = getMemoryGuildList(guildId);
+    const idx = list.findIndex((h) => String(h.id) === String(houseId));
+    if (idx === -1) throw Object.assign(new Error('Casa não encontrada.'), { status: 404 });
+    list[idx] = { ...list[idx], roleId: cleanRoleId };
+    persistFallbackStore();
+    return serializeDoc(list[idx]);
+  }
+  const updated = await RpHouse.updateById(houseId, guildId, { roleId: cleanRoleId });
+  if (!updated) throw Object.assign(new Error('Casa não encontrada.'), { status: 404 });
+  return serializeDoc(updated);
+}
+
 async function listPlayableHouses(guildId) {
   const all = await listRpHouses(guildId);
   return all.filter((house) => house.playable);
@@ -701,6 +719,7 @@ module.exports = {
   formatSlotsLabel,
   createRpHouse,
   updateRpHouse,
+  setRpHouseRole,
   deleteRpHouse,
   reserveHouseSlot,
   confirmHouseMember,

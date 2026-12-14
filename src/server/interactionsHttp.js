@@ -11,7 +11,7 @@ const {
   MessageFlags,
   ComponentType,
 } = require('discord.js');
-const { MODAL_COMMANDS, wrapInteractionReply } = require('../utils/interactionReply');
+const { MODAL_COMMANDS, EPHEMERAL_DEFER_COMMANDS, wrapInteractionReply } = require('../utils/interactionReply');
 const { getDiscordPublicKey } = require('../constants/discord');
 const { routeInteraction } = require('../handlers/interactionRouter');
 const { memberIsAdmin, ACCESS_DENIED_MESSAGE } = require('../utils/permissions');
@@ -118,7 +118,7 @@ function createInteractionsHttpHandler({ client, commands }) {
         return;
       }
 
-      const ephemeral = commandName === 'analisar-ia' || commandName === 'autorole';
+      const ephemeral = EPHEMERAL_DEFER_COMMANDS.has(commandName);
       res.json({
         type: InteractionResponseType.DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
         data: ephemeral ? { flags: EPHEMERAL_FLAG } : {},

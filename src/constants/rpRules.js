@@ -14,37 +14,37 @@ const SHEET_STATUSES = Object.freeze({
 
 const STATUS_LABELS = Object.freeze({
   PETICAO_PENDENTE: 'Petição Pendente',
-  RASCUNHO: 'Em Cadastro (Rascunho)',
-  EM_ANALISE: 'Em Análise pela Staff',
+  RASCUNHO: 'Em Preenchimento',
+  EM_ANALISE: 'Aguardando Aprovação',
   AJUSTES_SOLICITADOS: 'Ajustes Solicitados',
-  ATIVA: 'Ativa',
+  ATIVA: 'Aprovada (Ativa)',
   EM_REVISAO: 'Ativa (Revisão Pendente)',
   ARQUIVADA: 'Arquivada',
   REPROVADA: 'Reprovada',
   EXPIRADA: 'Expirada',
 });
 
-const WIZARD_STEPS = Object.freeze(['identity', 'classification', 'attributes', 'story']);
+const WIZARD_STEPS = Object.freeze(['identity', 'attributes', 'skills', 'blessing']);
 
 const STEP_LABELS = Object.freeze({
-  identity: '1. Identidade',
-  classification: '2. Classificação',
-  attributes: '3. Atributos',
-  story: '4. História',
+  identity: 'Identidade',
+  attributes: 'Atributos',
+  skills: 'Habilidades',
+  blessing: 'Bênção Inicial',
 });
 
 const STEP_SHORT_CODES = Object.freeze({
   identity: 'i',
-  classification: 'c',
   attributes: 'a',
-  story: 's',
+  skills: 'h',
+  blessing: 'b',
 });
 
 const SHORT_CODE_TO_STEP = Object.freeze({
   i: 'identity',
-  c: 'classification',
   a: 'attributes',
-  s: 'story',
+  h: 'skills',
+  b: 'blessing',
 });
 
 const PLAYER_TITLES = Object.freeze([
@@ -60,7 +60,6 @@ const STAFF_ONLY_TITLES = Object.freeze([
 ]);
 
 const ALL_TITLES = Object.freeze([...PLAYER_TITLES, ...STAFF_ONLY_TITLES]);
-
 const TITLE_MAP = new Map(ALL_TITLES.map((item) => [item.id, item]));
 
 const RANKS = Object.freeze([
@@ -86,14 +85,164 @@ const ARCHETYPES = Object.freeze([
 ]);
 
 const ATTRIBUTE_SPECS = Object.freeze([
-  { key: 'martial', label: 'Marcialidade' },
-  { key: 'intrigue', label: 'Intriga' },
-  { key: 'diplomacy', label: 'Diplomacia' },
-  { key: 'vigor', label: 'Vigor' },
-  { key: 'erudition', label: 'Erudição' },
+  {
+    key: 'social',
+    label: 'Social',
+    summary: 'Persuasão, etiqueta, reputação, negociação e liderança.',
+  },
+  {
+    key: 'fisico',
+    label: 'Físico',
+    summary: 'Força, vigor, resistência, tolerância à dor e recuperação.',
+  },
+  {
+    key: 'destreza',
+    label: 'Destreza',
+    summary: 'Agilidade, precisão, reflexos, coordenação e furtividade.',
+  },
+  {
+    key: 'intelecto',
+    label: 'Intelecto',
+    summary: 'Conhecimento, investigação, lógica, estratégia e técnica.',
+  },
+  {
+    key: 'sabedoria',
+    label: 'Sabedoria',
+    summary: 'Percepção, intuição, vontade, orientação e leitura do ambiente.',
+  },
 ]);
 
 const ATTRIBUTE_KEYS = Object.freeze(ATTRIBUTE_SPECS.map((a) => a.key));
+const ATTRIBUTE_MAP = new Map(ATTRIBUTE_SPECS.map((a) => [a.key, a]));
+
+const ATTRIBUTE_GRADES = Object.freeze([
+  {
+    id: 'Excelente',
+    label: 'Excelente',
+    specialty: 'Até nível 3',
+    potential: 'Ápice',
+  },
+  {
+    id: 'Ótimo',
+    label: 'Ótimo',
+    specialty: 'Até nível 2',
+    potential: 'Excelente',
+  },
+  {
+    id: 'Bom',
+    label: 'Bom',
+    specialty: 'Até nível 1',
+    potential: 'Ótimo',
+  },
+  {
+    id: 'Mediano',
+    label: 'Mediano',
+    specialty: 'Sem especialidade',
+    potential: 'Bom',
+  },
+  {
+    id: 'Péssimo',
+    label: 'Péssimo',
+    specialty: 'Debilidade (−20; habilidades bloqueadas)',
+    potential: 'Ruim (retirada da penalidade)',
+  },
+]);
+
+const ATTRIBUTE_GRADE_IDS = Object.freeze(ATTRIBUTE_GRADES.map((g) => g.id));
+const GRADE_NORMALIZE_MAP = new Map([
+  ['excelente', 'Excelente'],
+  ['otimo', 'Ótimo'],
+  ['ótimo', 'Ótimo'],
+  ['bom', 'Bom'],
+  ['mediano', 'Mediano'],
+  ['pessimo', 'Péssimo'],
+  ['péssimo', 'Péssimo'],
+]);
+
+const REQUIRED_SKILLS_COUNT = 5;
+
+const SKILLS_CATALOG = Object.freeze([
+  // Social (12)
+  { id: 'presenca-imponente', name: 'Presença Imponente', attribute: 'social', bonus: '+25', test: 'Presença / Intimidação' },
+  { id: 'cortesia-impecavel', name: 'Cortesia Impecável', attribute: 'social', bonus: '+15', test: 'Dissimulação Social' },
+  { id: 'oratoria-cativante', name: 'Oratória Cativante', attribute: 'social', bonus: '+25', test: 'Persuasão' },
+  { id: 'beleza-magnetica', name: 'Beleza Magnética', attribute: 'social', bonus: '+25', test: 'Sedução' },
+  { id: 'lingua-de-prata', name: 'Língua de Prata', attribute: 'social', bonus: '+25', test: 'Engodo' },
+  { id: 'negociador', name: 'Negociador', attribute: 'social', bonus: '+25', test: 'Negociação' },
+  { id: 'homem-de-palavra', name: 'Homem de Palavra', attribute: 'social', bonus: '+25', test: 'Confiança' },
+  { id: 'diplomata-de-corte', name: 'Diplomata de Corte', attribute: 'social', bonus: '+15', test: 'Dissimulação / Etiqueta' },
+  { id: 'favor-popular', name: 'Favor Popular', attribute: 'social', bonus: '+15', test: 'Reputação' },
+  { id: 'voz-de-comando', name: 'Voz de Comando', attribute: 'social', bonus: '+25', test: 'Liderança' },
+  { id: 'conselheiro', name: 'Conselheiro', attribute: 'social', bonus: '+25', test: 'Persuasão' },
+  { id: 'autoridade-moral', name: 'Autoridade Moral', attribute: 'social', bonus: '+25', test: 'Persuasão Moral' },
+
+  // Físico (12)
+  { id: 'constituicao-robusta', name: 'Constituição Robusta', attribute: 'fisico', bonus: '+25', test: 'Vigor' },
+  { id: 'armadura-familiar', name: 'Armadura Familiar', attribute: 'fisico', bonus: '+15', test: 'Vigor em Armadura' },
+  { id: 'atleta', name: 'Atleta', attribute: 'fisico', bonus: '+25', test: 'Estamina / Atletismo' },
+  { id: 'tolerancia-a-toxinas', name: 'Tolerância a Toxinas', attribute: 'fisico', bonus: '+25', test: 'Resistência' },
+  { id: 'recuperacao-veloz', name: 'Recuperação Veloz', attribute: 'fisico', bonus: '+15', test: 'Cura / Recuperação' },
+  { id: 'forca-bruta', name: 'Força Bruta', attribute: 'fisico', bonus: '+25', test: 'Força' },
+  { id: 'primeiros-socorros', name: 'Primeiros Socorros', attribute: 'fisico', bonus: '+25', test: 'Medicina de Campo' },
+  { id: 'tolerancia-a-dor', name: 'Tolerância à Dor', attribute: 'fisico', bonus: '+25', test: 'Dor / Choque' },
+  { id: 'equilibrio-marcial', name: 'Equilíbrio Marcial', attribute: 'fisico', bonus: '+15', test: 'Acrobacia Física' },
+  { id: 'punhos-pesados', name: 'Punhos Pesados', attribute: 'fisico', bonus: '+15', test: 'Dano Desarmado' },
+  { id: 'pegada-de-ferro', name: 'Pegada de Ferro', attribute: 'fisico', bonus: '+25', test: 'Resistência a Desarme' },
+  { id: 'veterano-de-batalha', name: 'Veterano de Batalha', attribute: 'fisico', bonus: '+25', test: 'Choque Físico' },
+
+  // Destreza (12)
+  { id: 'reflexos-de-duelista', name: 'Reflexos de Duelista', attribute: 'destreza', bonus: '+25', test: 'Iniciativa' },
+  { id: 'maos-firmes', name: 'Mãos Firmes', attribute: 'destreza', bonus: '+25', test: 'Precisão' },
+  { id: 'passos-silenciosos', name: 'Passos Silenciosos', attribute: 'destreza', bonus: '+25', test: 'Furtividade' },
+  { id: 'cavaleiro', name: 'Cavaleiro', attribute: 'destreza', bonus: '+25', test: 'Cavalgar' },
+  { id: 'equilibrio-natural', name: 'Equilíbrio Natural', attribute: 'destreza', bonus: '+15', test: 'Acrobacia' },
+  { id: 'golpe-de-precisao', name: 'Golpe de Precisão', attribute: 'destreza', bonus: '+25', test: 'Ataque' },
+  { id: 'maos-livres-na-sela', name: 'Mãos Livres na Sela', attribute: 'destreza', bonus: '+25', test: 'Cavalgar' },
+  { id: 'prestidigitacao', name: 'Prestidigitação', attribute: 'destreza', bonus: '+25', test: 'Prestidigitação' },
+  { id: 'arqueiro', name: 'Arqueiro', attribute: 'destreza', bonus: '+25', test: 'Pontaria' },
+  { id: 'escalador', name: 'Escalador', attribute: 'destreza', bonus: '+25', test: 'Acrobacia / Escalada' },
+  { id: 'arremesso-certeiro', name: 'Arremesso Certeiro', attribute: 'destreza', bonus: '+25', test: 'Pontaria de Arremesso' },
+  { id: 'evasao', name: 'Evasão', attribute: 'destreza', bonus: '+25', test: 'Evasão' },
+
+  // Intelecto (12)
+  { id: 'investigador', name: 'Investigador', attribute: 'intelecto', bonus: '+25', test: 'Investigação' },
+  { id: 'toxicologista', name: 'Toxicologista', attribute: 'intelecto', bonus: '+25', test: 'Alquimia de Venenos' },
+  { id: 'fisionomista', name: 'Fisionomista', attribute: 'intelecto', bonus: '+15', test: 'Reconhecimento' },
+  { id: 'mente-analitica', name: 'Mente Analítica', attribute: 'intelecto', bonus: '+25', test: 'Lógica' },
+  { id: 'erudicao', name: 'Erudição', attribute: 'intelecto', bonus: '+15', test: 'Conhecimento' },
+  { id: 'estrategista', name: 'Estrategista', attribute: 'intelecto', bonus: '+25', test: 'Estratégia' },
+  { id: 'heraldica-e-genealogia', name: 'Heráldica e Genealogia', attribute: 'intelecto', bonus: '+25', test: 'Conhecimento Nobiliárquico' },
+  { id: 'cartografia-e-rotas', name: 'Cartografia e Rotas', attribute: 'intelecto', bonus: '+25', test: 'Navegação / Logística' },
+  { id: 'alquimista', name: 'Alquimista', attribute: 'intelecto', bonus: '+25', test: 'Alquimia' },
+  { id: 'arquitetura-e-estruturas', name: 'Arquitetura e Estruturas', attribute: 'intelecto', bonus: '+25', test: 'Engenharia' },
+  { id: 'idiomas', name: 'Idiomas', attribute: 'intelecto', bonus: '+15', test: 'Linguagem' },
+  { id: 'contabilidade', name: 'Contabilidade', attribute: 'intelecto', bonus: '+25', test: 'Gestão' },
+
+  // Sabedoria (12)
+  { id: 'mente-inabalavel', name: 'Mente Inabalável', attribute: 'sabedoria', bonus: '+25', test: 'Resistência Mental' },
+  { id: 'atencao-ao-ambiente', name: 'Atenção ao Ambiente', attribute: 'sabedoria', bonus: '+25', test: 'Percepção' },
+  { id: 'leitura-de-autoridade', name: 'Leitura de Autoridade', attribute: 'sabedoria', bonus: '+25', test: 'Intuição' },
+  { id: 'olhar-de-cacador', name: 'Olhar de Caçador', attribute: 'sabedoria', bonus: '+25', test: 'Percepção Visual' },
+  { id: 'calma-treinada', name: 'Calma Treinada', attribute: 'sabedoria', bonus: '+25', test: 'Resistência Mental' },
+  { id: 'vontade-propria', name: 'Vontade Própria', attribute: 'sabedoria', bonus: '+25', test: 'Vontade' },
+  { id: 'visao-na-penumbra', name: 'Visão na Penumbra', attribute: 'sabedoria', bonus: '+15', test: 'Percepção em Baixa Luz' },
+  { id: 'sentido-de-trilha', name: 'Sentido de Trilha', attribute: 'sabedoria', bonus: '+15', test: 'Percepção de Viagem' },
+  { id: 'orientacao', name: 'Orientação', attribute: 'sabedoria', bonus: '+15', test: 'Navegação Intuitiva' },
+  { id: 'boticario', name: 'Boticário', attribute: 'sabedoria', bonus: '+25', test: 'Cura / Ervas' },
+  { id: 'leitura-do-animo', name: 'Leitura do Ânimo', attribute: 'sabedoria', bonus: '+25', test: 'Percepção Social' },
+  { id: 'instinto-de-guerra', name: 'Instinto de Guerra', attribute: 'sabedoria', bonus: '+25', test: 'Tática' },
+]);
+
+const SKILLS_BY_ID = new Map(SKILLS_CATALOG.map((s) => [s.id, s]));
+const SKILLS_BY_ATTRIBUTE = Object.freeze(
+  ATTRIBUTE_KEYS.reduce((acc, key) => {
+    acc[key] = SKILLS_CATALOG.filter((s) => s.attribute === key);
+    return acc;
+  }, {}),
+);
+
+// Lista de bênçãos iniciais (vazia por enquanto; preencher quando a lista oficial for definida)
+const INITIAL_BLESSINGS = Object.freeze([]);
 
 const REGION_LABELS = Object.freeze({
   stark: 'O Norte',
@@ -141,10 +290,123 @@ function validateTitleSelection(title, allowStaffOnly = false) {
   return { valid: true, spec };
 }
 
+function normalizeAttributeGrade(raw) {
+  const key = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return GRADE_NORMALIZE_MAP.get(key) || '';
+}
+
+function normalizeAttributeGrades(attributes = {}) {
+  const out = {};
+  for (const spec of ATTRIBUTE_SPECS) {
+    out[spec.key] = normalizeAttributeGrade(attributes?.[spec.key]);
+  }
+  return out;
+}
+
+function getWeakAttributeKey(attributes = {}) {
+  const normalized = normalizeAttributeGrades(attributes);
+  return ATTRIBUTE_KEYS.find((k) => normalized[k] === 'Péssimo') || null;
+}
+
+function validateAttributeGrades(attributes = {}) {
+  const errors = [];
+  const normalized = normalizeAttributeGrades(attributes);
+  const used = new Map();
+
+  for (const spec of ATTRIBUTE_SPECS) {
+    const grade = normalized[spec.key];
+    if (!grade) {
+      errors.push(`Classifique o atributo **${spec.label}** (Excelente, Ótimo, Bom, Mediano ou Péssimo).`);
+      continue;
+    }
+    if (used.has(grade)) {
+      errors.push(
+        `A classificação **${grade}** só pode ser usada uma vez (atribuída a ${used.get(grade)} e ${spec.label}).`,
+      );
+    } else {
+      used.set(grade, spec.label);
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    data: normalized,
+    weakAttributeKey: getWeakAttributeKey(normalized),
+  };
+}
+
+function normalizeSkillsList(rawSkills = []) {
+  if (!Array.isArray(rawSkills)) return [];
+  const seen = new Set();
+  const result = [];
+  for (const item of rawSkills) {
+    const id = typeof item === 'string' ? item : item?.id;
+    const spec = SKILLS_BY_ID.get(String(id || '').trim());
+    if (!spec || seen.has(spec.id)) continue;
+    seen.add(spec.id);
+    result.push({
+      id: spec.id,
+      name: spec.name,
+      attribute: spec.attribute,
+      bonus: spec.bonus,
+      level: Number.isInteger(item?.level) ? item.level : 0,
+    });
+  }
+  return result;
+}
+
+function validateSkillsSelection(rawSkills = [], attributes = {}) {
+  const errors = [];
+  const skills = normalizeSkillsList(rawSkills);
+  const weakKey = getWeakAttributeKey(attributes);
+
+  if (skills.length !== REQUIRED_SKILLS_COUNT) {
+    errors.push(
+      `Selecione exatamente **${REQUIRED_SKILLS_COUNT} habilidades** iniciais (atual: ${skills.length}).`,
+    );
+  }
+
+  if (weakKey) {
+    const blocked = skills.filter((s) => s.attribute === weakKey);
+    if (blocked.length > 0) {
+      const attrLabel = ATTRIBUTE_MAP.get(weakKey)?.label || weakKey;
+      errors.push(
+        `Habilidades de **${attrLabel}** (Péssimo) ficam fora da seleção inicial: ${blocked.map((s) => s.name).join(', ')}.`,
+      );
+    }
+  }
+
+  return { valid: errors.length === 0, errors, data: skills };
+}
+
+function validateBlessingsSelection(rawBlessings = []) {
+  const list = Array.isArray(rawBlessings)
+    ? [...new Set(rawBlessings.map((b) => String(b || '').trim()).filter(Boolean))]
+    : [];
+  if (INITIAL_BLESSINGS.length === 0) {
+    return { valid: true, errors: [], data: list };
+  }
+  const validIds = new Set(INITIAL_BLESSINGS.map((b) => (typeof b === 'string' ? b : b.id)));
+  const filtered = list.filter((b) => validIds.has(b));
+  if (filtered.length < 1) {
+    return { valid: false, errors: ['Escolha 1 bênção inicial.'], data: filtered };
+  }
+  return { valid: true, errors: [], data: filtered.slice(0, 1) };
+}
+
 function validateIdentity(identity = {}) {
   const errors = [];
   const name = String(identity.name || '').trim();
-  const age = Number(identity.age);
+  const rawAge = identity.age;
+  const age =
+    rawAge === null || rawAge === undefined || rawAge === ''
+      ? null
+      : Number(rawAge);
   const region = String(identity.region || '').trim();
   const religion = String(identity.religion || '').trim();
   const epithet = String(identity.epithet || '').trim();
@@ -152,14 +414,14 @@ function validateIdentity(identity = {}) {
   if (name.length < 2 || name.length > 80) {
     errors.push('Nome do personagem deve ter entre 2 e 80 caracteres.');
   }
-  if (!Number.isInteger(age) || age < 12 || age > 120) {
-    errors.push('Idade deve ser um número inteiro entre 12 e 120.');
+  if (age !== null && (!Number.isInteger(age) || age < 1 || age > 150)) {
+    errors.push('Idade deve ser um número inteiro válido (1 a 150).');
   }
-  if (region.length < 2 || region.length > 80) {
-    errors.push('Região de origem deve ter entre 2 e 80 caracteres.');
+  if (region.length > 80) {
+    errors.push('Região de origem deve ter no máximo 80 caracteres.');
   }
-  if (religion.length < 2 || religion.length > 80) {
-    errors.push('Religião deve ter entre 2 e 80 caracteres.');
+  if (religion.length > 80) {
+    errors.push('Religião deve ter no máximo 80 caracteres.');
   }
   if (epithet.length > 80) {
     errors.push('Alcunha deve ter no máximo 80 caracteres.');
@@ -172,104 +434,37 @@ function validateIdentity(identity = {}) {
   };
 }
 
-function validateClassification(classification = {}, allowStaffOnly = false) {
-  const errors = [];
-  const title = String(classification.title || '').trim();
-  const rank = String(classification.rank || '').trim();
-  const archetype = String(classification.archetype || '').trim();
-
-  const titleCheck = validateTitleSelection(title, allowStaffOnly);
-  if (!titleCheck.valid) errors.push(titleCheck.error);
-  if (!RANKS.includes(rank)) errors.push('Rank inválido.');
-  if (!ARCHETYPES.includes(archetype)) errors.push('Arquétipo inválido.');
-
-  return {
-    valid: errors.length === 0,
-    errors,
-    data: { title, rank, archetype },
-  };
-}
-
-function validateAttributesForTitle(attributes = {}, title) {
-  const errors = [];
-  const spec = getTitleSpec(title);
-  if (!spec) {
-    return {
-      valid: false,
-      errors: ['Defina um Título válido na etapa de Classificação antes de preencher os Atributos.'],
-      total: 0,
-      pointCap: 0,
-      maxPerAttr: 0,
-      data: null,
-    };
-  }
-
-  const parsed = {};
-  let total = 0;
-
-  for (const attr of ATTRIBUTE_SPECS) {
-    const raw = attributes[attr.key];
-    const value = Number(raw);
-    if (!Number.isInteger(value) || value < 1 || value > 10) {
-      errors.push(`${attr.label} deve ser um número inteiro entre 1 e 10.`);
-      continue;
-    }
-    if (value > spec.maxPerAttr) {
-      errors.push(`${attr.label} (${value}) excede o máximo permitido para ${spec.label} (${spec.maxPerAttr}).`);
-    }
-    parsed[attr.key] = value;
-    total += value;
-  }
-
-  if (errors.length === 0 && total > spec.pointCap) {
-    errors.push(`Soma dos atributos (${total}) excede o teto de ${spec.pointCap} pontos para ${spec.label}.`);
-  }
-
-  return {
-    valid: errors.length === 0,
-    errors,
-    total,
-    pointCap: spec.pointCap,
-    maxPerAttr: spec.maxPerAttr,
-    data: parsed,
-  };
-}
-
-function validateStory(storySnapshot = {}, minChars = 150, maxChars = 16000) {
+function validateStory(storySnapshot = {}, minChars = 0, maxChars = 16000) {
   const text = String(storySnapshot?.text || '').trim();
   const len = text.length;
   const errors = [];
-  if (len < minChars) {
-    errors.push(`A história capturada precisa ter pelo menos ${minChars} caracteres (atual: ${len}).`);
+  if (minChars > 0 && len < minChars) {
+    errors.push(`A história precisa ter pelo menos ${minChars} caracteres (atual: ${len}).`);
   }
   if (len > maxChars) {
-    errors.push(`A história capturada excede o limite de ${maxChars} caracteres (atual: ${len}).`);
+    errors.push(`A história excede o limite de ${maxChars} caracteres (atual: ${len}).`);
   }
   return { valid: errors.length === 0, errors, charCount: len };
 }
 
-function evaluateSheetCompleteness(sheet, config = {}) {
-  const minChars = Number(config.storyMinChars) || 150;
-  const maxChars = Number(config.storyMaxChars) || 16000;
-  const allowStaffOnly = isStaffOnlyTitle(sheet?.classification?.title);
-
+function evaluateSheetCompleteness(sheet) {
   const identity = validateIdentity(sheet?.identity);
-  const classification = validateClassification(sheet?.classification, allowStaffOnly);
-  const attributes = validateAttributesForTitle(sheet?.attributes, sheet?.classification?.title);
-  const story = validateStory(sheet?.storySnapshot, minChars, maxChars);
+  const attributes = validateAttributeGrades(sheet?.attributes);
+  const skills = validateSkillsSelection(sheet?.skills, sheet?.attributes);
+  const blessing = validateBlessingsSelection(sheet?.blessings);
 
   const steps = {
     identity: identity.valid,
-    classification: classification.valid,
     attributes: attributes.valid,
-    story: story.valid,
+    skills: skills.valid,
+    blessing: blessing.valid,
   };
   const missingSteps = WIZARD_STEPS.filter((step) => !steps[step]);
   const errors = [
     ...identity.errors,
-    ...classification.errors,
     ...attributes.errors,
-    ...story.errors,
+    ...skills.errors,
+    ...blessing.errors,
   ];
 
   return {
@@ -277,8 +472,7 @@ function evaluateSheetCompleteness(sheet, config = {}) {
     steps,
     missingSteps,
     errors,
-    attributeTotal: attributes.total,
-    attributeCap: attributes.pointCap,
+    weakAttributeKey: attributes.weakAttributeKey,
   };
 }
 
@@ -303,7 +497,36 @@ function decodeShortCsvToSteps(csv = '') {
 }
 
 function formatAttributesInline(attributes = {}) {
-  return ATTRIBUTE_SPECS.map((spec) => `${spec.label}: **${attributes?.[spec.key] ?? 0}**`).join(' | ');
+  const normalized = normalizeAttributeGrades(attributes);
+  return ATTRIBUTE_SPECS.map((spec) => `${spec.label}: **${normalized[spec.key] || '—'}**`).join(' | ');
+}
+
+function formatAttributesMultiline(attributes = {}) {
+  const normalized = normalizeAttributeGrades(attributes);
+  return ATTRIBUTE_SPECS.map((spec) => {
+    const grade = normalized[spec.key];
+    const gradeSpec = ATTRIBUTE_GRADES.find((g) => g.id === grade);
+    if (!gradeSpec) return `• **${spec.label}:** —`;
+    return `• **${spec.label}:** ${gradeSpec.label} _(${gradeSpec.specialty})_`;
+  }).join('\n');
+}
+
+function formatSkillsInline(rawSkills = []) {
+  const skills = normalizeSkillsList(rawSkills);
+  if (skills.length === 0) return 'Nenhuma habilidade selecionada (0/5)';
+  return skills
+    .map((s) => {
+      const attrLabel = ATTRIBUTE_MAP.get(s.attribute)?.label || s.attribute;
+      return `• **${s.name}** (${attrLabel} · **${s.bonus}** · Nível ${s.level})`;
+    })
+    .join('\n');
+}
+
+function formatBlessingsInline(rawBlessings = []) {
+  const list = Array.isArray(rawBlessings) ? rawBlessings.filter(Boolean) : [];
+  if (list.length > 0) return list.join(', ');
+  if (INITIAL_BLESSINGS.length === 0) return 'Lista de bênçãos ainda não cadastrada (opcional por enquanto).';
+  return 'Nenhuma bênção selecionada';
 }
 
 function buildRevisionDiff(currentSheet, proposed = {}) {
@@ -323,38 +546,11 @@ function buildRevisionDiff(currentSheet, proposed = {}) {
   if (nextId.religion && nextId.religion !== curId.religion) {
     lines.push(`• **Religião:** ${curId.religion || '—'} → ${nextId.religion}`);
   }
-
-  if (proposed.proposedAttributes) {
-    for (const spec of ATTRIBUTE_SPECS) {
-      const oldVal = currentSheet.attributes?.[spec.key] ?? 0;
-      const newVal = proposed.proposedAttributes[spec.key];
-      if (Number.isInteger(newVal) && newVal !== oldVal) {
-        lines.push(`• **${spec.label}:** ${oldVal} → ${newVal}`);
-      }
-    }
-  }
-
   if (proposed.proposedStoryText && proposed.proposedStoryText.trim()) {
     lines.push(`• **Adendo de História:** +${proposed.proposedStoryText.trim().length} caracteres`);
   }
 
   return lines.join('\n');
-}
-
-function parseAttributesInputLine(input = '') {
-  const numbers = String(input || '')
-    .trim()
-    .split(/[\s,;/|-]+/)
-    .filter(Boolean)
-    .map((token) => Number(token));
-  if (numbers.length !== ATTRIBUTE_KEYS.length || numbers.some((n) => !Number.isInteger(n))) {
-    return null;
-  }
-  const result = {};
-  ATTRIBUTE_KEYS.forEach((key, idx) => {
-    result[key] = numbers[idx];
-  });
-  return result;
 }
 
 module.exports = {
@@ -369,20 +565,35 @@ module.exports = {
   ARCHETYPES,
   ATTRIBUTE_SPECS,
   ATTRIBUTE_KEYS,
+  ATTRIBUTE_MAP,
+  ATTRIBUTE_GRADES,
+  ATTRIBUTE_GRADE_IDS,
+  REQUIRED_SKILLS_COUNT,
+  SKILLS_CATALOG,
+  SKILLS_BY_ID,
+  SKILLS_BY_ATTRIBUTE,
+  INITIAL_BLESSINGS,
   REGION_LABELS,
   getRegionLabel,
   getTitleSpec,
   isStaffOnlyTitle,
   validateTitleSelection,
+  normalizeAttributeGrade,
+  normalizeAttributeGrades,
+  getWeakAttributeKey,
+  validateAttributeGrades,
+  normalizeSkillsList,
+  validateSkillsSelection,
+  validateBlessingsSelection,
   validateIdentity,
-  validateClassification,
-  validateAttributesForTitle,
   validateStory,
   evaluateSheetCompleteness,
   generateProtocol,
   encodeStepsToShortCsv,
   decodeShortCsvToSteps,
   formatAttributesInline,
+  formatAttributesMultiline,
+  formatSkillsInline,
+  formatBlessingsInline,
   buildRevisionDiff,
-  parseAttributesInputLine,
 };

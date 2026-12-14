@@ -1,7 +1,6 @@
 const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { sendEphemeral } = require('../utils/interactionReply');
 const { getRpHouseById } = require('../services/rpHouses');
-const { getGuildRpConfig } = require('../services/rpConfigService');
 const { getActiveSheetByUser, buildCharacterPanelPayload } = require('../services/rpSheetService');
 
 module.exports = {
@@ -19,16 +18,13 @@ module.exports = {
     if (!sheet) {
       await sendEphemeral(
         interaction,
-        '### Sem personagem cadastrado\nVocê ainda não possui nenhuma petição ou ficha ativa. Acesse `#comece-aqui` para abrir uma petição.',
+        '### Sem personagem cadastrado\nVocê ainda não possui nenhuma petição ou ficha ativa. Escolha uma Casa disponível no canal de petições para começar.',
       );
       return;
     }
 
-    const [house, config] = await Promise.all([
-      getRpHouseById(interaction.guildId, sheet.houseId),
-      getGuildRpConfig(interaction.guildId),
-    ]);
-    const payload = buildCharacterPanelPayload(sheet, house, config);
+    const house = await getRpHouseById(interaction.guildId, sheet.houseId);
+    const payload = buildCharacterPanelPayload(sheet, house);
 
     if (sheet.threadId && payload.components.length < 5) {
       payload.components.push(

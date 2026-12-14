@@ -6,14 +6,10 @@ const INTERACTION_FOLLOWUP_MS = 15 * 60 * 1000;
 const MODAL_COMMANDS = new Set(['embed']);
 
 const MODAL_TRIGGER_PREFIXES = [
-  'rp:pet:house',
+  'rp:pet:pick',
   'rp:wiz:id',
-  'rp:wiz:attr',
-  'rp:triage:changes-steps',
-  'rp:triage:changes-modal',
+  'rp:wiz:attr-modal-btn',
   'rp:triage:reject',
-  'rp:rev:open',
-  'rp:admin:edit-modal',
 ];
 
 const EPHEMERAL_DEFER_COMMANDS = new Set([
@@ -21,10 +17,9 @@ const EPHEMERAL_DEFER_COMMANDS = new Set([
   'autorole',
   'definir-ticket',
   'setup-servidor',
-  'configurar-peticoes',
+  'configurar-fichas',
   'reparar-sistema',
   'fila-pendente',
-  'configurar-ficha',
   'meu-personagem',
 ]);
 
