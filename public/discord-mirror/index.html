@@ -120,12 +120,7 @@
 
       <!-- Aba: Sistemas -->
       <div id="tab-sistemas" class="landing-tab-page hidden">
-        <div class="tab-container">
-          <div class="coming-soon-card">
-            <h2>Sistemas</h2>
-            <p>Em breve</p>
-          </div>
-        </div>
+        <div class="tab-container tab-container-wide"></div>
       </div>
 
       <!-- Aba: História -->
@@ -753,7 +748,7 @@
         <header class="modal-header">
           <div>
             <h3 id="rp-settings-title">Configurações de RP</h3>
-            <p class="modal-subtitle">Gerencie casas, história e sistemas do servidor.</p>
+            <p class="modal-subtitle">Gerencie casas, história e cargos do servidor.</p>
           </div>
           <button type="button" class="modal-close" data-close-rp-settings aria-label="Fechar">&times;</button>
         </header>
@@ -761,7 +756,6 @@
         <div class="rp-modal-tabs" role="tablist">
           <button type="button" class="rp-modal-tab-btn is-active" data-rp-modal-tab="casas">Casas</button>
           <button type="button" class="rp-modal-tab-btn" data-rp-modal-tab="historia">História</button>
-          <button type="button" class="rp-modal-tab-btn" data-rp-modal-tab="sistemas">Sistemas</button>
           <button type="button" class="rp-modal-tab-btn" data-rp-modal-tab="cargos">Cargos</button>
         </div>
 
@@ -909,46 +903,6 @@
               </div>
             </form>
           </div>
-
-          <div id="rp-pane-sistemas" class="rp-modal-pane hidden">
-            <form id="rp-system-form" class="rp-house-form">
-              <input type="hidden" id="rp-system-id" value="" />
-              <div class="rp-form-grid">
-                <label class="field rp-field-full">
-                  <span>Nome do Sistema</span>
-                  <input id="rp-system-title" type="text" maxlength="120" placeholder="Ex.: Sistema de Combate" required />
-                </label>
-                <div class="field rp-field-full">
-                  <span>Banner do Sistema (Arquivo ou URL)</span>
-                  <div class="rp-crest-upload-row">
-                    <div class="rp-crest-preview-box rp-banner-preview-box">
-                      <img id="rp-system-banner-preview" class="rp-crest-preview hidden" alt="Prévia do banner" />
-                      <span id="rp-system-banner-empty" class="rp-house-crest-placeholder">🖼</span>
-                    </div>
-                    <label class="btn-secondary rp-file-btn">
-                      Enviar banner
-                      <input id="rp-system-banner-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
-                    </label>
-                    <input id="rp-system-banner" type="text" maxlength="280000" placeholder="Ou cole uma URL (https://.../banner.jpg)" />
-                    <button type="button" id="rp-system-banner-clear" class="btn-secondary btn-xs hidden" title="Remover banner">&times;</button>
-                  </div>
-                </div>
-                <label class="field rp-field-full">
-                  <span>Descrição do Sistema</span>
-                  <textarea id="rp-system-description" rows="4" maxlength="6000" placeholder="Explique as regras e mecânicas deste sistema…"></textarea>
-                </label>
-              </div>
-              <div class="modal-actions">
-                <button type="button" id="rp-system-reset" class="btn-secondary hidden">Cancelar edição</button>
-                <button type="submit" class="btn-primary">Salvar Sistema</button>
-              </div>
-            </form>
-
-            <div class="rp-houses-list-wrap">
-              <h4>Sistemas cadastrados (<span id="rp-systems-count">0</span>)</h4>
-              <div id="rp-systems-list" class="rp-houses-list"></div>
-            </div>
-          </div>
         </div>
       </div>
     </div>
@@ -960,6 +914,7 @@
 
     <script src="/westerosData.js"></script>
     <script src="/westerosMap.js"></script>
+    <script src="/systemsAtlas.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>
