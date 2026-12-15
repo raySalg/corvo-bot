@@ -800,6 +800,7 @@
           <button type="button" class="rp-modal-tab-btn" data-rp-modal-tab="historia">História</button>
           <button type="button" class="rp-modal-tab-btn" data-rp-modal-tab="cargos">Cargos</button>
           <button type="button" class="rp-modal-tab-btn" data-rp-modal-tab="bencaos">Bênçãos</button>
+          <button type="button" class="rp-modal-tab-btn" data-rp-modal-tab="globais">Opções Globais</button>
         </div>
 
         <div class="modal-body rp-settings-body">
@@ -861,16 +862,14 @@
                 <input id="rp-house-max-slots" type="number" min="0" max="200" step="1" inputmode="numeric" placeholder="Ex.: 5" />
               </label>
               <label class="field">
-                <span>ID do cargo Discord da Casa (opcional)</span>
-                <input id="rp-house-role-id" type="text" maxlength="20" placeholder="Ex.: 123456789012345678" />
+                <span>Cargo Discord da Casa (opcional)</span>
+                <select id="rp-house-role-id">
+                  <option value="">Nenhum cargo vinculado</option>
+                </select>
               </label>
               <label class="field rp-field-full">
-                <span>Descrição breve</span>
-                <textarea id="rp-house-description" rows="2" maxlength="1200" placeholder="Resumo da casa, cultura e papel no RP…"></textarea>
-              </label>
-              <label class="field rp-field-full">
-                <span>Lordes anteriores</span>
-                <textarea id="rp-house-previous-lords" rows="2" maxlength="600" placeholder="Ex.: Rickard Stark, Torrhen Stark, Cregan Stark…"></textarea>
+                <span>Descrição</span>
+                <textarea id="rp-house-description" rows="3" maxlength="1200" placeholder="Descrição da casa, história, cultura e papel no RP…"></textarea>
               </label>
               <div class="field rp-field-full">
                 <span>Ícone / Brasão (Arquivo ou URL)</span>
@@ -898,7 +897,7 @@
                 </label>
                 <label class="rp-playable-check">
                   <input id="rp-house-requires-approval" type="checkbox" />
-                  <span>Definida somente por Staff (sem botão em petições)</span>
+                  <span>Indisponível em petições (atribuição manual)</span>
                 </label>
               </div>
             </div>
@@ -935,7 +934,7 @@
 
           <div id="rp-pane-cargos" class="rp-modal-pane hidden">
             <form id="rp-title-roles-form" class="rp-house-form">
-              <p class="modal-note">Vincule um cargo do Discord a cada Título de nobreza. Ao receber o cargo, a ficha do jogador é atualizada automaticamente com o Título correspondente (prevalece o Título de maior hierarquia).</p>
+              <p class="modal-note">Vincule um cargo do Discord a cada Título/Classe Social. Ao aprovar uma ficha marcada como Lorde Soberano, o cargo de Soberano/Soberana é entregue automaticamente (e receber o cargo também atualiza o Título na ficha).</p>
               <div id="rp-title-roles-grid" class="rp-form-grid"></div>
               <div class="modal-actions">
                 <button type="submit" class="btn-primary">Salvar Cargos</button>
@@ -951,6 +950,53 @@
                 <button type="submit" class="btn-primary">Salvar Vagas das Bênçãos</button>
               </div>
             </form>
+          </div>
+
+          <div id="rp-pane-globais" class="rp-modal-pane hidden">
+            <div class="rp-global-danger-card">
+              <div class="rp-global-danger-head">
+                <div>
+                  <h4>Resetar todas as fichas</h4>
+                  <p class="modal-note">Arquiva todas as fichas ativas e pendentes do servidor, zera as vagas ocupadas nas casas, remove os cargos vinculados e fecha os tópicos privados de registro.</p>
+                </div>
+                <span class="rp-global-count-pill">Fichas ativas/pendentes: <strong id="rp-global-active-count">—</strong></span>
+              </div>
+
+              <p id="rp-global-auth-note" class="rp-global-auth-note hidden">
+                Acesso restrito: somente o usuário autorizado do Discord pode executar esta ação.
+              </p>
+
+              <div class="rp-global-step1-actions">
+                <button type="button" id="rp-global-reset-step1-btn" class="btn-danger" disabled>
+                  Resetar todas as fichas
+                </button>
+              </div>
+
+              <div id="rp-global-reset-confirm-box" class="rp-global-confirm-box hidden">
+                <p class="rp-global-confirm-warning">
+                  <strong>Dupla confirmação obrigatória:</strong> esta operação arquiva todas as fichas e libera todas as vagas do servidor.
+                </p>
+                <label class="rp-playable-check">
+                  <input id="rp-global-reset-check" type="checkbox" />
+                  <span>Confirmo que desejo resetar todas as fichas do servidor.</span>
+                </label>
+                <label class="field">
+                  <span>Digite <strong>RESETAR TODAS AS FICHAS</strong> para habilitar o botão final</span>
+                  <input
+                    id="rp-global-reset-phrase"
+                    type="text"
+                    autocomplete="off"
+                    placeholder="RESETAR TODAS AS FICHAS"
+                  />
+                </label>
+                <div class="modal-actions">
+                  <button type="button" id="rp-global-reset-cancel-btn" class="btn-secondary">Cancelar</button>
+                  <button type="button" id="rp-global-reset-confirm-btn" class="btn-danger" disabled>
+                    Confirmar Reset Global
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>

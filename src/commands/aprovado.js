@@ -57,19 +57,28 @@ module.exports = {
       return;
     }
 
-    const { sheet: updated, house, houseRoleId, roleSync } = await approveSheet({
+    const { sheet: updated, house, houseRoleId, sovereignRoleId, roleSync } = await approveSheet({
       client: interaction.client,
       guild,
       actorId: interaction.user.id,
       sheetId: sheet.id,
       lockThread: false,
+      announceInThread: Boolean(sheet.threadId && interaction.channelId !== sheet.threadId),
     });
 
     const roleStatus = houseRoleId
       ? roleSync.failed.includes(houseRoleId)
         ? `<@&${houseRoleId}> (não atribuído — verifique a hierarquia do cargo do bot)`
         : `<@&${houseRoleId}>`
-      : 'Nenhum cargo configurado para esta casa (use `/configurar-fichas cargo-casa`)';
+      : 'Nenhum cargo configurado para esta casa (configure em Configurar Casas ou `/configurar-fichas cargo-casa`)';
+    const sovereignRoleStatus = updated.wantsSovereign
+      ? sovereignRoleId
+        ? roleSync.failed.includes(sovereignRoleId)
+          ? `<@&${sovereignRoleId}> (não atribuído — verifique a hierarquia do cargo do bot)`
+          : `<@&${sovereignRoleId}>`
+        : 'Nenhum cargo vinculado a Soberano/Soberana (configure em Configurações de RP → Cargos)'
+      : null;
+    const regMention = config.registrationChannelId ? `<#${config.registrationChannelId}>` : 'o canal de **registro**';
 
     const embed = new EmbedBuilder()
       .setColor(0x2e8b57)
@@ -81,7 +90,10 @@ module.exports = {
           `• **Jogador:** <@${updated.userId}>`,
           `• **Casa:** ${house?.name || updated.houseName}`,
           `• **Cargo da Casa:** ${roleStatus}`,
+          sovereignRoleStatus ? `• **Cargo de Soberano:** ${sovereignRoleStatus}` : null,
           updated.protocol ? `• **Protocolo:** \`${updated.protocol}\`` : null,
+          '',
+          `📌 **Próximo passo:** Crie agora a sua **ficha pública** em ${regMention}.`,
         ]
           .filter(Boolean)
           .join('\n'),
@@ -97,7 +109,7 @@ module.exports = {
       .setTimestamp();
 
     await interaction.reply({
-      content: `<@${updated.userId}> sua ficha foi aprovada!`,
+      content: `<@${updated.userId}> sua ficha foi aprovada! Agora crie a sua **ficha pública** em ${regMention}.`,
       embeds: [embed],
     });
 

@@ -82,7 +82,6 @@ const els = {
   rpHouseSlots: document.getElementById('rp-house-slots'),
   rpHouseRoleId: document.getElementById('rp-house-role-id'),
   rpHouseDescription: document.getElementById('rp-house-description'),
-  rpHousePreviousLords: document.getElementById('rp-house-previous-lords'),
   rpHouseCrest: document.getElementById('rp-house-crest'),
   rpHouseCrestFile: document.getElementById('rp-house-crest-file'),
   rpHouseCrestPreview: document.getElementById('rp-house-crest-preview'),
@@ -1997,6 +1996,33 @@ function populateRpLocationOptions(filterQuery = '', selectedLocationId = '') {
   }
 }
 
+function getAssignableGuildRoles(overrideRoles = null) {
+  const source = Array.isArray(overrideRoles) && overrideRoles.length > 0
+    ? overrideRoles
+    : state.guild?.roles || [];
+  return source.filter((r) => r && r.name !== '@everyone');
+}
+
+let rpGuildRolesCache = [];
+
+function populateRpHouseRoleOptions(selectedRoleId = '', overrideRoles = null) {
+  const sel = els.rpHouseRoleId;
+  if (!sel) return;
+  if (Array.isArray(overrideRoles) && overrideRoles.length > 0) {
+    rpGuildRolesCache = overrideRoles;
+  }
+  const roles = getAssignableGuildRoles(rpGuildRolesCache);
+  const current = String(selectedRoleId || '').trim();
+  const hasMatch = Boolean(current && roles.some((r) => r.id === current));
+  const options = roles
+    .map((r) => `<option value="${escapeHtml(r.id)}" ${r.id === current ? 'selected' : ''}>${escapeHtml(r.name)}</option>`)
+    .join('');
+  const fallbackOption =
+    current && !hasMatch ? `<option value="${escapeHtml(current)}" selected>Cargo (${escapeHtml(current)})</option>` : '';
+  sel.innerHTML = `<option value="">Nenhum cargo vinculado</option>${options}${fallbackOption}`;
+  sel.value = current;
+}
+
 function resetRpHouseForm() {
   if (!els.rpHouseForm) return;
   els.rpHouseId.value = '';
@@ -2006,9 +2032,8 @@ function resetRpHouseForm() {
   els.rpHouseSeat.value = '';
   if (els.rpHouseMaxSlots) els.rpHouseMaxSlots.value = '';
   if (els.rpHouseSlots) els.rpHouseSlots.value = '';
-  if (els.rpHouseRoleId) els.rpHouseRoleId.value = '';
+  populateRpHouseRoleOptions('');
   if (els.rpHouseDescription) els.rpHouseDescription.value = '';
-  if (els.rpHousePreviousLords) els.rpHousePreviousLords.value = '';
   if (els.rpHouseFamilyTree) els.rpHouseFamilyTree.value = '';
   els.rpHouseCrest.value = '';
   if (els.rpHouseCrestFile) els.rpHouseCrestFile.value = '';
@@ -2070,9 +2095,12 @@ function renderRpHousesList(houses) {
   if (els.rpHousesCount) els.rpHousesCount.textContent = String(filtered.length);
   if (!els.rpHousesList) return;
 
+  const roleNameById = new Map(getAssignableGuildRoles(rpGuildRolesCache).map((r) => [r.id, r.name]));
+
   els.rpHousesList.innerHTML = filtered
     .map((h) => {
       const regName = regionNames.get(h.regionId) || h.regionId;
+      const roleName = h.roleId ? roleNameById.get(h.roleId) || h.roleId : '';
       const editAttr = h.isSaved
         ? `data-rp-edit="${escapeHtml(h.id)}"`
         : `data-rp-edit-vassal="${escapeHtml(h.vassalId)}"`;
@@ -2087,7 +2115,7 @@ function renderRpHousesList(houses) {
             ${h.sovereign ? '<span class="rp-sovereign-badge">Soberana</span>' : ''}
             ${h.playable ? '<span class="rp-playable-badge">Jogável</span>' : ''}
           </div>
-          <small>${escapeHtml(h.seat || regName)} · ${escapeHtml(regName)}${h.lord ? ` · Lorde: ${escapeHtml(h.lord)}` : ''}${h.motto ? ` · "${escapeHtml(h.motto)}"` : ''}</small>
+          <small>${escapeHtml(h.seat || regName)} · ${escapeHtml(regName)}${roleName ? ` · @${escapeHtml(roleName)}` : ''}${h.lord ? ` · Lorde: ${escapeHtml(h.lord)}` : ''}${h.motto ? ` · "${escapeHtml(h.motto)}"` : ''}</small>
         </div>
         <div class="rp-house-actions">
           <button type="button" class="btn-secondary btn-xs" ${editAttr}>Editar</button>
@@ -2101,7 +2129,9 @@ function renderRpHousesList(houses) {
 
 async function openRpSettingsModal() {
   els.rpSettingsModal?.classList.remove('hidden');
+  rpGuildRolesCache = [];
   resetRpHouseForm();
+  resetGlobalSheetsConfirmUi();
   try {
     const guildParam = state.currentGuildId ? `?guildId=${encodeURIComponent(state.currentGuildId)}` : '';
     const [housesRes, settingsRes] = await Promise.all([
@@ -2118,6 +2148,11 @@ async function openRpSettingsModal() {
         warn.textContent =
           'Aviso: Supabase desconectado. Confira SUPABASE_URL e SUPABASE_SECRET_KEY no Render para evitar perda de dados entre deploys.';
       }
+    }
+    if (Array.isArray(data.roles)) {
+      populateRpHouseRoleOptions('', data.roles);
+    } else {
+      populateRpHouseRoleOptions('');
     }
     renderRpHousesList(data.houses);
 
@@ -2146,7 +2181,7 @@ async function loadRpTitleRoles() {
     const res = await fetch(`/api/rp-title-roles${guildParam}`);
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Erro ao carregar cargos.');
-    const roles = (state.guild?.roles || []).filter((r) => r.name !== '@everyone');
+    const roles = getAssignableGuildRoles(data.roles || rpGuildRolesCache);
     const map = data.titleRoles || {};
     grid.innerHTML = (data.titles || [])
       .map((t) => {
@@ -2317,7 +2352,6 @@ els.rpHouseForm?.addEventListener('submit', async (e) => {
     slots: els.rpHouseSlots?.value.trim() || '',
     roleId: els.rpHouseRoleId?.value.trim() || '',
     description: els.rpHouseDescription?.value.trim() || '',
-    previousLords: els.rpHousePreviousLords?.value.trim() || '',
     crestUrl: els.rpHouseCrest.value.trim(),
     playable: Boolean(els.rpHousePlayable?.checked),
     requiresApproval: Boolean(els.rpHouseRequiresApproval?.checked),
@@ -2360,9 +2394,8 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     els.rpHouseSeat.value = house.seat || '';
     if (els.rpHouseMaxSlots) els.rpHouseMaxSlots.value = house.maxSlots ? String(house.maxSlots) : '';
     if (els.rpHouseSlots) els.rpHouseSlots.value = house.slots || '';
-    if (els.rpHouseRoleId) els.rpHouseRoleId.value = house.roleId || '';
+    populateRpHouseRoleOptions(house.roleId || '');
     if (els.rpHouseDescription) els.rpHouseDescription.value = house.description || '';
-    if (els.rpHousePreviousLords) els.rpHousePreviousLords.value = house.previousLords || '';
     els.rpHouseCrest.value = house.crestUrl || '';
     if (els.rpHouseSovereign) els.rpHouseSovereign.checked = Boolean(house.sovereign);
     if (els.rpHousePlayable) els.rpHousePlayable.checked = Boolean(house.playable);
@@ -2386,9 +2419,8 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     els.rpHouseSeat.value = v.seat || '';
     if (els.rpHouseMaxSlots) els.rpHouseMaxSlots.value = '';
     if (els.rpHouseSlots) els.rpHouseSlots.value = '';
-    if (els.rpHouseRoleId) els.rpHouseRoleId.value = '';
+    populateRpHouseRoleOptions('');
     if (els.rpHouseDescription) els.rpHouseDescription.value = '';
-    if (els.rpHousePreviousLords) els.rpHousePreviousLords.value = '';
     if (els.rpHouseFamilyTree) els.rpHouseFamilyTree.value = '';
     els.rpHouseCrest.value = '';
     if (els.rpHouseSovereign) els.rpHouseSovereign.checked = false;
@@ -2416,7 +2448,121 @@ els.rpHousesList?.addEventListener('click', async (e) => {
   }
 });
 
-// RP Modal Sub-tabs (Casas, História, Cargos, Bênçãos)
+const GLOBAL_RESET_ALLOWED_USER_ID = '931759237045047328';
+const GLOBAL_RESET_CONFIRM_PHRASE = 'RESETAR TODAS AS FICHAS';
+let rpGlobalOptionsAllowed = false;
+
+function isCurrentUserAllowedForGlobalReset() {
+  return String(currentAuthSession?.user?.id || '') === GLOBAL_RESET_ALLOWED_USER_ID && rpGlobalOptionsAllowed;
+}
+
+function updateGlobalResetFinalButtonState() {
+  const checkEl = document.getElementById('rp-global-reset-check');
+  const phraseEl = document.getElementById('rp-global-reset-phrase');
+  const finalBtn = document.getElementById('rp-global-reset-confirm-btn');
+  if (!finalBtn) return;
+  const phraseOk = String(phraseEl?.value || '').trim().toUpperCase() === GLOBAL_RESET_CONFIRM_PHRASE;
+  finalBtn.disabled = !(isCurrentUserAllowedForGlobalReset() && Boolean(checkEl?.checked) && phraseOk);
+}
+
+function resetGlobalSheetsConfirmUi() {
+  const box = document.getElementById('rp-global-reset-confirm-box');
+  const checkEl = document.getElementById('rp-global-reset-check');
+  const phraseEl = document.getElementById('rp-global-reset-phrase');
+  const step1Btn = document.getElementById('rp-global-reset-step1-btn');
+  box?.classList.add('hidden');
+  if (checkEl) checkEl.checked = false;
+  if (phraseEl) phraseEl.value = '';
+  if (step1Btn) step1Btn.disabled = !isCurrentUserAllowedForGlobalReset();
+  updateGlobalResetFinalButtonState();
+}
+
+async function loadRpGlobalOptions() {
+  const countEl = document.getElementById('rp-global-active-count');
+  const authNote = document.getElementById('rp-global-auth-note');
+  const step1Btn = document.getElementById('rp-global-reset-step1-btn');
+  rpGlobalOptionsAllowed = false;
+  resetGlobalSheetsConfirmUi();
+  if (countEl) countEl.textContent = '…';
+  try {
+    const guildParam = state.currentGuildId ? `?guildId=${encodeURIComponent(state.currentGuildId)}` : '';
+    const res = await fetch(`/api/rp-global-options${guildParam}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao carregar opções globais.');
+    rpGlobalOptionsAllowed = Boolean(data.allowed) && String(currentAuthSession?.user?.id || '') === GLOBAL_RESET_ALLOWED_USER_ID;
+    if (countEl) countEl.textContent = String(data.activeSheetCount ?? 0);
+    if (authNote) authNote.classList.toggle('hidden', rpGlobalOptionsAllowed);
+    if (step1Btn) step1Btn.disabled = !rpGlobalOptionsAllowed;
+    updateGlobalResetFinalButtonState();
+  } catch (err) {
+    if (countEl) countEl.textContent = '—';
+    showToast(err.message, true);
+  }
+}
+
+document.getElementById('rp-global-reset-step1-btn')?.addEventListener('click', () => {
+  if (!isCurrentUserAllowedForGlobalReset()) {
+    showToast('Apenas o usuário autorizado do Discord pode executar esta ação.', true);
+    return;
+  }
+  const box = document.getElementById('rp-global-reset-confirm-box');
+  box?.classList.remove('hidden');
+  updateGlobalResetFinalButtonState();
+  document.getElementById('rp-global-reset-phrase')?.focus();
+});
+
+document.getElementById('rp-global-reset-cancel-btn')?.addEventListener('click', resetGlobalSheetsConfirmUi);
+document.getElementById('rp-global-reset-check')?.addEventListener('change', updateGlobalResetFinalButtonState);
+document.getElementById('rp-global-reset-phrase')?.addEventListener('input', updateGlobalResetFinalButtonState);
+
+document.getElementById('rp-global-reset-confirm-btn')?.addEventListener('click', async () => {
+  if (!isCurrentUserAllowedForGlobalReset()) {
+    showToast('Apenas o usuário autorizado do Discord pode executar esta ação.', true);
+    return;
+  }
+  const checkEl = document.getElementById('rp-global-reset-check');
+  const phraseEl = document.getElementById('rp-global-reset-phrase');
+  const finalBtn = document.getElementById('rp-global-reset-confirm-btn');
+  const confirmPhrase = String(phraseEl?.value || '').trim();
+  if (!checkEl?.checked || confirmPhrase.toUpperCase() !== GLOBAL_RESET_CONFIRM_PHRASE) {
+    showToast(`Confirme a caixa e digite "${GLOBAL_RESET_CONFIRM_PHRASE}".`, true);
+    return;
+  }
+
+  if (finalBtn) {
+    finalBtn.disabled = true;
+    finalBtn.textContent = 'Resetando fichas…';
+  }
+  try {
+    const res = await fetch('/api/rp-global-options/reset-all-sheets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        guildId: state.currentGuildId,
+        confirmStep1: true,
+        confirmPhrase,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao resetar todas as fichas.');
+    if (Array.isArray(data.houses)) renderRpHousesList(data.houses);
+    if (typeof window.refreshWesterosRpHouses === 'function') window.refreshWesterosRpHouses();
+    if (typeof window.refreshPlayableHousesTab === 'function') window.refreshPlayableHousesTab();
+    if (currentAuthSession?.authorized) loadGestaoPlayersTab();
+    showToast(`Reset global concluído: ${data.resetCount ?? 0} ficha(s) arquivada(s).`, false, {
+      durationMs: 3200,
+      variant: 'top-success',
+    });
+    await loadRpGlobalOptions();
+  } catch (err) {
+    showToast(err.message, true);
+  } finally {
+    if (finalBtn) finalBtn.textContent = 'Confirmar Reset Global';
+    updateGlobalResetFinalButtonState();
+  }
+});
+
+// RP Modal Sub-tabs (Casas, História, Cargos, Bênçãos, Opções Globais)
 document.querySelectorAll('[data-rp-modal-tab]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const tab = btn.dataset.rpModalTab;
@@ -2425,8 +2571,11 @@ document.querySelectorAll('[data-rp-modal-tab]').forEach((btn) => {
     document.getElementById('rp-pane-historia')?.classList.toggle('hidden', tab !== 'historia');
     document.getElementById('rp-pane-cargos')?.classList.toggle('hidden', tab !== 'cargos');
     document.getElementById('rp-pane-bencaos')?.classList.toggle('hidden', tab !== 'bencaos');
+    document.getElementById('rp-pane-globais')?.classList.toggle('hidden', tab !== 'globais');
+    if (tab !== 'globais') resetGlobalSheetsConfirmUi();
     if (tab === 'cargos') loadRpTitleRoles();
     if (tab === 'bencaos') loadRpBlessingSlots();
+    if (tab === 'globais') loadRpGlobalOptions();
   });
 });
 
@@ -2479,7 +2628,6 @@ function openPlayableHouseDetail(houseId) {
   const regionLabel = getRegionLabel(house.regionId);
   const activeMembers = Array.isArray(house.activeMembers) ? house.activeMembers : [];
   const pendingMembers = Array.isArray(house.pendingMembers) ? house.pendingMembers : [];
-  const pastReservations = Array.isArray(house.pastReservations) ? house.pastReservations : [];
   const liveSlots =
     house.maxSlots > 0
       ? `${house.occupiedCount || 0}/${house.maxSlots} ocupadas (${Math.max(0, house.maxSlots - (house.occupiedCount || 0))} livre${house.maxSlots - (house.occupiedCount || 0) === 1 ? '' : 's'})`
@@ -2495,15 +2643,6 @@ function openPlayableHouseDetail(houseId) {
   const pendingHtml = pendingMembers.length
     ? `<p><strong>Em cadastro:</strong> ${pendingMembers.map((m) => escapeHtml(m.characterName || (m.userId ? `ID ${m.userId}` : 'Reserva'))).join(', ')}</p>`
     : '';
-  const memorialHtml = pastReservations.length
-    ? `<ul class="house-roster-list">${pastReservations
-        .slice(0, 15)
-        .map(
-          (m) =>
-            `<li><strong>${escapeHtml(m.characterName || (m.userId ? `ID ${m.userId}` : 'Antigo membro'))}</strong>${m.reason ? ` (${escapeHtml(m.reason)})` : ''}</li>`,
-        )
-        .join('')}</ul>`
-    : '<p>Nenhum registro no memorial desta casa.</p>';
 
   detailView.innerHTML = `
     <button type="button" id="casas-back-btn" class="btn-secondary casas-back-btn">← Voltar para Casas</button>
@@ -2516,7 +2655,7 @@ function openPlayableHouseDetail(houseId) {
           <div class="house-page-badges">
             ${house.sovereign ? '<span class="rp-sovereign-badge">Soberana</span>' : ''}
             <span class="rp-playable-badge">Jogável</span>
-            ${house.requiresApproval ? '<span class="rp-sovereign-badge">Somente por Staff</span>' : ''}
+            ${house.requiresApproval ? '<span class="rp-sovereign-badge">Indisponível</span>' : ''}
           </div>
           <h2>${escapeHtml(house.name)}</h2>
           <p class="house-page-sub">${escapeHtml(regionLabel)}${house.seat ? ` · ${escapeHtml(house.seat)}` : ''}</p>
@@ -2546,18 +2685,8 @@ function openPlayableHouseDetail(houseId) {
       </section>
 
       <section class="house-page-section">
-        <h3>Descrição breve</h3>
+        <h3>Descrição</h3>
         <p>${house.description ? escapeHtml(house.description).replace(/\n/g, '<br />') : 'Nenhuma descrição cadastrada.'}</p>
-      </section>
-
-      <section class="house-page-section">
-        <h3>Lordes anteriores</h3>
-        <p>${house.previousLords ? escapeHtml(house.previousLords).replace(/\n/g, '<br />') : 'Nenhum lorde anterior registrado.'}</p>
-      </section>
-
-      <section class="house-page-section">
-        <h3>Memorial e Reservas Anteriores</h3>
-        ${memorialHtml}
       </section>
     </article>
   `;

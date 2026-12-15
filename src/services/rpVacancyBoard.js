@@ -48,7 +48,7 @@ function formatHouseBlock(house) {
   );
 
   return [
-    `### ${indicator.dot} ${house.name} — ${indicator.label} (\`${counter}\`)${house.requiresApproval ? ' · 🔒 Somente por Staff' : ''}`,
+    `### ${indicator.dot} ${house.name} — ${indicator.label} (\`${counter}\`)${house.requiresApproval ? ' · 🔒 Indisponível' : ''}`,
     `**Região:** ${getRegionLabel(house.regionId)}${house.seat ? ` • **Sede:** ${house.seat}` : ''}${house.roleId ? ` • **Cargo:** <@&${house.roleId}>` : ''}`,
     `• **Membros:** ${activeText}`,
     `• **Em registro:** ${pendingText}`,

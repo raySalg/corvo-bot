@@ -4851,3 +4851,94 @@ button:not(:disabled):active,
     grid-template-columns: 1fr;
   }
 }
+
+/* Configurações de RP — Opções Globais */
+.rp-global-danger-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(220, 74, 74, 0.38);
+  background: rgba(34, 15, 20, 0.55);
+}
+
+.rp-global-danger-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.rp-global-danger-head h4 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  color: #ffd7d7;
+}
+
+.rp-global-count-pill {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(220, 74, 74, 0.35);
+  background: rgba(14, 21, 32, 0.72);
+  color: #d7dee8;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.rp-global-count-pill strong {
+  color: #ff9c9c;
+}
+
+.rp-global-auth-note {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(212, 180, 74, 0.3);
+  background: rgba(212, 180, 74, 0.08);
+  color: #f3dfb0;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+}
+
+.rp-global-confirm-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(220, 74, 74, 0.45);
+  background: rgba(14, 18, 28, 0.82);
+}
+
+.rp-global-confirm-warning {
+  margin: 0;
+  color: #ffbfbf;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.btn-danger {
+  padding: 9px 16px;
+  border-radius: 6px;
+  border: 1px solid rgba(235, 87, 87, 0.65);
+  background: linear-gradient(180deg, #b83333, #8f2323);
+  color: #fff4f4;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 140ms var(--ease), opacity 140ms var(--ease);
+}
+
+.btn-danger:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.btn-danger:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}

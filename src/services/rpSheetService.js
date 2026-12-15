@@ -11,6 +11,7 @@ const {
 const { isDatabaseReady } = require('../config/database');
 const { CharacterSheet, ACTIVE_STATUSES } = require('../models/CharacterSheet');
 const {
+  listRpHouses,
   getRpHouseById,
   hasAvailableSlot,
   hasLordOccupied,
@@ -382,7 +383,10 @@ function buildWizardMessagePayload(sheet, house) {
       'Ficha concluída e aguardando avaliação neste tópico privado (`/aprovado` ou `/reprovado`). Você ainda pode editar **Segredos** antes da aprovação.',
     );
   } else if (sheet.status === SHEET_STATUSES.ATIVA) {
-    lines.push('', 'Ficha aprovada e travada para edição. Este tópico permanece aberto apenas para consulta.');
+    lines.push(
+      '',
+      'Ficha aprovada e travada para edição. Crie agora a sua **ficha pública** no canal de **registro**. Este tópico permanece aberto apenas para consulta.',
+    );
   }
 
   const color =
@@ -644,7 +648,7 @@ async function openPetition({ client, guild, userId, houseId, allowStaffOnly = f
     }
     if (house.requiresApproval && !allowStaffOnly) {
       throw Object.assign(
-        new Error(`A **${house.name}** é definida somente por Staff e não pode ser selecionada em petições.`),
+        new Error(`A **${house.name}** está indisponível para seleção em petições.`),
         { status: 403 },
       );
     }
@@ -1101,7 +1105,18 @@ async function submitSheetForReview({ client, guild, userId, sheetId }) {
   return updated;
 }
 
-async function approveSheet({ client, guild, actorId, sheetId, lockThread = true }) {
+function getSovereignRoleId(config) {
+  return config?.titleRoles?.['Soberano/Soberana'] || '';
+}
+
+async function approveSheet({
+  client,
+  guild,
+  actorId,
+  sheetId,
+  lockThread = true,
+  announceInThread = lockThread,
+}) {
   const guildId = String(guild.id);
   const sheet = await getSheetById(guildId, sheetId);
   if (!sheet) throw Object.assign(new Error('Ficha não encontrada.'), { status: 404 });
@@ -1122,18 +1137,23 @@ async function approveSheet({ client, guild, actorId, sheetId, lockThread = true
     getRpHouseById(guildId, sheet.houseId),
   ]);
 
+  const nextTitle =
+    sheet.wantsSovereign && !sheet.classification?.title
+      ? 'Soberano/Soberana'
+      : sheet.classification?.title || '';
+
   const house = await confirmHouseMember({
     guildId,
     houseId: sheet.houseId,
     userId: sheet.userId,
     sheetId: sheet.id,
     characterName: sheet.identity.name,
-    title: sheet.classification?.title || '',
+    title: nextTitle,
     isLord: Boolean(sheet.wantsSovereign),
   });
 
   const protocol = sheet.protocol || generateProtocol();
-  const updated = await updateSheetRecord(guildId, sheet.id, {
+  const approvePatch = {
     protocol,
     status: SHEET_STATUSES.ATIVA,
     reservationExpiresAt: null,
@@ -1142,15 +1162,33 @@ async function approveSheet({ client, guild, actorId, sheetId, lockThread = true
     staffFeedback: '',
     reviewedBy: actorId,
     reviewedAt: new Date(),
-  });
+  };
+  if (nextTitle && nextTitle !== sheet.classification?.title) {
+    approvePatch.classification = { ...sheet.classification, title: nextTitle };
+  }
+  const updated = await updateSheetRecord(guildId, sheet.id, approvePatch);
 
   const houseRoleId = house?.roleId || existingHouse?.roleId || '';
+  const sovereignRoleId = updated.wantsSovereign ? getSovereignRoleId(config) : '';
   const roleSync = await syncMemberRoles(guild, updated.userId, {
     removeRoleIds: [config.awaitingSheetRoleId],
-    addRoleIds: [houseRoleId, config.activeCharacterRoleId],
+    addRoleIds: [houseRoleId, sovereignRoleId, config.activeCharacterRoleId],
   });
 
   await refreshWizardMessage(client, guildId, updated);
+  if (announceInThread && updated.threadId) {
+    try {
+      const thread = await guild.channels.fetch(updated.threadId).catch(() => null);
+      if (thread?.isThread?.()) {
+        const regMention = config.registrationChannelId ? `<#${config.registrationChannelId}>` : 'o canal de **registro**';
+        await thread.send({
+          content: `<@${updated.userId}> sua ficha na **${(house || existingHouse)?.name || updated.houseName}** foi **aprovada** por <@${actorId}>! Agora crie a sua **ficha pública** em ${regMention}.`,
+        });
+      }
+    } catch (err) {
+      console.warn('[Corvo] Falha ao anunciar aprovação no tópico privado:', err.message);
+    }
+  }
   if (lockThread && updated.threadId) {
     await setThreadLockState(guild, updated.threadId, true, false, 'Ficha aprovada — tópico travado para edição');
   }
@@ -1169,6 +1207,7 @@ async function approveSheet({ client, guild, actorId, sheetId, lockThread = true
     sheet: updated,
     house: house || existingHouse,
     houseRoleId,
+    sovereignRoleId,
     roleSync,
   };
 }
@@ -1212,7 +1251,12 @@ async function rejectSheet({ client, guild, actorId, sheetId, reason = '', close
   });
 
   await syncMemberRoles(guild, updated.userId, {
-    removeRoleIds: [config.awaitingSheetRoleId, config.activeCharacterRoleId, house?.roleId],
+    removeRoleIds: [
+      config.awaitingSheetRoleId,
+      config.activeCharacterRoleId,
+      house?.roleId,
+      sheet.wantsSovereign ? getSovereignRoleId(config) : '',
+    ],
   });
 
   await refreshWizardMessage(client, guildId, updated);
@@ -1273,7 +1317,12 @@ async function resetPlayerSheet({ client, guild, actorId, targetUserId, archiveT
   });
 
   await syncMemberRoles(guild, targetUserId, {
-    removeRoleIds: [config.awaitingSheetRoleId, config.activeCharacterRoleId, house?.roleId],
+    removeRoleIds: [
+      config.awaitingSheetRoleId,
+      config.activeCharacterRoleId,
+      house?.roleId,
+      sheet.wantsSovereign ? getSovereignRoleId(config) : '',
+    ],
   });
 
   if (updated.threadId) {
@@ -1295,6 +1344,81 @@ async function resetPlayerSheet({ client, guild, actorId, targetUserId, archiveT
   });
 
   return updated;
+}
+
+async function resetAllGuildSheets({ client, guild, actorId }) {
+  const guildId = String(guild.id);
+  return withKeyLock(`reset-all:${guildId}`, async () => {
+    const [config, houses, activeSheets] = await Promise.all([
+      getGuildRpConfig(guildId),
+      listRpHouses(guildId),
+      listGuildSheets(guildId, ACTIVE_STATUSES),
+    ]);
+
+    const houseById = new Map(houses.map((h) => [String(h.id), h]));
+    const sovereignRoleId = getSovereignRoleId(config);
+    const archivedAt = new Date();
+
+    let resetCount = 0;
+    let threadsClosed = 0;
+    let rolesSynced = 0;
+
+    for (const sheet of activeSheets) {
+      await updateSheetRecord(guildId, sheet.id, {
+        status: SHEET_STATUSES.ARQUIVADA,
+        archiveReason: 'reset_global',
+        archivedAt,
+        unlockedSteps: [],
+        pendingRevision: null,
+        reservationExpiresAt: null,
+        ttlWarnedAt: null,
+      });
+      resetCount += 1;
+
+      const house = houseById.get(String(sheet.houseId));
+      const roleRes = await syncMemberRoles(guild, sheet.userId, {
+        removeRoleIds: [
+          config.awaitingSheetRoleId,
+          config.activeCharacterRoleId,
+          house?.roleId,
+          sheet.wantsSovereign ? sovereignRoleId : '',
+        ],
+      }).catch(() => ({ ok: false }));
+      if (roleRes?.ok) rolesSynced += 1;
+
+      if (sheet.threadId) {
+        const thread = await resolveThread(guild, sheet.threadId);
+        if (thread) {
+          await thread
+            .send(`Todas as fichas foram resetadas globalmente por <@${actorId}>.`)
+            .catch(() => {});
+        }
+        const closed = await setThreadLockState(
+          guild,
+          sheet.threadId,
+          true,
+          true,
+          'Reset global de fichas',
+        ).catch(() => false);
+        if (closed) threadsClosed += 1;
+      }
+    }
+
+    const reconciledHouses = await reconcileHouseCounters(guildId, []);
+    await refreshVacancyBoard(client, guildId).catch(() => {});
+    await writeAuditLog(client, guildId, {
+      actorId,
+      action: 'GLOBAL_RESET_SHEETS',
+      summary: `Reset global de fichas executado por <@${actorId}>: ${resetCount} ficha(s) arquivada(s), ${threadsClosed} tópico(s) encerrado(s) e ${reconciledHouses} casas reconciliadas.`,
+    });
+
+    return {
+      resetCount,
+      threadsClosed,
+      rolesSynced,
+      reconciledHouses,
+    };
+  });
 }
 
 async function closePlayerSheet({ client, guild, actorId, targetUserId, reason }) {
@@ -1328,7 +1452,12 @@ async function closePlayerSheet({ client, guild, actorId, targetUserId, reason }
   });
 
   await syncMemberRoles(guild, targetUserId, {
-    removeRoleIds: [config.awaitingSheetRoleId, config.activeCharacterRoleId, house?.roleId],
+    removeRoleIds: [
+      config.awaitingSheetRoleId,
+      config.activeCharacterRoleId,
+      house?.roleId,
+      sheet.wantsSovereign ? getSovereignRoleId(config) : '',
+    ],
   });
 
   if (updated.threadId) {
@@ -1421,7 +1550,11 @@ async function repairGuildRpSystem(client, guild) {
     if (sheet.status === SHEET_STATUSES.ATIVA || sheet.status === SHEET_STATUSES.EM_REVISAO) {
       await syncMemberRoles(guild, sheet.userId, {
         removeRoleIds: [config.awaitingSheetRoleId],
-        addRoleIds: [house?.roleId, config.activeCharacterRoleId],
+        addRoleIds: [
+          house?.roleId,
+          sheet.wantsSovereign ? getSovereignRoleId(config) : '',
+          config.activeCharacterRoleId,
+        ],
       });
       syncedRoles += 1;
     } else if (
@@ -1845,9 +1978,10 @@ async function adminTransferPlayerHouse({
     });
 
     if (sheet.status === SHEET_STATUSES.ATIVA || sheet.status === SHEET_STATUSES.EM_REVISAO) {
+      const sovereignRoleId = getSovereignRoleId(config);
       await syncMemberRoles(guild, targetUserId, {
-        removeRoleIds: [oldHouse?.roleId],
-        addRoleIds: [newHouse.roleId, config.activeCharacterRoleId],
+        removeRoleIds: [oldHouse?.roleId, !isSovereign && sheet.wantsSovereign ? sovereignRoleId : ''],
+        addRoleIds: [newHouse.roleId, isSovereign ? sovereignRoleId : '', config.activeCharacterRoleId],
       });
     }
 
@@ -1998,6 +2132,16 @@ async function adminSetSovereign({ client, guild, actorId, targetUserId, isSover
     isLord: want,
   });
   const updated = await updateSheetRecord(guildId, sheet.id, { wantsSovereign: want });
+  if (sheet.status === SHEET_STATUSES.ATIVA || sheet.status === SHEET_STATUSES.EM_REVISAO) {
+    const config = await getGuildRpConfig(guildId);
+    const sovereignRoleId = getSovereignRoleId(config);
+    if (sovereignRoleId) {
+      await syncMemberRoles(guild, targetUserId, {
+        addRoleIds: want ? [sovereignRoleId] : [],
+        removeRoleIds: want ? [] : [sovereignRoleId],
+      });
+    }
+  }
   await refreshWizardMessage(client, guildId, updated);
   await refreshVacancyBoard(client, guildId).catch(() => {});
   await writeAuditLog(client, guildId, {
@@ -2039,6 +2183,7 @@ module.exports = {
   lockApprovedThread,
   closeRejectedThread,
   resetPlayerSheet,
+  resetAllGuildSheets,
   closePlayerSheet,
   expireSheetByTtl,
   repairGuildRpSystem,

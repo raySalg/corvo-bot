@@ -126,6 +126,16 @@ const RpHouse = {
     return (data || []).map(fromRow);
   },
 
+  async findWithoutDescription(guildId) {
+    const { data, error } = await getSupabaseClient()
+      .from(TABLE)
+      .select('*')
+      .eq('guild_id', String(guildId))
+      .or('description.is.null,description.eq.');
+    throwIfSupabaseError(error, TABLE);
+    return (data || []).map(fromRow);
+  },
+
   async replaceCrestUrl(guildId, oldUrl, newUrl) {
     const { error } = await getSupabaseClient()
       .from(TABLE)

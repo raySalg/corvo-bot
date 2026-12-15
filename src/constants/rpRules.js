@@ -652,7 +652,12 @@ function buildRevisionDiff(currentSheet, proposed = {}) {
   return lines.join('\n');
 }
 
+const GLOBAL_OPTIONS_ALLOWED_USER_ID = '931759237045047328';
+const RESET_ALL_SHEETS_CONFIRM_PHRASE = 'RESETAR TODAS AS FICHAS';
+
 module.exports = {
+  GLOBAL_OPTIONS_ALLOWED_USER_ID,
+  RESET_ALL_SHEETS_CONFIRM_PHRASE,
   SHEET_STATUSES,
   STATUS_LABELS,
   WIZARD_STEPS,

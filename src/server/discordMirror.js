@@ -43,8 +43,16 @@ const {
 const { getRpSettings, getPublicRpSettings, saveRpSettings } = require('../services/rpSettings');
 const { refreshVacancyBoard } = require('../services/rpVacancyBoard');
 const { getGuildRpConfig, saveGuildRpConfig, normalizeTitleRoles } = require('../services/rpConfigService');
-const { listPlayersInAnalysis, getBlessingOccupancyMap } = require('../services/rpSheetService');
 const {
+  listGuildSheets,
+  listPlayersInAnalysis,
+  getBlessingOccupancyMap,
+  resetAllGuildSheets,
+} = require('../services/rpSheetService');
+const { ACTIVE_STATUSES } = require('../models/CharacterSheet');
+const {
+  GLOBAL_OPTIONS_ALLOWED_USER_ID,
+  RESET_ALL_SHEETS_CONFIRM_PHRASE,
   ALL_TITLES,
   BLESSING_CATEGORIES,
   INITIAL_BLESSINGS,
@@ -887,11 +895,28 @@ function createDiscordMirrorRouter(client) {
     }
   });
 
+  function listAssignableGuildRoles(guild) {
+    return [...guild.roles.cache.values()]
+      .filter((role) => role.id !== guild.id && !role.managed)
+      .sort((a, b) => b.position - a.position)
+      .map((role) => ({
+        id: role.id,
+        name: role.name,
+        color: role.color || null,
+        position: role.position,
+      }));
+  }
+
   router.get('/api/rp-houses', async (req, res) => {
     try {
       const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
       const houses = await listRpHouses(guild.id);
-      res.json({ guildId: guild.id, storage: isDatabaseReady() ? 'supabase' : 'local', houses });
+      res.json({
+        guildId: guild.id,
+        storage: isDatabaseReady() ? 'supabase' : 'local',
+        houses,
+        roles: listAssignableGuildRoles(guild),
+      });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao listar casas.' });
     }
@@ -900,6 +925,11 @@ function createDiscordMirrorRouter(client) {
   router.post('/api/rp-houses', async (req, res) => {
     try {
       const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
+      const requestedRoleId = String(req.body?.roleId || '').trim();
+      if (requestedRoleId && !guild.roles.cache.has(requestedRoleId)) {
+        res.status(400).json({ error: 'O cargo Discord selecionado não existe neste servidor.' });
+        return;
+      }
       const house = await createRpHouse(req.body || {}, guild.id);
       const houses = await listRpHouses(guild.id);
       void refreshVacancyBoard(client, guild.id).catch(() => {});
@@ -912,6 +942,11 @@ function createDiscordMirrorRouter(client) {
   router.put('/api/rp-houses/:id', async (req, res) => {
     try {
       const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
+      const requestedRoleId = String(req.body?.roleId || '').trim();
+      if (requestedRoleId && !guild.roles.cache.has(requestedRoleId)) {
+        res.status(400).json({ error: 'O cargo Discord selecionado não existe neste servidor.' });
+        return;
+      }
       const house = await updateRpHouse(req.params.id, req.body || {}, guild.id);
       const houses = await listRpHouses(guild.id);
       void refreshVacancyBoard(client, guild.id).catch(() => {});
@@ -937,7 +972,12 @@ function createDiscordMirrorRouter(client) {
     try {
       const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
       const config = await getGuildRpConfig(guild.id);
-      res.json({ guildId: guild.id, titles: ALL_TITLES, titleRoles: config.titleRoles });
+      res.json({
+        guildId: guild.id,
+        titles: ALL_TITLES,
+        titleRoles: config.titleRoles,
+        roles: listAssignableGuildRoles(guild),
+      });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao carregar cargos.' });
     }
@@ -998,6 +1038,57 @@ function createDiscordMirrorRouter(client) {
       res.json({ guildId: guild.id, blessingSlots: config.blessingSlots, occupancy });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao salvar vagas das bênçãos.' });
+    }
+  });
+
+  router.get('/api/rp-global-options', async (req, res) => {
+    try {
+      const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
+      const activeSheets = await listGuildSheets(guild.id, ACTIVE_STATUSES);
+      const userId = String(req.authUser?.id || '');
+      res.json({
+        guildId: guild.id,
+        allowed: userId === GLOBAL_OPTIONS_ALLOWED_USER_ID,
+        allowedUserId: GLOBAL_OPTIONS_ALLOWED_USER_ID,
+        activeSheetCount: activeSheets.length,
+        confirmPhrase: RESET_ALL_SHEETS_CONFIRM_PHRASE,
+      });
+    } catch (error) {
+      res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao carregar opções globais.' });
+    }
+  });
+
+  router.post('/api/rp-global-options/reset-all-sheets', async (req, res) => {
+    try {
+      const userId = String(req.authUser?.id || '');
+      if (userId !== GLOBAL_OPTIONS_ALLOWED_USER_ID) {
+        res.status(403).json({
+          error: 'Acesso negado: apenas o usuário autorizado do Discord pode resetar todas as fichas.',
+        });
+        return;
+      }
+
+      const confirmStep1 = req.body?.confirmStep1 === true;
+      const confirmPhrase = String(req.body?.confirmPhrase || '').trim().toUpperCase();
+      if (!confirmStep1 || confirmPhrase !== RESET_ALL_SHEETS_CONFIRM_PHRASE) {
+        res.status(400).json({
+          error: `Dupla confirmação obrigatória: marque a caixa de confirmação e digite "${RESET_ALL_SHEETS_CONFIRM_PHRASE}".`,
+        });
+        return;
+      }
+
+      if (!client?.isReady?.()) {
+        res.status(503).json({ error: 'Bot ainda conectando ao Discord.' });
+        return;
+      }
+
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
+      const result = await resetAllGuildSheets({ client, guild, actorId: userId });
+      const houses = await listRpHouses(guild.id);
+      res.json({ ok: true, guildId: guild.id, ...result, houses });
+    } catch (error) {
+      console.error('[Corvo] POST /api/rp-global-options/reset-all-sheets:', error);
+      res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao resetar todas as fichas.' });
     }
   });
 

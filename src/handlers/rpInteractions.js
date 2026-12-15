@@ -5,6 +5,8 @@ const {
   ButtonStyle,
   StringSelectMenuBuilder,
   ModalBuilder,
+  LabelBuilder,
+  TextDisplayBuilder,
   TextInputBuilder,
   TextInputStyle,
 } = require('discord.js');
@@ -279,24 +281,31 @@ function buildAttributesModal(sheet) {
 }
 
 function buildSecretsModal(sheet) {
-  const modal = new ModalBuilder()
+  const secretsInput = new TextInputBuilder()
+    .setCustomId('secrets')
+    .setStyle(TextInputStyle.Paragraph)
+    .setPlaceholder('Ex.: bastardia oculta, crimes anteriores, dívidas ou contatos discretos...')
+    .setRequired(false)
+    .setMaxLength(2000);
+
+  if (sheet.secrets) {
+    secretsInput.setValue(String(sheet.secrets).slice(0, 2000));
+  }
+
+  return new ModalBuilder()
     .setCustomId(`rp:wiz:secrets-modal:${sheet.id}`)
-    .setTitle('Segredos da Ficha');
-
-  modal.addComponents(
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder()
-        .setCustomId('secrets')
-        .setLabel('Segredos do personagem (editável até aprovação)')
-        .setStyle(TextInputStyle.Paragraph)
-        .setPlaceholder('Descreva segredos, tramas ocultas, alianças ou fraquezas conhecidas apenas pela Staff...')
-        .setRequired(false)
-        .setMaxLength(2000)
-        .setValue((sheet.secrets || '').slice(0, 2000)),
-    ),
-  );
-
-  return modal;
+    .setTitle('Segredos do Personagem')
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        'Aqui devem estar informações as quais você queira que outros jogadores não vejam — seja bastardia oculta, crimes anteriores ou talvez contatos, nada surreal.\n*Você pode editar este campo enquanto sua ficha não for aprovada.*',
+      ),
+    )
+    .addLabelComponents(
+      new LabelBuilder()
+        .setLabel('Segredos do personagem')
+        .setDescription('Visível apenas neste tópico privado e para a equipe de avaliação.')
+        .setTextInputComponent(secretsInput),
+    );
 }
 
 function buildRejectModal(sheetId) {
