@@ -1970,6 +1970,17 @@ function populateRpLocationOptions(filterQuery = '', selectedLocationId = '') {
           `<option value="${escapeHtml(er.id)}" data-region-id="${escapeHtml(er.id)}" data-seat="${escapeHtml(er.name)}">${escapeHtml(eLabel)}</option>`,
         );
       }
+      const essosVassals = (data.vassalHouses || [])
+        .filter((v) => v.regionId === er.id)
+        .sort((a, b) => a.seat.localeCompare(b.seat));
+      for (const v of essosVassals) {
+        const vLabel = `${v.seat} (substitui ${v.name})`;
+        if (!q || vLabel.toLowerCase().includes(q) || er.name.toLowerCase().includes(q)) {
+          essosOptions.push(
+            `<option value="${escapeHtml(v.id)}" data-region-id="${escapeHtml(v.regionId)}" data-seat="${escapeHtml(v.seat)}">${escapeHtml(vLabel)}</option>`,
+          );
+        }
+      }
     }
     if (essosOptions.length > 0) {
       parts.push(`<optgroup label="Essos">${essosOptions.join('')}</optgroup>`);

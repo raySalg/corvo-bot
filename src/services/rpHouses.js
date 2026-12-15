@@ -81,12 +81,36 @@ const DEFAULT_RP_HOUSES = [
   { id: 'default-crakehall', name: "Casa Crakehall", motto: "", crestUrl: "https://wiki.geloefogo.com/images/f/f1/Crakehall_de_Pa%C3%A7o_de_Codorniz.png", regionId: 'lannister', locationId: 'crakehall', seat: "Crakehall", sovereign: false, isDefault: true },
   { id: 'default-clegane', name: "Casa Clegane", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/7a/CClegane.png", regionId: 'lannister', locationId: 'clegane', seat: "Torre Clegane", sovereign: false, isDefault: true },
   { id: 'default-plumm', name: "Casa Plumm", motto: "Venha Experimentar-me", crestUrl: "https://wiki.geloefogo.com/images/thumb/b/b5/CPlumm.png/161px-CPlumm.png", regionId: 'lannister', locationId: 'plumm', seat: "Colina Dourada", sovereign: false, isDefault: true },
+  {
+    id: 'default-reyne',
+    name: "Casa Reyne",
+    motto: "",
+    crestUrl: "https://wiki.geloefogo.com/images/e/e5/Reyne_de_Castamere.png",
+    regionId: 'lannister',
+    locationId: 'reyne',
+    seat: "Castamere",
+    description: "Antiga e riquíssima casa das Terras Ocidentais, senhora das minas de ouro e prata sob a fortaleza subterrânea de Castamere. Orgulhosos rivais dos Lannister de Rochedo Casterly, ostentam o leão vermelho de cauda bifurcada em campo prateado.",
+    sovereign: false,
+    isDefault: true,
+  },
   { id: 'default-velaryon', name: "Casa Velaryon", motto: "", crestUrl: "https://wiki.geloefogo.com/images/6/60/Velaryon_de_Derivamarca.gif", regionId: 'targaryen', locationId: 'velaryon', seat: "Derivamarca", sovereign: false, isDefault: true },
   { id: 'default-celtigar', name: "Casa Celtigar", motto: "", crestUrl: "https://wiki.geloefogo.com/images/5/51/Celtigar_da_Ilha_da_Garra.gif", regionId: 'targaryen', locationId: 'celtigar', seat: "Ilha da Garra", sovereign: false, isDefault: true },
   { id: 'default-rosby', name: "Casa Rosby", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/79/Rosby.gif", regionId: 'targaryen', locationId: 'rosby', seat: "Rosby", sovereign: false, isDefault: true },
   { id: 'default-stokeworth', name: "Casa Stokeworth", motto: "", crestUrl: "https://wiki.geloefogo.com/images/e/eb/Stokeworth.gif", regionId: 'targaryen', locationId: 'stokeworth', seat: "Stokeworth", sovereign: false, isDefault: true },
   { id: 'default-massey', name: "Casa Massey", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/7a/Massey.gif", regionId: 'targaryen', locationId: 'massey', seat: "Dançapedra", sovereign: false, isDefault: true },
   { id: 'default-rykker', name: "Casa Rykker", motto: "", crestUrl: "https://wiki.geloefogo.com/images/d/d1/Rykker.gif", regionId: 'targaryen', locationId: 'rykker', seat: "Valdocaso", sovereign: false, isDefault: true },
+  {
+    id: 'default-darklyn',
+    name: "Casa Darklyn",
+    motto: "",
+    crestUrl: "https://wiki.geloefogo.com/images/4/4c/Darklyn_de_Valdocaso.gif",
+    regionId: 'targaryen',
+    locationId: 'darklyn',
+    seat: "Forte Pardo",
+    description: "Poderosa casa ancestral das Terras da Coroa, senhora do Forte Pardo e de Valdocaso às margens da Baía da Água Negra. Antigos Reis de Valdocaso, orgulham-se dos sete cavaleiros da família que serviram na Guarda Real, celebrados nos sete escudos brancos de seu brasão.",
+    sovereign: false,
+    isDefault: true,
+  },
   { id: 'default-oakheart', name: "Casa Oakheart", motto: "", crestUrl: "https://wiki.geloefogo.com/images/b/b7/Oakheart_de_Carvalho_Velho.png", regionId: 'tyrell', locationId: 'oakheart', seat: "Velho Carvalho", sovereign: false, isDefault: true },
   { id: 'default-rowan', name: "Casa Rowan", motto: "", crestUrl: "https://wiki.geloefogo.com/images/c/c1/Rowan_de_Bosque_Dourado.png", regionId: 'tyrell', locationId: 'rowan', seat: "Bosque Dourado", sovereign: false, isDefault: true },
   { id: 'default-crane', name: "Casa Crane", motto: "", crestUrl: "https://wiki.geloefogo.com/images/a/ab/Crane_do_Lago_Vermelho.png", regionId: 'tyrell', locationId: 'crane', seat: "Lago Vermelho", sovereign: false, isDefault: true },
@@ -96,6 +120,18 @@ const DEFAULT_RP_HOUSES = [
   { id: 'default-tarly', name: "Casa Tarly", motto: "", crestUrl: "https://wiki.geloefogo.com/images/5/5c/Tarly_de_Monte_Chifre.png", regionId: 'tyrell', locationId: 'tarly', seat: "Monte Chifre", sovereign: false, isDefault: true },
   { id: 'default-hightower', name: "Casa Hightower", motto: "", crestUrl: "https://wiki.geloefogo.com/images/6/66/Hightower_de_Torralta.png", regionId: 'tyrell', locationId: 'hightower', seat: "Vilavelha", sovereign: false, isDefault: true },
   { id: 'default-redwyne', name: "Casa Redwyne", motto: "", crestUrl: "https://wiki.geloefogo.com/images/4/46/Redwyne_da_%C3%81rvore.png", regionId: 'tyrell', locationId: 'redwyne', seat: "A Árvore", sovereign: false, isDefault: true },
+  {
+    id: 'default-peake',
+    name: "Casa Peake",
+    motto: "",
+    crestUrl: "https://wiki.geloefogo.com/images/5/5a/Peake_de_Starpike.png",
+    regionId: 'tyrell',
+    locationId: 'peake',
+    seat: "Pontestrelada",
+    description: "Antiga e ambiciosa casa das Marcas da Campina, com sede em Pontestrelada. Outrora senhores de três castelos — representados pelos três castelos negros em campo laranja — perderam Alvobosque e Solar de Pó após apoiarem Daemon Blackfyre na Primeira Rebelião.",
+    sovereign: false,
+    isDefault: true,
+  },
   { id: 'default-tarth', name: "Casa Tarth", motto: "", crestUrl: "https://wiki.geloefogo.com/images/4/4b/Tarth_de_Solar_do_Entardecer.png", regionId: 'baratheon', locationId: 'tarth', seat: "Solar do Entardecer", sovereign: false, isDefault: true },
   { id: 'default-connington', name: "Casa Connington", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/75/Connington_de_Poleiro_do_Grifo.png", regionId: 'baratheon', locationId: 'connington', seat: "Poleiro do Grifo", sovereign: false, isDefault: true },
   { id: 'default-swann', name: "Casa Swann", motto: "", crestUrl: "https://wiki.geloefogo.com/images/5/57/Swann_de_Pedrelmo.png", regionId: 'baratheon', locationId: 'swann', seat: "Pedrelmo", sovereign: false, isDefault: true },
@@ -113,7 +149,21 @@ const DEFAULT_RP_HOUSES = [
   { id: 'default-jordayne', name: "Casa Jordayne", motto: "", crestUrl: "https://wiki.geloefogo.com/images/4/42/Jordayne_de_Tor.png", regionId: 'martell', locationId: 'jordayne', seat: "O Tor", sovereign: false, isDefault: true },
   { id: 'default-allyrion', name: "Casa Allyrion", motto: "", crestUrl: "https://wiki.geloefogo.com/images/a/a6/Allyrion.png", regionId: 'martell', locationId: 'allyrion', seat: "Graçadivina", sovereign: false, isDefault: true },
   { id: 'default-toland', name: "Casa Toland", motto: "", crestUrl: "https://wiki.geloefogo.com/images/7/74/Toland_de_Montesp%C3%ADrito.png", regionId: 'martell', locationId: 'toland', seat: "Colina Fantasma", sovereign: false, isDefault: true },
+  {
+    id: 'default-blackfyre',
+    name: "Casa Blackfyre",
+    motto: "",
+    crestUrl: "https://wiki.geloefogo.com/images/f/fe/Casa_Blackfyre_de_Porto_Real.png",
+    regionId: 'free-cities',
+    locationId: 'blackfyre',
+    seat: "Tyrosh",
+    description: "Ramo cadete legitimado da Casa Targaryen fundado por Daemon Blackfyre, portador da espada de aço valiriano Blackfyre. Exilada em Essos após a Primeira Rebelião, a casa consolidou seu domínio e base em Tyrosh, apoiada por Açoamargo e pela Companhia Dourada sob o estandarte do dragão negro de três cabeças em campo vermelho.",
+    sovereign: false,
+    isDefault: true,
+  },
 ];
+
+const EXTRA_DEFAULT_LOCATIONS = ['plumm', 'reyne', 'blackfyre', 'darklyn', 'peake'];
 
 const memoryStore = new Map();
 const seededGuilds = new Set();
@@ -150,8 +200,21 @@ function getMemoryGuildList(guildId) {
       DEFAULT_RP_HOUSES.map((h) => ({ ...h, guildId: key })),
     );
     persistFallbackStore();
+    return memoryStore.get(key);
   }
-  return memoryStore.get(key);
+  const list = memoryStore.get(key);
+  let changed = false;
+  for (const locId of EXTRA_DEFAULT_LOCATIONS) {
+    if (!list.some((h) => h.locationId === locId)) {
+      const entry = DEFAULT_RP_HOUSES.find((h) => h.locationId === locId);
+      if (entry) {
+        list.push({ ...entry, guildId: key });
+        changed = true;
+      }
+    }
+  }
+  if (changed) persistFallbackStore();
+  return list;
 }
 
 function parseMaxSlots(rawMaxSlots, legacySlotsText = '') {
@@ -291,6 +354,7 @@ async function ensureSeeded(guildId) {
         regionId: h.regionId,
         locationId: h.locationId || '',
         seat: h.seat,
+        description: h.description || '',
         sovereign: Boolean(h.sovereign),
       })),
     );
@@ -332,28 +396,32 @@ async function ensureSeeded(guildId) {
           regionId: h.regionId,
           locationId: h.locationId,
           seat: h.seat,
+          description: h.description || '',
           sovereign: false,
         })),
       );
     }
   } else {
-    const hasPlumm = await RpHouse.existsByLocation(guildId, 'plumm');
-    if (!hasPlumm) {
-      const plumm = DEFAULT_RP_HOUSES.find((h) => h.locationId === 'plumm');
-      if (plumm) {
-        await RpHouse.create({
-          guildId,
-          name: plumm.name,
-          motto: plumm.motto,
-          crestUrl: plumm.crestUrl,
-          regionId: plumm.regionId,
-          locationId: plumm.locationId,
-          seat: plumm.seat,
-          sovereign: false,
-        });
+    for (const locId of EXTRA_DEFAULT_LOCATIONS) {
+      const exists = await RpHouse.existsByLocation(guildId, locId);
+      if (!exists) {
+        const entry = DEFAULT_RP_HOUSES.find((h) => h.locationId === locId);
+        if (entry) {
+          await RpHouse.create({
+            guildId,
+            name: entry.name,
+            motto: entry.motto,
+            crestUrl: entry.crestUrl,
+            regionId: entry.regionId,
+            locationId: entry.locationId,
+            seat: entry.seat,
+            description: entry.description || '',
+            sovereign: false,
+          });
+        }
+      } else if (locId === 'plumm') {
+        await RpHouse.updateSeatByLocation(guildId, 'plumm', 'Castelo Plumm', 'Colina Dourada');
       }
-    } else {
-      await RpHouse.updateSeatByLocation(guildId, 'plumm', 'Castelo Plumm', 'Colina Dourada');
     }
   }
   seededGuilds.add(guildId);

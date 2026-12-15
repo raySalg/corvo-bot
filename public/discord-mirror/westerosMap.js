@@ -50,6 +50,7 @@
     const essosById = new Map((data.essosRegions || []).map((r) => [r.id, r]));
     const vassalsByRegion = new Map();
     for (const h of data.greatHouses) vassalsByRegion.set(h.id, []);
+    for (const r of data.essosRegions || []) vassalsByRegion.set(r.id, []);
     for (const v of data.vassalHouses) {
       if (vassalsByRegion.has(v.regionId)) vassalsByRegion.get(v.regionId).push(v);
     }
@@ -447,7 +448,7 @@
     const vassalNodes = new Map();
 
     for (const vassal of data.vassalHouses) {
-      const parent = regionsById.get(vassal.regionId);
+      const parent = regionsById.get(vassal.regionId) || essosById.get(vassal.regionId);
       const g = createSvgEl('g', {
         class: 'vassal-node',
         'data-vassal-id': vassal.id,
@@ -645,7 +646,7 @@
       syncVisualState();
       renderDetailPanel();
       if (shouldFocus) {
-        const region = regionsById.get(regionId);
+        const region = regionsById.get(regionId) || essosById.get(regionId);
         if (region) focusPoint(region.labelPos.x, region.labelPos.y, 1.75);
       }
     }
@@ -732,7 +733,7 @@
       const regionRpHouses = rpHouses.filter(
         (h) => h.regionId === mapState.selectedRegionId && isHouseVisibleOnMap(h),
       );
-      const allVassals = house ? vassalsByRegion.get(house.id) || [] : [];
+      const allVassals = vassalsByRegion.get(mapState.selectedRegionId) || [];
       const vassals = allVassals.filter((v) => isVassalPlayable(v.id) || mapState.showNonPlayable);
       const activeVassal = mapState.selectedVassalId
         ? vassals.find((v) => v.id === mapState.selectedVassalId)
@@ -765,7 +766,9 @@
           ? 'Região em disputa'
           : regionSovereignState?.house?.name || (rpLoaded ? 'Sem soberano' : house?.houseName || '');
       const subtitle = activeVassal
-        ? `Vassala de ${regionSovereignName} · ${house.regionName}`
+        ? house
+          ? `Vassala de ${regionSovereignName} · ${house.regionName}`
+          : `Domínio em ${essosRegion.name} · Essos`
         : house
           ? house.regionName
           : 'Essos';

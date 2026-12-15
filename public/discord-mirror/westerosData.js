@@ -19,6 +19,8 @@ window.WESTEROS_DATA = {
       labelPos: { x: 875, y: 635 },
       paths: [
         'M 695 455 L 745 435 L 805 452 L 865 445 L 945 458 L 1035 455 L 1085 495 L 1075 595 L 1055 685 L 995 735 L 905 745 L 855 805 L 805 845 L 745 832 L 712 785 L 685 725 L 705 665 L 675 612 L 685 535 Z',
+        // Ilha de Tyrosh
+        'M 698 812 L 712 808 L 716 822 L 702 826 Z',
       ],
     },
     {
@@ -458,6 +460,7 @@ window.WESTEROS_DATA = {
     { id: 'crakehall', name: 'Casa Crakehall', seat: 'Crakehall', regionId: 'lannister', x: 128, y: 762 , crestUrl: 'https://wiki.geloefogo.com/images/f/f1/Crakehall_de_Pa%C3%A7o_de_Codorniz.png' },
     { id: 'clegane', name: 'Casa Clegane', seat: 'Torre Clegane', regionId: 'lannister', x: 148, y: 718 , crestUrl: 'https://wiki.geloefogo.com/images/7/7a/CClegane.png' },
     { id: 'plumm', name: 'Casa Plumm', seat: 'Colina Dourada', regionId: 'lannister', x: 238, y: 726 , crestUrl: 'https://wiki.geloefogo.com/images/thumb/b/b5/CPlumm.png/161px-CPlumm.png' },
+    { id: 'reyne', name: 'Casa Reyne', seat: 'Castamere', regionId: 'lannister', x: 164, y: 656 , crestUrl: 'https://wiki.geloefogo.com/images/e/e5/Reyne_de_Castamere.png' },
 
     // Terras da Coroa (Targaryen)
     { id: 'velaryon', name: 'Casa Velaryon', seat: 'Derivamarca', regionId: 'targaryen', x: 462, y: 684 , crestUrl: 'https://wiki.geloefogo.com/images/6/60/Velaryon_de_Derivamarca.gif' },
@@ -466,6 +469,7 @@ window.WESTEROS_DATA = {
     { id: 'stokeworth', name: 'Casa Stokeworth', seat: 'Stokeworth', regionId: 'targaryen', x: 388, y: 672 , crestUrl: 'https://wiki.geloefogo.com/images/e/eb/Stokeworth.gif' },
     { id: 'massey', name: 'Casa Massey', seat: 'Dançapedra', regionId: 'targaryen', x: 468, y: 726 , crestUrl: 'https://wiki.geloefogo.com/images/7/7a/Massey.gif' },
     { id: 'rykker', name: 'Casa Rykker', seat: 'Valdocaso', regionId: 'targaryen', x: 416, y: 662 , crestUrl: 'https://wiki.geloefogo.com/images/d/d1/Rykker.gif' },
+    { id: 'darklyn', name: 'Casa Darklyn', seat: 'Forte Pardo', regionId: 'targaryen', x: 434, y: 642 , crestUrl: 'https://wiki.geloefogo.com/images/4/4c/Darklyn_de_Valdocaso.gif' },
 
     // A Campina (Tyrell)
     { id: 'oakheart', name: 'Casa Oakheart', seat: 'Velho Carvalho', regionId: 'tyrell', x: 138, y: 804 , crestUrl: 'https://wiki.geloefogo.com/images/b/b7/Oakheart_de_Carvalho_Velho.png' },
@@ -477,6 +481,7 @@ window.WESTEROS_DATA = {
     { id: 'tarly', name: 'Casa Tarly', seat: 'Monte Chifre', regionId: 'tyrell', x: 236, y: 904 , crestUrl: 'https://wiki.geloefogo.com/images/5/5c/Tarly_de_Monte_Chifre.png' },
     { id: 'hightower', name: 'Casa Hightower', seat: 'Vilavelha', regionId: 'tyrell', x: 132, y: 944 , crestUrl: 'https://wiki.geloefogo.com/images/6/66/Hightower_de_Torralta.png' },
     { id: 'redwyne', name: 'Casa Redwyne', seat: 'A Árvore', regionId: 'tyrell', x: 78, y: 1014 , crestUrl: 'https://wiki.geloefogo.com/images/4/46/Redwyne_da_%C3%81rvore.png' },
+    { id: 'peake', name: 'Casa Peake', seat: 'Pontestrelada', regionId: 'tyrell', x: 288, y: 882 , crestUrl: 'https://wiki.geloefogo.com/images/5/5a/Peake_de_Starpike.png' },
 
     // Terras da Tempestade (Baratheon)
     { id: 'tarth', name: 'Casa Tarth', seat: 'Solar do Entardecer', regionId: 'baratheon', x: 512, y: 818 , crestUrl: 'https://wiki.geloefogo.com/images/4/4b/Tarth_de_Solar_do_Entardecer.png' },
@@ -498,6 +503,9 @@ window.WESTEROS_DATA = {
     { id: 'jordayne', name: 'Casa Jordayne', seat: 'O Tor', regionId: 'martell', x: 426, y: 982 , crestUrl: 'https://wiki.geloefogo.com/images/4/42/Jordayne_de_Tor.png' },
     { id: 'allyrion', name: 'Casa Allyrion', seat: 'Graçadivina', regionId: 'martell', x: 432, y: 1014 , crestUrl: 'https://wiki.geloefogo.com/images/a/a6/Allyrion.png' },
     { id: 'toland', name: 'Casa Toland', seat: 'Colina Fantasma', regionId: 'martell', x: 492, y: 974 , crestUrl: 'https://wiki.geloefogo.com/images/7/74/Toland_de_Montesp%C3%ADrito.png' },
+
+    // Essos — As Cidades Livres
+    { id: 'blackfyre', name: 'Casa Blackfyre', seat: 'Tyrosh', regionId: 'free-cities', x: 706, y: 818 , crestUrl: 'https://wiki.geloefogo.com/images/f/fe/Casa_Blackfyre_de_Porto_Real.png' },
   ],
 
   cities: [
