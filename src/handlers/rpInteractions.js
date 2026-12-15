@@ -12,7 +12,8 @@ const {
 } = require('discord.js');
 const { requireRoleManager } = require('../utils/permissions');
 const { sendEphemeral } = require('../utils/interactionReply');
-const { getRpHouseById } = require('../services/rpHouses');
+const { getRpHouseById, listPlayableHouses } = require('../services/rpHouses');
+const { buildVacancyBoardPages, setVacancyBoardPage } = require('../services/rpVacancyBoard');
 const { getGuildRpConfig, hasSheetApproverPermission } = require('../services/rpConfigService');
 const {
   getActiveSheetByUser,
@@ -565,12 +566,29 @@ async function handleAdminButton(interaction, action, targetUserId, archiveFlag)
   }
 }
 
+async function handlePetitionPageButton(interaction, rawPage) {
+  const guildId = interaction.guildId;
+  const playableHouses = await listPlayableHouses(guildId);
+  const pages = buildVacancyBoardPages(playableHouses, { buttonPage: Number(rawPage) || 0 });
+  const targetPage = pages[pages.length - 1];
+  if (!targetPage) return;
+  setVacancyBoardPage(guildId, targetPage.safePage);
+  await interaction.editReply({
+    embeds: [targetPage.embed],
+    components: targetPage.components,
+  });
+}
+
 async function handleRpButton(interaction) {
   const parts = interaction.customId.split(':');
   const [, scope, action, arg1, arg2] = parts;
 
   if (scope === 'pet' && action === 'pick') {
     await handlePetitionPickButton(interaction, arg1);
+    return;
+  }
+  if (scope === 'pet' && action === 'page') {
+    await handlePetitionPageButton(interaction, arg1);
     return;
   }
   if (scope === 'wiz') {

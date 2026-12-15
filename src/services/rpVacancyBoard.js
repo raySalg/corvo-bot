@@ -5,7 +5,19 @@ const { withKeyLock } = require('./rpMutex');
 const { getRegionLabel } = require('../constants/rpRules');
 
 const MAX_PAGE_CHARS = 3500;
-const MAX_BUTTONS_PER_PAGE = 20;
+const HOUSES_PER_CAROUSEL_PAGE = 5;
+const boardPageByGuild = new Map();
+
+function setVacancyBoardPage(guildId, page) {
+  if (!guildId) return 0;
+  const clean = Math.max(0, Math.floor(Number(page) || 0));
+  boardPageByGuild.set(String(guildId), clean);
+  return clean;
+}
+
+function getVacancyBoardPage(guildId) {
+  return boardPageByGuild.get(String(guildId || '')) || 0;
+}
 
 function formatMemberMentions(items = [], limit = 15, formatter = null) {
   if (!Array.isArray(items) || items.length === 0) return 'Nenhum';
@@ -55,30 +67,72 @@ function formatHouseBlock(house) {
   ].join('\n');
 }
 
-function buildHouseButtonRows(houses = []) {
+function buildHouseButtonRows(houses = [], buttonPage = 0) {
   const selectable = houses.filter((h) => !h.requiresApproval);
-  const rows = [];
-  for (let i = 0; i < selectable.length && rows.length < 5; i += 5) {
-    const slice = selectable.slice(i, i + 5);
-    const row = new ActionRowBuilder();
-    for (const house of slice) {
-      const maxSlots = Number(house.maxSlots) || 0;
-      const occupied = Number(house.occupiedCount) || 0;
-      const indicator = getHouseStatusIndicator(house);
-      const counter = maxSlots > 0 ? `${occupied}/${maxSlots}` : `${occupied}`;
-      const label = `${indicator.dot} ${house.name} (${counter})`.slice(0, 80);
+  const totalPages = Math.max(1, Math.ceil(selectable.length / HOUSES_PER_CAROUSEL_PAGE));
+  const safePage = ((Math.floor(Number(buttonPage) || 0) % totalPages) + totalPages) % totalPages;
+  const startIndex = safePage * HOUSES_PER_CAROUSEL_PAGE;
+  const slice = selectable.slice(startIndex, startIndex + HOUSES_PER_CAROUSEL_PAGE);
 
-      row.addComponents(
+  if (slice.length === 0) {
+    return { rows: [], safePage: 0, totalPages: 1, totalSelectable: 0, startNumber: 0, endNumber: 0 };
+  }
+
+  const houseRow = new ActionRowBuilder();
+  for (const house of slice) {
+    const maxSlots = Number(house.maxSlots) || 0;
+    const occupied = Number(house.occupiedCount) || 0;
+    const indicator = getHouseStatusIndicator(house);
+    const counter = maxSlots > 0 ? `${occupied}/${maxSlots}` : `${occupied}`;
+    const label = `${indicator.dot} ${house.name} (${counter})`.slice(0, 80);
+
+    houseRow.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`rp:pet:pick:${house.id}`)
+        .setLabel(label)
+        .setStyle(indicator.isFull ? ButtonStyle.Secondary : ButtonStyle.Success)
+        .setDisabled(indicator.isFull),
+    );
+  }
+
+  const rows = [houseRow];
+  if (totalPages > 1) {
+    const prevPage = (safePage - 1 + totalPages) % totalPages;
+    const nextPage = (safePage + 1) % totalPages;
+    const navRow = new ActionRowBuilder();
+
+    if (totalPages > 2) {
+      navRow.addComponents(
         new ButtonBuilder()
-          .setCustomId(`rp:pet:pick:${house.id}`)
-          .setLabel(label)
-          .setStyle(indicator.isFull ? ButtonStyle.Secondary : ButtonStyle.Success)
-          .setDisabled(indicator.isFull),
+          .setCustomId(`rp:pet:page:${prevPage}:prev`)
+          .setLabel('◀ Anterior')
+          .setStyle(ButtonStyle.Secondary),
       );
     }
-    rows.push(row);
+
+    navRow.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`rp:pet:page:${nextPage}:next`)
+        .setLabel('Mais')
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId('rp:pet:page-info')
+        .setLabel(`${safePage + 1}/${totalPages}`)
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(true),
+    );
+
+    rows.push(navRow);
   }
-  return rows;
+
+  return {
+    rows,
+    safePage,
+    totalPages,
+    totalSelectable: selectable.length,
+    startNumber: startIndex + 1,
+    endNumber: startIndex + slice.length,
+  };
 }
 
 function computeVacancySummary(playableHouses = []) {
@@ -111,7 +165,7 @@ function computeVacancySummary(playableHouses = []) {
   };
 }
 
-function buildVacancyBoardPages(playableHouses = []) {
+function buildVacancyBoardPages(playableHouses = [], { buttonPage = 0 } = {}) {
   const onlyPlayable = playableHouses.filter((h) => h.playable);
   const summary = computeVacancySummary(onlyPlayable);
 
@@ -124,45 +178,46 @@ function buildVacancyBoardPages(playableHouses = []) {
       )
       .setFooter({ text: 'Parte 1 de 1 • Atualizado automaticamente' })
       .setTimestamp();
-    return [{ embed: emptyEmbed, components: [] }];
+    return [{ embed: emptyEmbed, components: [], safePage: 0, totalButtonPages: 1 }];
   }
 
   const rawPages = [];
-  let currentHouses = [];
-  let currentButtonCount = 0;
   let currentBlocks = [];
   let currentLength = 0;
 
   for (const house of onlyPlayable) {
     const block = formatHouseBlock(house);
     const addition = block.length + 2;
-    const needsButton = !house.requiresApproval;
-    const hitLimit =
-      (needsButton && currentButtonCount >= MAX_BUTTONS_PER_PAGE) ||
-      (currentBlocks.length > 0 && currentLength + addition > MAX_PAGE_CHARS);
+    const hitLimit = currentBlocks.length > 0 && currentLength + addition > MAX_PAGE_CHARS;
 
     if (hitLimit) {
-      rawPages.push({ houses: currentHouses, text: currentBlocks.join('\n\n') });
-      currentHouses = [house];
-      currentButtonCount = needsButton ? 1 : 0;
+      rawPages.push({ text: currentBlocks.join('\n\n') });
       currentBlocks = [block];
       currentLength = block.length;
     } else {
-      currentHouses.push(house);
-      if (needsButton) currentButtonCount += 1;
       currentBlocks.push(block);
       currentLength += addition;
     }
   }
   if (currentBlocks.length > 0) {
-    rawPages.push({ houses: currentHouses, text: currentBlocks.join('\n\n') });
+    rawPages.push({ text: currentBlocks.join('\n\n') });
   }
+
+  const carousel = buildHouseButtonRows(onlyPlayable, buttonPage);
 
   return rawPages.map((page, idx) => {
     const isFirst = idx === 0;
+    const isLast = idx === rawPages.length - 1;
+    const navHint = carousel.totalPages > 1 ? ' (use **Mais** para ver outras casas)' : '';
     const intro = isFirst
-      ? `**${summary.header}**\n🟢 Lorde soberano livre • 🟡 Vaga livre (Lorde preenchido) • 🔴 Sem vaga\nClique no botão com o nome da Casa desejada para reservar sua vaga e abrir seu tópico privado de ficha.\n\n`
+      ? `**${summary.header}**\n🟢 Lorde soberano livre • 🟡 Vaga livre (Lorde preenchido) • 🔴 Sem vaga\nClique no botão com o nome da Casa desejada para reservar sua vaga e abrir seu tópico privado de ficha${navHint}.\n\n`
       : '';
+    const footerParts = [`Parte ${idx + 1} de ${rawPages.length}`];
+    if (isLast && carousel.totalPages > 1) {
+      footerParts.push(`Botões: ${carousel.startNumber}–${carousel.endNumber} de ${carousel.totalSelectable}`);
+    }
+    footerParts.push('Atualizado automaticamente');
+
     const embed = new EmbedBuilder()
       .setColor(0xb8860b)
       .setTitle(
@@ -171,12 +226,14 @@ function buildVacancyBoardPages(playableHouses = []) {
           : `Petições e Vagas — Parte ${idx + 1}`,
       )
       .setDescription(`${intro}${page.text}`.slice(0, 4096))
-      .setFooter({ text: `Parte ${idx + 1} de ${rawPages.length} • Atualizado automaticamente` })
+      .setFooter({ text: footerParts.join(' • ') })
       .setTimestamp();
 
     return {
       embed,
-      components: buildHouseButtonRows(page.houses),
+      components: isLast ? carousel.rows : [],
+      safePage: carousel.safePage,
+      totalButtonPages: carousel.totalPages,
     };
   });
 }
@@ -200,7 +257,13 @@ async function refreshVacancyBoard(client, guildId) {
     }
 
     const playableHouses = await listPlayableHouses(guildId);
-    const pages = buildVacancyBoardPages(playableHouses);
+    const pages = buildVacancyBoardPages(playableHouses, {
+      buttonPage: getVacancyBoardPage(guildId),
+    });
+    const lastPage = pages[pages.length - 1];
+    if (lastPage) {
+      setVacancyBoardPage(guildId, lastPage.safePage);
+    }
     const existingIds = Array.isArray(config.vacanciesMessageIds) ? [...config.vacanciesMessageIds] : [];
     const nextIds = [];
 
@@ -247,6 +310,9 @@ async function refreshVacancyBoard(client, guildId) {
 }
 
 module.exports = {
+  HOUSES_PER_CAROUSEL_PAGE,
+  setVacancyBoardPage,
+  getVacancyBoardPage,
   buildVacancyBoardPages,
   buildVacancyBoardEmbeds,
   computeVacancySummary,

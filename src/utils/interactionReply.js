@@ -12,6 +12,7 @@ const MODAL_TRIGGER_PREFIXES = [
 ];
 
 const UPDATE_IN_PLACE_PREFIXES = [
+  'rp:pet:page',
   'rp:wiz:attr-set',
   'rp:wiz:skills-set',
   'rp:wiz:blessing-set',
