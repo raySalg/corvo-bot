@@ -1271,11 +1271,12 @@ function serializeDoc(doc) {
   const computedOccupied = activeMembers.length + pendingMembers.length;
   const occupiedCount = typeof doc.occupiedCount === 'number' ? Math.max(doc.occupiedCount, computedOccupied) : computedOccupied;
   const maxSlots = typeof doc.maxSlots === 'number' && doc.maxSlots > 0 ? doc.maxSlots : parseMaxSlots(undefined, doc.slots);
+  const activeLordName = activeMembers.find((m) => Boolean(m?.isLord) && m.characterName)?.characterName || '';
   return {
     id: String(doc._id ?? doc.id),
     guildId: doc.guildId,
     name: doc.name,
-    lord: doc.lord || '',
+    lord: doc.lord || activeLordName,
     motto: doc.motto || '',
     crestUrl: doc.crestUrl || '',
     regionId: doc.regionId,
@@ -1572,13 +1573,22 @@ async function setHouseMemberLordFlag({ guildId, houseId, userId, isLord }) {
       if (wantLord && hasLordOccupied(serialized, { excludeUserId: userId })) {
         throw Object.assign(new Error('A vaga de **Lorde Soberano** desta casa já está ocupada.'), { status: 409 });
       }
+      const prevActive = serialized.activeMembers.find((m) => m.userId === userId);
       const nextActive = serialized.activeMembers.map((m) =>
         m.userId === userId ? { ...m, isLord: wantLord } : m,
       );
       const nextPending = serialized.pendingMembers.map((m) =>
         m.userId === userId ? { ...m, isLord: wantLord } : m,
       );
-      list[idx] = { ...list[idx], activeMembers: nextActive, pendingMembers: nextPending };
+      let nextLord = list[idx].lord || '';
+      if (prevActive) {
+        if (wantLord && prevActive.characterName) {
+          nextLord = prevActive.characterName;
+        } else if (!wantLord && prevActive.characterName && nextLord === prevActive.characterName) {
+          nextLord = '';
+        }
+      }
+      list[idx] = { ...list[idx], lord: nextLord, activeMembers: nextActive, pendingMembers: nextPending };
       persistFallbackStore();
       return serializeDoc(list[idx]);
     }
@@ -1589,16 +1599,71 @@ async function setHouseMemberLordFlag({ guildId, houseId, userId, isLord }) {
     if (wantLord && hasLordOccupied(serialized, { excludeUserId: userId })) {
       throw Object.assign(new Error('A vaga de **Lorde Soberano** desta casa já está ocupada.'), { status: 409 });
     }
+    const prevActive = (doc.activeMembers || []).find((m) => m.userId === userId);
     const nextActive = (doc.activeMembers || []).map((m) =>
       m.userId === userId ? { ...m, isLord: wantLord } : m,
     );
     const nextPending = (doc.pendingMembers || []).map((m) =>
       m.userId === userId ? { ...m, isLord: wantLord } : m,
     );
-    const updated = await RpHouse.updateById(houseId, guildId, {
+    const patch = {
       activeMembers: nextActive,
       pendingMembers: nextPending,
-    });
+    };
+    if (prevActive) {
+      if (wantLord && prevActive.characterName) {
+        patch.lord = prevActive.characterName;
+      } else if (!wantLord && prevActive.characterName && doc.lord === prevActive.characterName) {
+        patch.lord = '';
+      }
+    }
+    const updated = await RpHouse.updateById(houseId, guildId, patch);
+    return serializeDoc(updated);
+  });
+}
+
+async function updateHouseMemberName({ guildId, houseId, userId, characterName = '' }) {
+  const cleanName = String(characterName || '').trim().slice(0, 80);
+  return withKeyLock(`house:${guildId}:${houseId}`, async () => {
+    if (!isDatabaseReady()) {
+      const list = getMemoryGuildList(guildId);
+      const idx = list.findIndex((h) => String(h.id) === String(houseId));
+      if (idx === -1) return null;
+      const house = list[idx];
+      const serialized = serializeDoc(house);
+      const activeMember = serialized.activeMembers.find((m) => m.userId === userId);
+      const nextActive = serialized.activeMembers.map((m) =>
+        m.userId === userId ? { ...m, characterName: cleanName } : m,
+      );
+      const nextPending = serialized.pendingMembers.map((m) =>
+        m.userId === userId ? { ...m, characterName: cleanName } : m,
+      );
+      const nextLord =
+        activeMember?.isLord && (cleanName || house.lord === activeMember.characterName)
+          ? cleanName
+          : house.lord || '';
+      list[idx] = { ...house, lord: nextLord, activeMembers: nextActive, pendingMembers: nextPending };
+      persistFallbackStore();
+      return serializeDoc(list[idx]);
+    }
+
+    const doc = await RpHouse.findById(houseId, guildId);
+    if (!doc) return null;
+    const activeMember = (doc.activeMembers || []).find((m) => m.userId === userId);
+    const nextActive = (doc.activeMembers || []).map((m) =>
+      m.userId === userId ? { ...m, characterName: cleanName } : m,
+    );
+    const nextPending = (doc.pendingMembers || []).map((m) =>
+      m.userId === userId ? { ...m, characterName: cleanName } : m,
+    );
+    const patch = {
+      activeMembers: nextActive,
+      pendingMembers: nextPending,
+    };
+    if (activeMember?.isLord && (cleanName || doc.lord === activeMember.characterName)) {
+      patch.lord = cleanName;
+    }
+    const updated = await RpHouse.updateById(houseId, guildId, patch);
     return serializeDoc(updated);
   });
 }
@@ -1687,8 +1752,10 @@ async function confirmHouseMember({ guildId, houseId, userId, sheetId, character
         },
       ];
       const occupiedCount = nextActive.length + nextPending.length;
+      const nextLord = resolvedIsLord && characterName ? String(characterName).trim().slice(0, 80) : house.lord || '';
       list[idx] = {
         ...house,
+        lord: nextLord,
         pendingMembers: nextPending,
         activeMembers: nextActive,
         occupiedCount,
@@ -1718,13 +1785,17 @@ async function confirmHouseMember({ guildId, houseId, userId, sheetId, character
     ];
     const occupiedCount = nextActive.length + nextPending.length;
     const effectiveMax = doc.maxSlots > 0 ? doc.maxSlots : parseMaxSlots(undefined, doc.slots);
-    const updated = await RpHouse.updateById(houseId, guildId, {
+    const patch = {
       pendingMembers: nextPending,
       activeMembers: nextActive,
       occupiedCount,
       maxSlots: effectiveMax,
       slots: formatSlotsLabel(occupiedCount, effectiveMax, doc.slots),
-    });
+    };
+    if (resolvedIsLord && characterName) {
+      patch.lord = String(characterName).trim().slice(0, 80);
+    }
+    const updated = await RpHouse.updateById(houseId, guildId, patch);
     return serializeDoc(updated);
   });
 }
@@ -1752,8 +1823,10 @@ async function releaseHouseSlot({ guildId, houseId, userId, characterName = '', 
         });
       }
       const occupiedCount = nextActive.length + nextPending.length;
+      const shouldClearLord = Boolean(existing?.isLord && existing.characterName && house.lord === existing.characterName);
       list[idx] = {
         ...house,
+        lord: shouldClearLord ? '' : house.lord || '',
         pendingMembers: nextPending,
         activeMembers: nextActive,
         pastReservations: nextPast.slice(0, 50),
@@ -1785,14 +1858,18 @@ async function releaseHouseSlot({ guildId, houseId, userId, characterName = '', 
     }
     const occupiedCount = nextActive.length + nextPending.length;
     const effectiveMax = doc.maxSlots > 0 ? doc.maxSlots : parseMaxSlots(undefined, doc.slots);
-    const updated = await RpHouse.updateById(houseId, guildId, {
+    const patch = {
       pendingMembers: nextPending,
       activeMembers: nextActive,
       pastReservations: nextPast,
       occupiedCount,
       maxSlots: effectiveMax,
       slots: formatSlotsLabel(occupiedCount, effectiveMax, doc.slots),
-    });
+    };
+    if (existing?.isLord && existing.characterName && doc.lord === existing.characterName) {
+      patch.lord = '';
+    }
+    const updated = await RpHouse.updateById(houseId, guildId, patch);
     return serializeDoc(updated);
   });
 }
@@ -1878,6 +1955,7 @@ module.exports = {
   hasLordOccupied,
   getHouseLordMember,
   setHouseMemberLordFlag,
+  updateHouseMemberName,
   formatSlotsLabel,
   createRpHouse,
   updateRpHouse,

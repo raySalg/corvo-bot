@@ -15,6 +15,7 @@ const {
 } = require('../services/rpConfigService');
 const { listPlayableHouses, getRpHouseById, setRpHouseRole } = require('../services/rpHouses');
 const { refreshVacancyBoard } = require('../services/rpVacancyBoard');
+const { refreshBlessingsBoard } = require('../services/rpBlessingsBoard');
 const { getActiveSheetByUser, closePlayerSheet } = require('../services/rpSheetService');
 const {
   STATUS_LABELS,
@@ -316,6 +317,7 @@ module.exports = {
         nextSlots[spec.id] = slots;
       }
       await saveGuildRpConfig(guild.id, { blessingSlots: nextSlots });
+      void refreshBlessingsBoard(interaction.client, guild.id).catch(() => {});
       const label = slots < 0 ? 'Ilimitadas' : slots === 0 ? 'Fechada (0 vagas)' : `${slots} vaga(s)`;
       await sendEphemeral(
         interaction,
@@ -331,6 +333,9 @@ module.exports = {
       ]);
       const board = config.vacanciesChannelId
         ? await refreshVacancyBoard(interaction.client, guild.id)
+        : { updated: false, pages: 0 };
+      const blessingsBoard = config.blessingsBoardChannelId
+        ? await refreshBlessingsBoard(interaction.client, guild.id)
         : { updated: false, pages: 0 };
 
       const housesLines =
@@ -348,6 +353,7 @@ module.exports = {
         '### Configuração Atual — Sistema de Fichas',
         `• **chat-peticao:** ${config.vacanciesChannelId ? `<#${config.vacanciesChannelId}>` : 'Não definido'}`,
         `• **chat_registro:** ${config.registrationChannelId ? `<#${config.registrationChannelId}>` : 'Não definido'}`,
+        `• **Vagas de Bênçãos:** ${config.blessingsBoardChannelId ? `<#${config.blessingsBoardChannelId}> (${blessingsBoard.updated ? 'atualizado' : blessingsBoard.reason || 'erro'})` : 'Não configurado (use `/vagas-bencaos`)'}`,
         `• **Cargo Aprovador:** ${config.approverRoleId ? `<@&${config.approverRoleId}>` : 'Não definido'}`,
         `• **Cargo Aguardando:** ${config.awaitingSheetRoleId ? `<@&${config.awaitingSheetRoleId}>` : 'Não definido'}`,
         `• **Cargo Ativo:** ${config.activeCharacterRoleId ? `<@&${config.activeCharacterRoleId}>` : 'Não definido'}`,

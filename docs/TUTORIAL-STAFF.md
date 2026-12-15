@@ -112,6 +112,7 @@ flowchart TD
    - O contador (exemplo: `2/4`) mostra em qual página ele está.
 2. **Vaga reservada.** O número de vagas muda na hora, no Discord e no site.
 3. **Tópico privado.** O bot cria um tópico só para ele no `chat_registro`. Nesse tópico aparece um painel com botões:
+   - **Nome** → o jogador informa o nome do personagem (esse nome aparece na página da Casa e em **Lorde Atual** caso ele seja o Lorde Soberano).
    - **Atributos** → o jogador dá uma classificação para cada um dos 5 atributos: *Excelente, Ótimo, Bom, Mediano e Péssimo*. Cada classificação só pode ser usada **uma vez**.
    - **Habilidades** → o jogador escolhe **5 habilidades**. Não pode escolher habilidades do atributo marcado como *Péssimo*.
    - **Bênção Inicial** → o jogador escolhe **1 bênção** entre as 5 categorias (Mãe, Sete, Magia, Conhecimento e Valíria). Bênçãos lotadas aparecem como *(Lotada)*.
@@ -170,6 +171,7 @@ Quando o bot marcar o seu cargo dentro de um tópico:
 | `/configurar-fichas sistema` | Define canais, cargo aprovador e prazos. | Admin |
 | `/configurar-fichas cargo-casa` | Liga uma Casa a um cargo do Discord. | Admin |
 | `/configurar-fichas vaga-bencao` | Define quantas pessoas podem ter uma bênção (`-1` = sem limite, `0` = fechada). | Admin |
+| `/vagas-bencaos` | Publica e mantém atualizado o quadro de vagas de bênçãos em uma postagem (fórum), tópico ou chat. | Admin |
 | `/configurar-fichas status` | Mostra a configuração e atualiza o quadro de vagas. | Admin |
 | `/configurar-fichas resetar` | Apaga o vínculo de um jogador. Pede confirmação. | Admin |
 | `/configurar-fichas encerrar` | Arquiva um personagem (por morte em RP ou aposentadoria) e libera a vaga. | Admin |

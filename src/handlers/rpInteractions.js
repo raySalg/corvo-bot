@@ -20,6 +20,7 @@ const {
   getSheetById,
   listPendingQueue,
   getBlessingOccupancyMap,
+  isNameEditable,
   isSecretsEditable,
   buildSheetSummaryEmbed,
   openPetition,
@@ -27,6 +28,7 @@ const {
   saveAttributesModalStep,
   saveSkillsForAttribute,
   saveBlessingStep,
+  saveNameStep,
   saveSecretsStep,
   toggleSovereignChoice,
   submitSheetForReview,
@@ -281,6 +283,34 @@ function buildAttributesModal(sheet) {
   return modal;
 }
 
+function buildNameModal(sheet) {
+  const nameInput = new TextInputBuilder()
+    .setCustomId('name')
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder('Ex.: Daemon Targaryen, Eddard Stark...')
+    .setRequired(false)
+    .setMaxLength(80);
+
+  if (sheet.identity?.name) {
+    nameInput.setValue(String(sheet.identity.name).slice(0, 80));
+  }
+
+  return new ModalBuilder()
+    .setCustomId(`rp:wiz:name-modal:${sheet.id}`)
+    .setTitle('Nome do Personagem')
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        'Informe o nome completo do seu personagem. Ele será exibido na página da Casa e em campos como **Lorde Atual** caso você assuma a liderança.',
+      ),
+    )
+    .addLabelComponents(
+      new LabelBuilder()
+        .setLabel('Nome do personagem')
+        .setDescription('Pode ser editado enquanto a ficha não for aprovada.')
+        .setTextInputComponent(nameInput),
+    );
+}
+
 function buildSecretsModal(sheet) {
   const secretsInput = new TextInputBuilder()
     .setCustomId('secrets')
@@ -331,7 +361,7 @@ function buildRejectModal(sheetId) {
 async function resolveRpModalInteraction({ customId, guildId, userId, interaction }) {
   const [, scope, action, arg1] = String(customId || '').split(':');
 
-  if (scope === 'wiz' && (action === 'attr-modal-btn' || action === 'secrets')) {
+  if (scope === 'wiz' && (action === 'name' || action === 'attr-modal-btn' || action === 'secrets')) {
     const sheet = await getSheetById(guildId, arg1);
     if (!sheet) {
       return { type: 'ephemeral', payload: '### Erro\nFicha não encontrada.' };
@@ -341,6 +371,15 @@ async function resolveRpModalInteraction({ customId, guildId, userId, interactio
         type: 'ephemeral',
         payload: '### Acesso negado\nApenas o dono da ficha pode editar este cadastro.',
       };
+    }
+    if (action === 'name') {
+      if (!isNameEditable(sheet)) {
+        return {
+          type: 'ephemeral',
+          payload: '### Ficha travada\nO nome do personagem não pode mais ser alterado após a aprovação da ficha.',
+        };
+      }
+      return { type: 'modal', modal: buildNameModal(sheet) };
     }
     if (action === 'secrets') {
       if (!isSecretsEditable(sheet)) {
@@ -467,6 +506,18 @@ async function handleWizardButton(interaction, action, sheetId) {
   if (action === 'blessing') {
     const payload = await buildBlessingEditorPayload(guildId, sheet);
     await sendEphemeral(interaction, payload);
+    return;
+  }
+
+  if (action === 'name') {
+    if (!isNameEditable(sheet)) {
+      await sendEphemeral(
+        interaction,
+        '### Ficha travada\nO nome do personagem não pode mais ser alterado após a aprovação da ficha.',
+      );
+      return;
+    }
+    await interaction.showModal(buildNameModal(sheet));
     return;
   }
 
@@ -737,6 +788,24 @@ async function handleRpModalSubmit(interaction) {
   const [, scope, action, arg1] = parts;
   const guildId = interaction.guildId;
   const guild = interaction.guild || (await interaction.client.guilds.fetch(guildId));
+
+  if (scope === 'wiz' && action === 'name-modal') {
+    const characterName = interaction.fields.getTextInputValue('name');
+    const updated = await saveNameStep({
+      client: interaction.client,
+      guild,
+      userId: interaction.user.id,
+      sheetId: arg1,
+      characterName,
+    });
+    await sendEphemeral(
+      interaction,
+      updated.identity?.name
+        ? `### Nome salvo!\nPersonagem definido como **${updated.identity.name}**.`
+        : '### Nome limpo!\nO nome do personagem foi removido da ficha.',
+    );
+    return;
+  }
 
   if (scope === 'wiz' && action === 'secrets-modal') {
     const secretsText = interaction.fields.getTextInputValue('secrets');

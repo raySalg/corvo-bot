@@ -6,6 +6,7 @@ const INTERACTION_FOLLOWUP_MS = 15 * 60 * 1000;
 const MODAL_COMMANDS = new Set(['embed']);
 
 const MODAL_TRIGGER_PREFIXES = [
+  'rp:wiz:name',
   'rp:wiz:attr-modal-btn',
   'rp:wiz:secrets',
   'rp:triage:reject',
@@ -25,6 +26,7 @@ const EPHEMERAL_DEFER_COMMANDS = new Set([
   'definir-ticket',
   'setup-servidor',
   'configurar-fichas',
+  'vagas-bencaos',
   'gerenciar-ficha',
   'reparar-sistema',
   'fila-pendente',

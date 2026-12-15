@@ -16,6 +16,7 @@ const {
   hasAvailableSlot,
   hasLordOccupied,
   setHouseMemberLordFlag,
+  updateHouseMemberName,
   reserveHouseSlot,
   confirmHouseMember,
   releaseHouseSlot,
@@ -27,6 +28,7 @@ const {
   writeAuditLog,
 } = require('./rpConfigService');
 const { refreshVacancyBoard } = require('./rpVacancyBoard');
+const { refreshBlessingsBoard } = require('./rpBlessingsBoard');
 const { withKeyLock } = require('./rpMutex');
 const {
   SHEET_STATUSES,
@@ -375,12 +377,12 @@ function buildWizardMessagePayload(sheet, house) {
   if (isDraftLike) {
     lines.push(
       '',
-      'Classifique seus **Atributos** (1 classificação por atributo), escolha **5 Habilidades** (exceto do atributo Péssimo), selecione sua **Bênção Inicial**, registre seus **Segredos** (editáveis até a aprovação) e clique em **Enviar Ficha**.',
+      'Informe o **Nome** do personagem, classifique seus **Atributos** (1 classificação por atributo), escolha **5 Habilidades** (exceto do atributo Péssimo), selecione sua **Bênção Inicial**, registre seus **Segredos** (editáveis até a aprovação) e clique em **Enviar Ficha**.',
     );
   } else if (sheet.status === SHEET_STATUSES.EM_ANALISE) {
     lines.push(
       '',
-      'Ficha concluída e aguardando avaliação neste tópico privado (`/aprovado` ou `/reprovado`). Você ainda pode editar **Segredos** antes da aprovação.',
+      'Ficha concluída e aguardando avaliação neste tópico privado (`/aprovado` ou `/reprovado`). Você ainda pode editar **Nome** e **Segredos** antes da aprovação.',
     );
   } else if (sheet.status === SHEET_STATUSES.ATIVA) {
     lines.push(
@@ -398,6 +400,10 @@ function buildWizardMessagePayload(sheet, house) {
           ? 0x2e8b57
           : 0xb8860b;
 
+  const characterNameDisplay = sheet.identity?.name?.trim()
+    ? sheet.identity.name.trim().slice(0, 80)
+    : '_Não definido (opcional)_';
+
   const secretsDisplay = sheet.secrets?.trim()
     ? sheet.secrets.trim().slice(0, 1024)
     : '_Nenhum segredo informado (opcional)_';
@@ -407,6 +413,10 @@ function buildWizardMessagePayload(sheet, house) {
     .setTitle(`Ficha de Registro — ${house?.name || sheet.houseName}`)
     .setDescription(lines.join('\n'))
     .addFields(
+      {
+        name: 'Nome do Personagem',
+        value: characterNameDisplay,
+      },
       {
         name: `Atributos ${evalResult.steps.attributes ? '(5/5 OK)' : '(Pendente)'}`,
         value: formatAttributesMultiline(sheet.attributes).slice(0, 1024),
@@ -433,7 +443,14 @@ function buildWizardMessagePayload(sheet, house) {
     })
     .setTimestamp();
 
+  const canEditName = isStepEditable(sheet, 'identity') || sheet.status === SHEET_STATUSES.EM_ANALISE;
+
   const row1 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`rp:wiz:name:${sheet.id}`)
+      .setLabel('Nome')
+      .setStyle(sheet.identity?.name?.trim() ? ButtonStyle.Success : ButtonStyle.Secondary)
+      .setDisabled(!canEditName),
     new ButtonBuilder()
       .setCustomId(`rp:wiz:attr:${sheet.id}`)
       .setLabel('Atributos')
@@ -485,6 +502,7 @@ function buildSheetSummaryEmbed(sheet, house, { includeStoryPreview = true, incl
     .setDescription(
       [
         `**Jogador:** <@${sheet.userId}> (\`${sheet.userId}\`)`,
+        sheet.identity?.name?.trim() ? `**Nome:** ${sheet.identity.name.trim()}` : null,
         `**Casa:** ${house?.name || sheet.houseName}`,
         sheet.wantsSovereign ? '**Posto:** 👑 Lorde Soberano' : null,
         `**Status:** ${STATUS_LABELS[sheet.status] || sheet.status}`,
@@ -925,6 +943,7 @@ async function saveBlessingStep({ client, guild, userId, sheetId, blessingId }) 
     if (!blessingId || blessingId === '__clear__') {
       const updated = await updateSheetRecord(guildId, sheet.id, { blessings: [] });
       await refreshWizardMessage(client, guildId, updated);
+      void refreshBlessingsBoard(client, guildId).catch(() => {});
       return updated;
     }
 
@@ -954,8 +973,44 @@ async function saveBlessingStep({ client, guild, userId, sheetId, blessingId }) 
 
     const updated = await updateSheetRecord(guildId, sheet.id, { blessings: [spec.id] });
     await refreshWizardMessage(client, guildId, updated);
+    void refreshBlessingsBoard(client, guildId).catch(() => {});
     return updated;
   });
+}
+
+function isNameEditable(sheet) {
+  if (!sheet) return false;
+  return isStepEditable(sheet, 'identity') || sheet.status === SHEET_STATUSES.EM_ANALISE;
+}
+
+async function saveNameStep({ client, guild, userId, sheetId, characterName }) {
+  const guildId = String(guild.id);
+  const sheet = await getSheetById(guildId, sheetId);
+  if (!sheet || sheet.userId !== userId) {
+    throw Object.assign(new Error('Você só pode editar o nome da sua própria ficha.'), { status: 403 });
+  }
+  if (!isNameEditable(sheet)) {
+    throw Object.assign(
+      new Error('O nome do personagem não pode mais ser alterado após a aprovação da ficha.'),
+      { status: 400 },
+    );
+  }
+
+  const cleanName = String(characterName || '').trim().slice(0, 80);
+  const updated = await updateSheetRecord(guildId, sheet.id, {
+    identity: { ...sheet.identity, name: cleanName },
+  });
+  await updateHouseMemberName({
+    guildId,
+    houseId: updated.houseId,
+    userId: updated.userId,
+    characterName: cleanName,
+  }).catch(() => {});
+  await refreshWizardMessage(client, guildId, updated);
+  if (updated.status === SHEET_STATUSES.ATIVA) {
+    await refreshVacancyBoard(client, guildId).catch(() => {});
+  }
+  return updated;
 }
 
 async function saveSecretsStep({ client, guild, userId, sheetId, secretsText }) {
@@ -1265,6 +1320,7 @@ async function rejectSheet({ client, guild, actorId, sheetId, reason = '', close
   }
 
   await refreshVacancyBoard(client, guildId).catch(() => {});
+  void refreshBlessingsBoard(client, guildId).catch(() => {});
   await writeAuditLog(client, guildId, {
     actorId,
     targetUserId: updated.userId,
@@ -1334,6 +1390,7 @@ async function resetPlayerSheet({ client, guild, actorId, targetUserId, archiveT
   }
 
   await refreshVacancyBoard(client, guildId).catch(() => {});
+  void refreshBlessingsBoard(client, guildId).catch(() => {});
   await writeAuditLog(client, guildId, {
     actorId,
     targetUserId,
@@ -1406,6 +1463,7 @@ async function resetAllGuildSheets({ client, guild, actorId }) {
 
     const reconciledHouses = await reconcileHouseCounters(guildId, []);
     await refreshVacancyBoard(client, guildId).catch(() => {});
+    void refreshBlessingsBoard(client, guildId).catch(() => {});
     await writeAuditLog(client, guildId, {
       actorId,
       action: 'GLOBAL_RESET_SHEETS',
@@ -1471,6 +1529,7 @@ async function closePlayerSheet({ client, guild, actorId, targetUserId, reason }
   }
 
   await refreshVacancyBoard(client, guildId).catch(() => {});
+  void refreshBlessingsBoard(client, guildId).catch(() => {});
   await writeAuditLog(client, guildId, {
     actorId,
     targetUserId,
@@ -1518,6 +1577,7 @@ async function expireSheetByTtl({ client, guild, sheet }) {
   }
 
   await refreshVacancyBoard(client, guildId).catch(() => {});
+  void refreshBlessingsBoard(client, guildId).catch(() => {});
   await writeAuditLog(client, guildId, {
     actorId: 'system',
     targetUserId: updated.userId,
@@ -1540,6 +1600,12 @@ async function repairGuildRpSystem(client, guild) {
   const boardResult = await refreshVacancyBoard(client, guildId);
   if (!boardResult.updated && boardResult.reason) {
     warnings.push(boardResult.reason);
+  }
+  if (config.blessingsBoardChannelId) {
+    const blessingsBoardResult = await refreshBlessingsBoard(client, guildId);
+    if (!blessingsBoardResult.updated && blessingsBoardResult.reason) {
+      warnings.push(blessingsBoardResult.reason);
+    }
   }
 
   let syncedRoles = 0;
@@ -1666,6 +1732,7 @@ async function handleGuildMemberLeave(client, member) {
       await setThreadLockState(guild, sheet.threadId, true, true, 'Jogador saiu do servidor');
     }
     await refreshVacancyBoard(client, guild.id).catch(() => {});
+    void refreshBlessingsBoard(client, guild.id).catch(() => {});
   }
 }
 
@@ -2087,6 +2154,7 @@ async function adminSetBlessing({ client, guild, actorId, targetUserId, blessing
 
   const updated = await updateSheetRecord(guildId, sheet.id, { blessings: nextBlessings });
   await refreshWizardMessage(client, guildId, updated);
+  void refreshBlessingsBoard(client, guildId).catch(() => {});
   await writeAuditLog(client, guildId, {
     actorId,
     targetUserId,
@@ -2164,6 +2232,7 @@ module.exports = {
   listExpirableSheets,
   listPlayersInAnalysis,
   getBlessingOccupancyMap,
+  isNameEditable,
   isSecretsEditable,
   updateSheetRecord,
   buildWizardMessagePayload,
@@ -2175,6 +2244,7 @@ module.exports = {
   saveAttributesModalStep,
   saveSkillsForAttribute,
   saveBlessingStep,
+  saveNameStep,
   saveSecretsStep,
   toggleSovereignChoice,
   submitSheetForReview,

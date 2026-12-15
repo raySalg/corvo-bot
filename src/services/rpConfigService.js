@@ -53,6 +53,8 @@ function defaultConfig(guildId) {
     storyMaxChars: 16000,
     titleRoles: {},
     blessingSlots: {},
+    blessingsBoardChannelId: '',
+    blessingsBoardMessageIds: [],
   };
 }
 
@@ -89,6 +91,8 @@ function normalizeConfig(doc, guildId) {
     storyMaxChars: Number(doc.storyMaxChars) || 16000,
     titleRoles: normalizeTitleRoles(doc.titleRoles),
     blessingSlots: normalizeBlessingSlots(doc.blessingSlots),
+    blessingsBoardChannelId: doc.blessingsBoardChannelId || '',
+    blessingsBoardMessageIds: Array.isArray(doc.blessingsBoardMessageIds) ? doc.blessingsBoardMessageIds : [],
   };
 }
 

@@ -42,6 +42,7 @@ const {
 } = require('../services/rpHouses');
 const { getRpSettings, getPublicRpSettings, saveRpSettings } = require('../services/rpSettings');
 const { refreshVacancyBoard } = require('../services/rpVacancyBoard');
+const { refreshBlessingsBoard } = require('../services/rpBlessingsBoard');
 const { getGuildRpConfig, saveGuildRpConfig, normalizeTitleRoles } = require('../services/rpConfigService');
 const {
   listGuildSheets,
@@ -1035,6 +1036,7 @@ function createDiscordMirrorRouter(client) {
       const blessingSlots = normalizeBlessingSlots(raw);
       const config = await saveGuildRpConfig(guild.id, { blessingSlots });
       const occupancy = await getBlessingOccupancyMap(guild.id);
+      void refreshBlessingsBoard(client, guild.id).catch(() => {});
       res.json({ guildId: guild.id, blessingSlots: config.blessingSlots, occupancy });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao salvar vagas das bênçãos.' });

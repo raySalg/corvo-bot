@@ -63,6 +63,7 @@ module.exports = {
             .setDescription('O que liberar para edição (padrão: Tudo)')
             .addChoices(
               { name: 'Tudo', value: 'all' },
+              { name: 'Nome', value: 'identity' },
               { name: 'Atributos', value: 'attributes' },
               { name: 'Habilidades', value: 'skills' },
               { name: 'Bênção Inicial', value: 'blessing' },
