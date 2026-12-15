@@ -36,7 +36,7 @@ module.exports = {
         .addChannelOption((opt) =>
           opt
             .setName('chat_registro')
-            .setDescription('Canal ou fórum onde o jogador abre o tópico público da ficha e aprovadores são marcados')
+            .setDescription('Canal ou fórum onde o bot abre os tópicos públicos das fichas e marca aprovadores')
             .addChannelTypes(ChannelType.GuildText, ChannelType.GuildForum),
         )
         .addRoleOption((opt) =>
@@ -312,7 +312,7 @@ module.exports = {
         content: [
           '### Confirmação Dupla — Resetar Cadastro',
           `• **Jogador:** <@${targetUser.id}>`,
-          `• **Personagem:** ${sheet.identity?.name || 'Sem nome'} (${sheet.houseName})`,
+          `• **Casa:** ${sheet.houseName}`,
           `• **Status atual:** ${STATUS_LABELS[sheet.status] || sheet.status}`,
           `• **Histórico na Casa:** ${historyLabel}`,
           '',
@@ -335,7 +335,7 @@ module.exports = {
       });
       await sendEphemeral(
         interaction,
-        `### Personagem encerrado (${reason})\n**${updated.identity?.name || 'Personagem'}** foi arquivado na **${updated.houseName}** e a vaga de <@${targetUser.id}> foi liberada.`,
+        `### Cadastro encerrado (${reason})\nO vínculo de <@${targetUser.id}> na **${updated.houseName}** foi arquivado e a vaga foi liberada.`,
       );
     }
   },

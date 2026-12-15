@@ -331,13 +331,6 @@ function buildWizardMessagePayload(sheet, house) {
     sheet.status === SHEET_STATUSES.RASCUNHO ||
     sheet.status === SHEET_STATUSES.AJUSTES_SOLICITADOS;
 
-  const idParts = [
-    `**${sheet.identity?.name || 'Sem nome'}**${sheet.identity?.epithet ? `, "${sheet.identity.epithet}"` : ''}`,
-    sheet.identity?.age ? `Idade: ${sheet.identity.age}` : null,
-    sheet.identity?.region ? `Região: ${sheet.identity.region}` : null,
-    sheet.identity?.religion ? `Religião: ${sheet.identity.religion}` : null,
-  ].filter(Boolean);
-
   const lines = [
     `**Jogador:** <@${sheet.userId}> (\`${sheet.userId}\`)`,
     `**Casa:** ${house?.name || sheet.houseName}`,
@@ -356,7 +349,7 @@ function buildWizardMessagePayload(sheet, house) {
   if (isDraftLike) {
     lines.push(
       '',
-      'Preencha seus **Atributos** (1 classificação por atributo conforme o sistema), escolha **5 Habilidades** (exceto do atributo Péssimo), escreva a história/detalhes do personagem neste tópico e clique em **Enviar Ficha**.',
+      'Classifique seus **Atributos** (1 classificação por atributo conforme o sistema), escolha **5 Habilidades** (exceto do atributo Péssimo), escreva a ficha neste tópico e clique em **Enviar Ficha**.',
     );
   } else if (sheet.status === SHEET_STATUSES.EM_ANALISE) {
     lines.push('', 'Ficha enviada para avaliação. Um aprovador usará `/aprovado` ou `/reprovado` neste tópico.');
@@ -375,13 +368,9 @@ function buildWizardMessagePayload(sheet, house) {
 
   const embed = new EmbedBuilder()
     .setColor(color)
-    .setTitle(`Ficha de Personagem — ${sheet.identity?.name || 'Novo Personagem'}`)
+    .setTitle(`Ficha de Registro — ${house?.name || sheet.houseName}`)
     .setDescription(lines.join('\n'))
     .addFields(
-      {
-        name: `Identidade ${evalResult.steps.identity ? '(OK)' : '(Pendente)'}`,
-        value: idParts.join(' • ').slice(0, 1024),
-      },
       {
         name: `Atributos ${evalResult.steps.attributes ? '(5/5 OK)' : '(Pendente)'}`,
         value: formatAttributesMultiline(sheet.attributes).slice(0, 1024),
@@ -405,11 +394,6 @@ function buildWizardMessagePayload(sheet, house) {
     .setTimestamp();
 
   const row1 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`rp:wiz:id:${sheet.id}`)
-      .setLabel('Identidade')
-      .setStyle(evalResult.steps.identity ? ButtonStyle.Success : ButtonStyle.Secondary)
-      .setDisabled(!isStepEditable(sheet, 'identity')),
     new ButtonBuilder()
       .setCustomId(`rp:wiz:attr:${sheet.id}`)
       .setLabel('Atributos')
@@ -439,15 +423,9 @@ function buildWizardMessagePayload(sheet, house) {
 }
 
 function buildSheetSummaryEmbed(sheet, house, { includeStoryPreview = true } = {}) {
-  const idParts = [
-    sheet.identity?.age ? `Idade: **${sheet.identity.age}**` : null,
-    sheet.identity?.region ? `Região: **${sheet.identity.region}**` : null,
-    sheet.identity?.religion ? `Religião: **${sheet.identity.religion}**` : null,
-  ].filter(Boolean);
-
   const embed = new EmbedBuilder()
     .setColor(sheet.status === SHEET_STATUSES.ATIVA ? 0x2e8b57 : 0x5865f2)
-    .setTitle(`${sheet.identity?.name || 'Personagem sem nome'}${sheet.identity?.epithet ? `, "${sheet.identity.epithet}"` : ''}`)
+    .setTitle(`Ficha — ${house?.name || sheet.houseName}`)
     .setDescription(
       [
         `**Jogador:** <@${sheet.userId}> (\`${sheet.userId}\`)`,
@@ -460,7 +438,6 @@ function buildSheetSummaryEmbed(sheet, house, { includeStoryPreview = true } = {
         .join('\n'),
     )
     .addFields(
-      ...(idParts.length > 0 ? [{ name: 'Identidade', value: idParts.join(' • ').slice(0, 1024) }] : []),
       {
         name: 'Atributos',
         value: formatAttributesMultiline(sheet.attributes).slice(0, 1024),
@@ -500,16 +477,21 @@ async function createPublicSheetThread(guild, config, sheet, house) {
   const parent = await guild.channels.fetch(parentId).catch(() => null);
   if (!parent?.threads?.create) return null;
 
-  const safeName = `ficha-${(sheet.identity?.name || 'personagem')
+  const member =
+    guild.members.cache.get(sheet.userId) ||
+    (await guild.members.fetch(sheet.userId).catch(() => null));
+  const rawLabel = member?.displayName || member?.user?.username || String(sheet.userId);
+  const slug = String(rawLabel)
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/^-|-$/g, '')
-    .slice(0, 50) || 'rp'}`;
+    .slice(0, 40);
+  const safeName = `ficha-${slug || String(sheet.userId).slice(0, 20)}`;
 
   const payload = buildWizardMessagePayload(sheet, house);
-  const welcomeText = `<@${sheet.userId}> Use os botões abaixo para classificar seus atributos, definir suas 5 habilidades e enviar sua ficha para aprovação.`;
+  const welcomeText = `<@${sheet.userId}> Seu tópico público de ficha na **${house?.name || sheet.houseName}** foi aberto! Use os botões abaixo para classificar seus atributos, definir suas 5 habilidades e enviar sua ficha para aprovação.`;
 
   let thread;
   let controlMsg = null;
@@ -527,7 +509,12 @@ async function createPublicSheetThread(guild, config, sheet, house) {
       type: ChannelType.PublicThread,
       reason: `Tópico público de ficha RP para ${sheet.userId}`,
     });
+    await thread.members.add(sheet.userId).catch(() => {});
     controlMsg = await thread.send({ content: welcomeText, ...payload });
+  }
+
+  if (parent.type === ChannelType.GuildForum || parent.type === ChannelType.GuildMedia) {
+    await thread.members.add(sheet.userId).catch(() => {});
   }
 
   if (controlMsg) {
@@ -611,7 +598,7 @@ async function attachPlayerPublicThread(client, thread) {
       sheetId: updated.id,
       houseId: updated.houseId,
       action: 'PUBLIC_THREAD_ATTACHED',
-      summary: `Jogador abriu o tópico público <#${thread.id}> para a ficha **${updated.identity?.name || 'Sem nome'}**.`,
+      summary: `<@${ownerId}> abriu o tópico público <#${thread.id}> para a ficha na **${updated.houseName}**.`,
     });
 
     return { sheet: updated, thread, alreadyAttached: false };
@@ -647,7 +634,7 @@ async function notifyApproversInRegistrationChannel(client, guild, config, sheet
   const allowedMentions = config.approverRoleId ? { roles: [config.approverRoleId] } : { parse: [] };
 
   const embed = buildSheetSummaryEmbed(sheet, house, { includeStoryPreview: false });
-  embed.setTitle(`Nova Ficha para Avaliação — ${sheet.identity?.name || 'Personagem'}`);
+  embed.setTitle(`Nova Ficha para Avaliação — ${house?.name || sheet.houseName}`);
   embed.setColor(0xd99b26);
   embed.setFooter({ text: 'Use /aprovado ou /reprovado dentro do tópico público da ficha.' });
 
@@ -702,15 +689,9 @@ async function notifyApproversInRegistrationChannel(client, guild, config, sheet
   }
 }
 
-async function openPetition({ client, guild, userId, houseId, identityInput = {}, characterName = '' }) {
+async function openPetition({ client, guild, userId, houseId }) {
   const guildId = String(guild.id);
-  const idCheck = validateIdentity({
-    ...identityInput,
-    name: identityInput?.name ?? characterName,
-  });
-  if (!idCheck.valid) {
-    throw Object.assign(new Error(idCheck.errors.join('\n')), { status: 400 });
-  }
+  const emptyIdentity = { name: '', age: null, region: '', religion: '', epithet: '' };
 
   return withKeyLock(`user:${guildId}:${userId}`, async () => {
     const existing = await getActiveSheetByUser(guildId, userId);
@@ -740,7 +721,7 @@ async function openPetition({ client, guild, userId, houseId, identityInput = {}
       houseId: house.id,
       userId,
       sheetId: preId,
-      characterName: idCheck.data.name,
+      characterName: '',
       expiresAt,
     });
 
@@ -755,7 +736,7 @@ async function openPetition({ client, guild, userId, houseId, identityInput = {}
         status: SHEET_STATUSES.RASCUNHO,
         isImported: false,
         reservationExpiresAt: expiresAt,
-        identity: idCheck.data,
+        identity: emptyIdentity,
         attributes: {},
         skills: [],
         blessings: [],
@@ -766,11 +747,24 @@ async function openPetition({ client, guild, userId, houseId, identityInput = {}
         guildId,
         houseId: house.id,
         userId,
-        characterName: idCheck.data.name,
+        characterName: '',
         reason: 'rollback',
         archiveToPast: false,
       }).catch(() => {});
       throw error;
+    }
+
+    let thread = null;
+    let threadError = '';
+    try {
+      const created = await createPublicSheetThread(guild, config, sheet, house);
+      if (created) {
+        thread = created.thread;
+        sheet = created.sheet;
+      }
+    } catch (error) {
+      threadError = error?.message || 'Sem permissão para criar tópico público no canal de registro.';
+      console.error('[Corvo] Falha ao criar tópico público de ficha:', threadError);
     }
 
     if (config.awaitingSheetRoleId) {
@@ -786,13 +780,14 @@ async function openPetition({ client, guild, userId, houseId, identityInput = {}
       sheetId: sheet.id,
       houseId: house.id,
       action: 'PETITION_OPENED',
-      summary: `Vaga reservada para **${idCheck.data.name}** na **${house.name}** (aguardando jogador abrir tópico público).`,
+      summary: `Vaga reservada para <@${userId}> na **${house.name}**${thread ? ` (tópico <#${thread.id}>)` : ''}.`,
     });
 
     return {
       sheet,
       house,
-      thread: null,
+      thread,
+      threadError,
       registrationChannelId: config.registrationChannelId || '',
     };
   });
@@ -1066,7 +1061,7 @@ async function submitSheetForReview({ client, guild, userId, sheetId }) {
     sheetId: updated.id,
     houseId: updated.houseId,
     action: 'SHEET_SUBMITTED',
-    summary: `Ficha **${updated.identity.name}** (\`${protocol}\`) enviada para avaliação.`,
+    summary: `Ficha de <@${userId}> na **${updated.houseName}** (\`${protocol}\`) enviada para avaliação.`,
   });
 
   return updated;
@@ -1132,7 +1127,7 @@ async function approveSheet({ client, guild, actorId, sheetId, lockThread = true
     sheetId: updated.id,
     houseId: updated.houseId,
     action: 'SHEET_APPROVED',
-    summary: `Ficha **${updated.identity.name}** (${updated.houseName} • \`${protocol}\`) aprovada por <@${actorId}>.`,
+    summary: `Ficha de <@${updated.userId}> (${updated.houseName} • \`${protocol}\`) aprovada por <@${actorId}>.`,
   });
 
   return {
@@ -1197,7 +1192,7 @@ async function rejectSheet({ client, guild, actorId, sheetId, reason = '', close
     sheetId: updated.id,
     houseId: updated.houseId,
     action: 'SHEET_REJECTED',
-    summary: `Ficha de **${updated.identity?.name || 'Sem nome'}** na **${updated.houseName}** reprovada: ${cleanReason.slice(0, 300)}`,
+    summary: `Ficha de <@${updated.userId}> na **${updated.houseName}** reprovada: ${cleanReason.slice(0, 300)}`,
   });
 
   return { sheet: updated, house, reason: cleanReason };
@@ -1261,7 +1256,7 @@ async function resetPlayerSheet({ client, guild, actorId, targetUserId, archiveT
     sheetId: updated.id,
     houseId: updated.houseId,
     action: 'ADMIN_RESET',
-    summary: `Cadastro de **${updated.identity?.name || 'Sem nome'}** na **${updated.houseName}** resetado.`,
+    summary: `Cadastro de <@${targetUserId}> na **${updated.houseName}** resetado.`,
   });
 
   return updated;
@@ -1305,7 +1300,7 @@ async function closePlayerSheet({ client, guild, actorId, targetUserId, reason }
     const thread = await resolveThread(guild, updated.threadId);
     if (thread) {
       await thread
-        .send(`**${updated.identity?.name}** foi arquivado (${validReason}) por <@${actorId}>. A vaga na **${updated.houseName}** foi liberada.`)
+        .send(`Cadastro de <@${targetUserId}> arquivado (${validReason}) por <@${actorId}>. A vaga na **${updated.houseName}** foi liberada.`)
         .catch(() => {});
     }
     await setThreadLockState(guild, updated.threadId, true, true, `Encerramento de personagem (${validReason})`);
@@ -1318,7 +1313,7 @@ async function closePlayerSheet({ client, guild, actorId, targetUserId, reason }
     sheetId: updated.id,
     houseId: updated.houseId,
     action: validReason === 'morte' ? 'CHARACTER_DEATH' : 'CHARACTER_RETIRED',
-    summary: `**${updated.identity?.name}** arquivado (${validReason}).`,
+    summary: `Cadastro de <@${targetUserId}> arquivado (${validReason}).`,
   });
 
   return updated;
@@ -1365,7 +1360,7 @@ async function expireSheetByTtl({ client, guild, sheet }) {
     sheetId: updated.id,
     houseId: updated.houseId,
     action: 'TTL_EXPIRED',
-    summary: `Reserva de **${updated.identity?.name || 'Sem nome'}** na **${updated.houseName}** expirou por TTL.`,
+    summary: `Reserva de <@${updated.userId}> na **${updated.houseName}** expirou por TTL.`,
   });
 
   return updated;
@@ -1406,13 +1401,11 @@ async function repairGuildRpSystem(client, guild) {
         syncedRoles += 1;
       }
 
-      if (sheet.threadId) {
-        const existingThread = await resolveThread(guild, sheet.threadId);
-        if (!existingThread) {
-          const recreated = await createPublicSheetThread(guild, config, sheet, house);
-          if (recreated) {
-            recreatedThreads += 1;
-          }
+      const existingThread = await resolveThread(guild, sheet.threadId);
+      if (!existingThread) {
+        const recreated = await createPublicSheetThread(guild, config, sheet, house).catch(() => null);
+        if (recreated) {
+          recreatedThreads += 1;
         }
       }
     }
@@ -1569,7 +1562,7 @@ async function listPlayersInAnalysis(client, guild) {
         avatarUrl: profile.avatarUrl,
         sheetId: sheet.id,
         protocol: sheet.protocol || '',
-        characterName: sheet.identity?.name || 'Sem nome',
+        characterName: sheet.identity?.name || '',
         houseId: sheet.houseId,
         houseName: sheet.houseName || 'Sem casa',
         status: sheet.status,
@@ -1589,7 +1582,6 @@ async function listPlayersInAnalysis(client, guild) {
           ? new Date(sheet.reservationExpiresAt).toISOString()
           : null,
         progress: {
-          identity: evalResult.steps.identity,
           attributes: evalResult.steps.attributes,
           skillsCount: sheet.skills.length,
           skillsRequired: REQUIRED_SKILLS_COUNT,

@@ -23,16 +23,8 @@ function formatHouseBlock(house) {
   const statusText = isFull ? 'Lotado' : 'Disponível';
   const counter = maxSlots > 0 ? `${occupied}/${maxSlots}` : `${occupied}/∞`;
 
-  const activeText = formatMemberMentions(
-    house.activeMembers,
-    15,
-    (m) => `<@${m.userId}>${m.characterName ? ` (${m.characterName})` : ''}`,
-  );
-  const pendingText = formatMemberMentions(
-    house.pendingMembers,
-    10,
-    (m) => `<@${m.userId}>${m.characterName ? ` (${m.characterName})` : ''}`,
-  );
+  const activeText = formatMemberMentions(house.activeMembers, 15, (m) => `<@${m.userId}>`);
+  const pendingText = formatMemberMentions(house.pendingMembers, 10, (m) => `<@${m.userId}>`);
 
   return [
     `### ${house.name} — ${statusText} (\`${counter}\`)`,
@@ -143,7 +135,7 @@ function buildVacancyBoardPages(playableHouses = []) {
   return rawPages.map((page, idx) => {
     const isFirst = idx === 0;
     const intro = isFirst
-      ? `**${summary.header}**\nClique no botão com o nome da Casa desejada para reservar sua vaga e depois abra seu tópico público de ficha no canal de registro.\n\n`
+      ? `**${summary.header}**\nClique no botão com o nome da Casa desejada para reservar sua vaga e abrir seu tópico público de ficha automaticamente.\n\n`
       : '';
     const embed = new EmbedBuilder()
       .setColor(0xb8860b)

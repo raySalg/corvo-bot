@@ -78,7 +78,7 @@ module.exports = {
         [
           `Parabéns <@${updated.userId}>! Sua ficha foi **aprovada** por <@${interaction.user.id}>.`,
           '',
-          `• **Personagem:** ${updated.identity?.name || 'Sem nome'}`,
+          `• **Jogador:** <@${updated.userId}>`,
           `• **Casa:** ${house?.name || updated.houseName}`,
           `• **Cargo da Casa:** ${roleStatus}`,
           updated.protocol ? `• **Protocolo:** \`${updated.protocol}\`` : null,

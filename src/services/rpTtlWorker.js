@@ -19,7 +19,7 @@ function build24hDmMessage(guild, config, sheet) {
 
   const lines = [
     `### Lembrete de Ficha — ${guild.name}`,
-    `Já se passaram **24 horas** desde que você reservou sua vaga na **${sheet.houseName}** (${sheet.identity?.name || 'Sem nome'}) e sua ficha ainda não foi concluída/enviada.`,
+    `<@${sheet.userId}>, já se passaram **24 horas** desde que você reservou sua vaga na **${sheet.houseName}** e sua ficha ainda não foi concluída/enviada.`,
   ];
 
   if (sheet.threadId) {

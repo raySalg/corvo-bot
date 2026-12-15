@@ -6,8 +6,6 @@ const INTERACTION_FOLLOWUP_MS = 15 * 60 * 1000;
 const MODAL_COMMANDS = new Set(['embed']);
 
 const MODAL_TRIGGER_PREFIXES = [
-  'rp:pet:pick',
-  'rp:wiz:id',
   'rp:wiz:attr-modal-btn',
   'rp:triage:reject',
 ];

@@ -2404,19 +2404,19 @@ function openPlayableHouseDetail(houseId) {
     ? `<ul class="house-roster-list">${activeMembers
         .map(
           (m) =>
-            `<li><strong>${escapeHtml(m.characterName || 'Personagem')}</strong>${m.title ? ` — ${escapeHtml(m.title)}` : ''}</li>`,
+            `<li><strong>${escapeHtml(m.characterName || (m.userId ? `Jogador (${m.userId})` : 'Integrante'))}</strong>${m.title ? ` — ${escapeHtml(m.title)}` : ''}</li>`,
         )
         .join('')}</ul>`
     : '<p>Nenhum integrante ativo registrado ainda.</p>';
   const pendingHtml = pendingMembers.length
-    ? `<p><strong>Em cadastro:</strong> ${pendingMembers.map((m) => escapeHtml(m.characterName || 'Reserva')).join(', ')}</p>`
+    ? `<p><strong>Em cadastro:</strong> ${pendingMembers.map((m) => escapeHtml(m.characterName || (m.userId ? `ID ${m.userId}` : 'Reserva'))).join(', ')}</p>`
     : '';
   const memorialHtml = pastReservations.length
     ? `<ul class="house-roster-list">${pastReservations
         .slice(0, 15)
         .map(
           (m) =>
-            `<li><strong>${escapeHtml(m.characterName || 'Antigo membro')}</strong>${m.reason ? ` (${escapeHtml(m.reason)})` : ''}</li>`,
+            `<li><strong>${escapeHtml(m.characterName || (m.userId ? `ID ${m.userId}` : 'Antigo membro'))}</strong>${m.reason ? ` (${escapeHtml(m.reason)})` : ''}</li>`,
         )
         .join('')}</ul>`
     : '<p>Nenhum registro no memorial desta casa.</p>';
@@ -2752,7 +2752,7 @@ function renderGestaoPlayers() {
                   ID: <code>${escapeHtml(p.userId)}</code>
                 </button>
                 <span><strong>Casa:</strong> ${escapeHtml(p.houseName)}</span>
-                <span><strong>Personagem:</strong> ${escapeHtml(p.characterName)}</span>
+                ${p.characterName ? `<span><strong>Personagem:</strong> ${escapeHtml(p.characterName)}</span>` : ''}
               </div>
               <div class="gestao-player-submeta">
                 <span><strong>Reserva em:</strong> ${escapeHtml(formatDateTimeBr(p.createdAt))}</span>

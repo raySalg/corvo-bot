@@ -10,7 +10,7 @@ const {
 } = require('discord.js');
 const { requireRoleManager } = require('../utils/permissions');
 const { sendEphemeral } = require('../utils/interactionReply');
-const { getRpHouseById, hasAvailableSlot } = require('../services/rpHouses');
+const { getRpHouseById } = require('../services/rpHouses');
 const { getGuildRpConfig, hasSheetApproverPermission } = require('../services/rpConfigService');
 const {
   getActiveSheetByUser,
@@ -18,7 +18,6 @@ const {
   listPendingQueue,
   buildSheetSummaryEmbed,
   openPetition,
-  saveIdentityStep,
   saveSingleAttributeGrade,
   saveAttributesModalStep,
   saveSkillsForAttribute,
@@ -184,7 +183,7 @@ async function buildQueuePanelPayload(guildId) {
   }
 
   const options = queue.slice(0, 25).map((sheet) => ({
-    label: `${sheet.identity?.name || 'Sem nome'} — ${sheet.houseName}`.slice(0, 100),
+    label: `Jogador ${sheet.userId} — ${sheet.houseName}`.slice(0, 100),
     value: sheet.id,
     description: `${STATUS_LABELS[sheet.status] || sheet.status}${sheet.protocol ? ` • ${sheet.protocol}` : ''}`.slice(0, 100),
   }));
@@ -207,149 +206,6 @@ async function buildQueuePanelPayload(guildId) {
       new ActionRowBuilder().addComponents(refreshBtn),
     ],
   };
-}
-
-async function buildPetitionPickResponse({ guildId, userId, houseId }) {
-  const [existing, house] = await Promise.all([
-    getActiveSheetByUser(guildId, userId),
-    getRpHouseById(guildId, houseId),
-  ]);
-
-  if (existing) {
-    const components = existing.threadId
-      ? [
-          new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-              .setStyle(ButtonStyle.Link)
-              .setLabel('Abrir meu tópico de ficha')
-              .setURL(`https://discord.com/channels/${guildId}/${existing.threadId}`),
-          ),
-        ]
-      : [];
-    return {
-      type: 'ephemeral',
-      payload: {
-        content: `### Cadastro já existente\nVocê já possui **${existing.identity?.name || 'um cadastro'}** na **${existing.houseName}** (${STATUS_LABELS[existing.status] || existing.status}).`,
-        components,
-      },
-    };
-  }
-
-  if (!house || !house.playable || !hasAvailableSlot(house)) {
-    return {
-      type: 'ephemeral',
-      payload:
-        '### Casa indisponível\nEsta casa não está mais disponível ou já teve todas as vagas preenchidas.',
-    };
-  }
-
-  const modal = new ModalBuilder()
-    .setCustomId(`rp:pet:modal:new:${house.id}`)
-    .setTitle(`Petição — ${house.name}`.slice(0, 45));
-
-  modal.addComponents(
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder()
-        .setCustomId('name')
-        .setLabel('Nome completo do personagem')
-        .setStyle(TextInputStyle.Short)
-        .setPlaceholder('Ex.: Daemon Plumm')
-        .setRequired(true)
-        .setMinLength(2)
-        .setMaxLength(80),
-    ),
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder()
-        .setCustomId('age')
-        .setLabel('Idade (opcional)')
-        .setStyle(TextInputStyle.Short)
-        .setPlaceholder('Ex.: 24')
-        .setRequired(false)
-        .setMaxLength(3),
-    ),
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder()
-        .setCustomId('region')
-        .setLabel('Região de origem (opcional)')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(false)
-        .setMaxLength(80),
-    ),
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder()
-        .setCustomId('religion')
-        .setLabel('Religião (opcional)')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(false)
-        .setMaxLength(80),
-    ),
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder()
-        .setCustomId('epithet')
-        .setLabel('Alcunha / Epíteto (opcional)')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(false)
-        .setMaxLength(80),
-    ),
-  );
-
-  return { type: 'modal', modal };
-}
-
-function buildIdentityModal(sheet) {
-  const modal = new ModalBuilder()
-    .setCustomId(`rp:wiz:id-modal:${sheet.id}`)
-    .setTitle('Identidade do Personagem');
-
-  modal.addComponents(
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder()
-        .setCustomId('name')
-        .setLabel('Nome completo do personagem')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-        .setMaxLength(80)
-        .setValue(sheet.identity?.name || ''),
-    ),
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder()
-        .setCustomId('age')
-        .setLabel('Idade (opcional)')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(false)
-        .setMaxLength(3)
-        .setValue(sheet.identity?.age ? String(sheet.identity.age) : ''),
-    ),
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder()
-        .setCustomId('region')
-        .setLabel('Região de origem (opcional)')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(false)
-        .setMaxLength(80)
-        .setValue(sheet.identity?.region || ''),
-    ),
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder()
-        .setCustomId('religion')
-        .setLabel('Religião (opcional)')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(false)
-        .setMaxLength(80)
-        .setValue(sheet.identity?.religion || ''),
-    ),
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder()
-        .setCustomId('epithet')
-        .setLabel('Alcunha / Epíteto (opcional)')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(false)
-        .setMaxLength(80)
-        .setValue(sheet.identity?.epithet || ''),
-    ),
-  );
-
-  return modal;
 }
 
 function buildAttributesModal(sheet) {
@@ -397,11 +253,7 @@ function buildRejectModal(sheetId) {
 async function resolveRpModalInteraction({ customId, guildId, userId, interaction }) {
   const [, scope, action, arg1] = String(customId || '').split(':');
 
-  if (scope === 'pet' && action === 'pick') {
-    return buildPetitionPickResponse({ guildId, userId, houseId: arg1 });
-  }
-
-  if (scope === 'wiz' && (action === 'id' || action === 'attr-modal-btn')) {
+  if (scope === 'wiz' && action === 'attr-modal-btn') {
     const sheet = await getSheetById(guildId, arg1);
     if (!sheet) {
       return { type: 'ephemeral', payload: '### Erro\nFicha não encontrada.' };
@@ -414,7 +266,7 @@ async function resolveRpModalInteraction({ customId, guildId, userId, interactio
     }
     return {
       type: 'modal',
-      modal: action === 'id' ? buildIdentityModal(sheet) : buildAttributesModal(sheet),
+      modal: buildAttributesModal(sheet),
     };
   }
 
@@ -434,16 +286,66 @@ async function resolveRpModalInteraction({ customId, guildId, userId, interactio
 }
 
 async function handlePetitionPickButton(interaction, houseId) {
-  const result = await buildPetitionPickResponse({
-    guildId: interaction.guildId,
-    userId: interaction.user.id,
+  const guildId = interaction.guildId;
+  const userId = interaction.user.id;
+  const guild = interaction.guild || (await interaction.client.guilds.fetch(guildId));
+
+  const existing = await getActiveSheetByUser(guildId, userId);
+  if (existing) {
+    const components = existing.threadId
+      ? [
+          new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setStyle(ButtonStyle.Link)
+              .setLabel('Abrir meu tópico de ficha')
+              .setURL(`https://discord.com/channels/${guildId}/${existing.threadId}`),
+          ),
+        ]
+      : [];
+    await sendEphemeral(interaction, {
+      content: `### Cadastro já existente\n<@${userId}>, você já possui um vínculo ativo na **${existing.houseName}** (${STATUS_LABELS[existing.status] || existing.status}).`,
+      components,
+    });
+    return;
+  }
+
+  const { house, thread, threadError, registrationChannelId } = await openPetition({
+    client: interaction.client,
+    guild,
+    userId,
     houseId,
   });
-  if (result.type === 'modal') {
-    await interaction.showModal(result.modal);
-  } else {
-    await sendEphemeral(interaction, result.payload);
-  }
+
+  const components = thread
+    ? [
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setStyle(ButtonStyle.Link)
+            .setLabel('Abrir tópico público da ficha')
+            .setURL(`https://discord.com/channels/${guildId}/${thread.id}`),
+        ),
+      ]
+    : registrationChannelId
+      ? [
+          new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setStyle(ButtonStyle.Link)
+              .setLabel('Ir para canal de registro')
+              .setURL(`https://discord.com/channels/${guildId}/${registrationChannelId}`),
+          ),
+        ]
+      : [];
+
+  const threadNote = thread
+    ? `Seu **tópico público** foi aberto em <#${thread.id}> com o painel de atributos e habilidades.\n\n*Caso a ficha não seja concluída em 24 horas, você receberá um aviso no privado.*`
+    : threadError
+      ? `Vaga reservada, mas não foi possível abrir o tópico público automaticamente (${threadError}).`
+      : 'Vaga reservada, mas `chat_registro` ainda não foi configurado em `/configurar-fichas sistema`.';
+
+  await sendEphemeral(interaction, {
+    content: `### Vaga preenchida em ${house.name}!\n<@${userId}>, sua vaga foi reservada.\n${threadNote}`,
+    components,
+  });
 }
 
 async function handleWizardButton(interaction, action, sheetId) {
@@ -457,11 +359,6 @@ async function handleWizardButton(interaction, action, sheetId) {
   }
   if (sheet.userId !== userId) {
     await sendEphemeral(interaction, '### Acesso negado\nApenas o dono da ficha pode editar este cadastro.');
-    return;
-  }
-
-  if (action === 'id') {
-    await interaction.showModal(buildIdentityModal(sheet));
     return;
   }
 
@@ -523,7 +420,7 @@ async function handleTriageButton(interaction, action, sheetId) {
     });
     await sendEphemeral(
       interaction,
-      `### Ficha aprovada!\n**${sheet.identity?.name || 'Personagem'}** (<@${sheet.userId}>) agora está ativo na **${sheet.houseName}**.`,
+      `### Ficha aprovada!\n<@${sheet.userId}> agora está ativo na **${sheet.houseName}**.`,
     );
     return;
   }
@@ -553,7 +450,7 @@ async function handleAdminButton(interaction, action, targetUserId, archiveFlag)
     });
     await sendEphemeral(
       interaction,
-      `### Cadastro resetado\nO vínculo de <@${targetUserId}> (**${updated.identity?.name || 'Sem nome'}** — **${updated.houseName}**) foi encerrado e a vaga foi liberada.`,
+      `### Cadastro resetado\nO vínculo de <@${targetUserId}> na **${updated.houseName}** foi encerrado e a vaga foi liberada.`,
     );
   }
 }
@@ -683,67 +580,9 @@ async function handleRpSelectMenu(interaction) {
 
 async function handleRpModalSubmit(interaction) {
   const parts = interaction.customId.split(':');
-  const [, scope, action, arg1, arg2] = parts;
+  const [, scope, action, arg1] = parts;
   const guildId = interaction.guildId;
   const guild = interaction.guild || (await interaction.client.guilds.fetch(guildId));
-
-  if (scope === 'pet' && action === 'modal') {
-    const houseId = arg2;
-    const rawAge = interaction.fields.getTextInputValue('age')?.trim() || '';
-    const { sheet, house, registrationChannelId } = await openPetition({
-      client: interaction.client,
-      guild,
-      userId: interaction.user.id,
-      houseId,
-      identityInput: {
-        name: interaction.fields.getTextInputValue('name'),
-        age: rawAge ? Number(rawAge) : null,
-        region: interaction.fields.getTextInputValue('region'),
-        religion: interaction.fields.getTextInputValue('religion'),
-        epithet: interaction.fields.getTextInputValue('epithet'),
-      },
-    });
-
-    const components = registrationChannelId
-      ? [
-          new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-              .setStyle(ButtonStyle.Link)
-              .setLabel('Ir para canal de registro')
-              .setURL(`https://discord.com/channels/${guildId}/${registrationChannelId}`),
-          ),
-        ]
-      : [];
-
-    const threadNote = registrationChannelId
-      ? `Agora abra um **tópico público** em <#${registrationChannelId}> para iniciar sua ficha. Assim que você criar o tópico, o painel interativo de atributos e habilidades aparecerá automaticamente lá.\n\n*Caso a ficha não seja concluída em 24 horas, você receberá um aviso no privado.*`
-      : 'Vaga reservada! Peça a um admin para definir `chat_registro` em `/configurar-fichas sistema` e abra lá um **tópico público** para iniciar sua ficha.';
-
-    await sendEphemeral(interaction, {
-      content: `### Vaga preenchida em ${house.name}!\n**Personagem:** ${sheet.identity.name}\n${threadNote}`,
-      components,
-    });
-    return;
-  }
-
-  if (scope === 'wiz' && action === 'id-modal') {
-    const rawAge = interaction.fields.getTextInputValue('age')?.trim() || '';
-    const updated = await saveIdentityStep({
-      client: interaction.client,
-      guild,
-      userId: interaction.user.id,
-      sheetId: arg1,
-      identityInput: {
-        name: interaction.fields.getTextInputValue('name'),
-        age: rawAge ? Number(rawAge) : null,
-        region: interaction.fields.getTextInputValue('region'),
-        religion: interaction.fields.getTextInputValue('religion'),
-        epithet: interaction.fields.getTextInputValue('epithet'),
-      },
-    });
-    await sendEphemeral(interaction, `### Identidade salva!\n**${updated.identity.name}** atualizado na sua ficha.`);
-    return;
-  }
 
   if (scope === 'wiz' && action === 'attr-modal') {
     const attributesInput = {};

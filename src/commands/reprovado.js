@@ -74,7 +74,7 @@ module.exports = {
       .setTitle('Ficha Reprovada')
       .setDescription(
         [
-          `A ficha de <@${updated.userId}> (**${updated.identity?.name || 'Sem nome'}**) na **${updated.houseName}** foi **reprovada** por <@${interaction.user.id}>.`,
+          `A ficha de <@${updated.userId}> na **${updated.houseName}** foi **reprovada** por <@${interaction.user.id}>.`,
           '',
           `**Motivo:** ${finalReason}`,
           '',
