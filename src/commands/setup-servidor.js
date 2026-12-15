@@ -18,8 +18,8 @@ module.exports = {
     .addChannelOption((opt) =>
       opt
         .setName('chat_registro')
-        .setDescription('Canal ou fórum de tópicos públicos de fichas e marcação de aprovadores (#chat-registro)')
-        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildForum),
+        .setDescription('Canal de texto onde o bot cria os tópicos privados das fichas (#chat-registro)')
+        .addChannelTypes(ChannelType.GuildText),
     )
     .addRoleOption((opt) =>
       opt.setName('cargo_aprovador').setDescription('Cargo responsável por aprovar/reprovar fichas'),

@@ -20,6 +20,7 @@ function fromRow(row) {
     storyMinChars: Number(row.story_min_chars ?? 150),
     storyMaxChars: Number(row.story_max_chars ?? 16000),
     titleRoles: row.title_roles && typeof row.title_roles === 'object' ? row.title_roles : {},
+    blessingSlots: row.blessing_slots && typeof row.blessing_slots === 'object' ? row.blessing_slots : {},
     createdAt: row.created_at ?? null,
     updatedAt: row.updated_at ?? null,
   };
@@ -42,6 +43,7 @@ function toRow(guildId, data) {
     story_min_chars: Number(data.storyMinChars ?? 150),
     story_max_chars: Number(data.storyMaxChars ?? 16000),
     title_roles: data.titleRoles && typeof data.titleRoles === 'object' ? data.titleRoles : {},
+    blessing_slots: data.blessingSlots && typeof data.blessingSlots === 'object' ? data.blessingSlots : {},
   };
 }
 

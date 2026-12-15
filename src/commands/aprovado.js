@@ -52,7 +52,7 @@ module.exports = {
     if (!sheet) {
       await sendEphemeral(
         interaction,
-        '### Ficha não encontrada\nExecute `/aprovado` dentro do tópico público da ficha do jogador ou informe o parâmetro `jogador`.',
+        '### Ficha não encontrada\nExecute `/aprovado` dentro do tópico privado da ficha do jogador ou informe o parâmetro `jogador`.',
       );
       return;
     }

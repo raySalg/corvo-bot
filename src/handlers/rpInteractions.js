@@ -16,12 +16,16 @@ const {
   getActiveSheetByUser,
   getSheetById,
   listPendingQueue,
+  getBlessingOccupancyMap,
+  isSecretsEditable,
   buildSheetSummaryEmbed,
   openPetition,
   saveSingleAttributeGrade,
   saveAttributesModalStep,
   saveSkillsForAttribute,
   saveBlessingStep,
+  saveSecretsStep,
+  toggleSovereignChoice,
   submitSheetForReview,
   approveSheet,
   rejectSheet,
@@ -34,12 +38,15 @@ const {
   ATTRIBUTE_GRADES,
   REQUIRED_SKILLS_COUNT,
   SKILLS_BY_ATTRIBUTE,
+  BLESSING_CATEGORIES,
+  BLESSINGS_BY_CATEGORY,
   INITIAL_BLESSINGS,
   normalizeAttributeGrades,
   getWeakAttributeKey,
   validateAttributeGrades,
   formatAttributesMultiline,
   formatSkillsInline,
+  formatBlessingsInline,
 } = require('../constants/rpRules');
 
 function buildAttributesEditorPayload(sheet, feedback = '') {
@@ -133,36 +140,76 @@ function buildSkillsEditorPayload(sheet, feedback = '') {
   };
 }
 
-function buildBlessingEditorPayload(sheet) {
+async function buildBlessingEditorPayload(guildId, sheet, feedback = '') {
   if (INITIAL_BLESSINGS.length === 0) {
     return {
       content:
-        '### Bênção Inicial\nAinda não há bênçãos iniciais cadastradas no sistema. Quando a Staff publicar a lista oficial, você poderá escolher sua bênção aqui. Isso **não impede** o envio da sua ficha.',
+        '### Bênção Inicial\nAinda não há bênçãos iniciais cadastradas no sistema.',
       components: [],
     };
   }
 
+  const [config, occupancy] = await Promise.all([
+    getGuildRpConfig(guildId),
+    getBlessingOccupancyMap(guildId, { excludeSheetId: sheet.id }),
+  ]);
+
   const current = sheet.blessings?.[0] || '';
-  const select = new StringSelectMenuBuilder()
-    .setCustomId(`rp:wiz:blessing-set:${sheet.id}`)
-    .setPlaceholder('Escolha sua bênção inicial...')
-    .addOptions(
-      INITIAL_BLESSINGS.slice(0, 25).map((item) => {
-        const id = typeof item === 'string' ? item : item.id;
-        const label = typeof item === 'string' ? item : item.label || item.name;
-        const desc = typeof item === 'string' ? '' : item.description || '';
-        return {
-          label: String(label).slice(0, 100),
-          value: String(id).slice(0, 100),
-          ...(desc ? { description: String(desc).slice(0, 100) } : {}),
-          default: current === id,
-        };
-      }),
-    );
+  const rows = BLESSING_CATEGORIES.slice(0, 5).map((cat) => {
+    const items = BLESSINGS_BY_CATEGORY[cat.id] || [];
+    const selectedInCat = items.find((b) => b.id === current);
+    const select = new StringSelectMenuBuilder()
+      .setCustomId(`rp:wiz:blessing-set:${sheet.id}:${cat.id}`)
+      .setPlaceholder(
+        selectedInCat
+          ? `${cat.label}: ${selectedInCat.label}`.slice(0, 150)
+          : `${cat.label} — escolher bênção...`.slice(0, 150),
+      )
+      .setMinValues(0)
+      .setMaxValues(1)
+      .addOptions(
+        items.slice(0, 25).map((item) => {
+          const limit = config.blessingSlots?.[item.id];
+          const used = occupancy[item.id] || 0;
+          const isCurrent = current === item.id;
+          let slotDesc = 'Vagas: Ilimitadas';
+          let suffix = '';
+          if (typeof limit === 'number') {
+            if (limit === 0) {
+              slotDesc = 'Fechada (0 vagas)';
+              if (!isCurrent) suffix = ' (Fechada)';
+            } else {
+              const totalWithSelf = isCurrent ? used + 1 : used;
+              slotDesc =
+                used >= limit && !isCurrent
+                  ? `Lotada (${used}/${limit})`
+                  : `Vagas: ${totalWithSelf}/${limit}`;
+              if (used >= limit && !isCurrent) suffix = ' (Lotada)';
+            }
+          }
+          return {
+            label: `${item.label}${suffix}`.slice(0, 100),
+            value: item.id,
+            description: slotDesc.slice(0, 100),
+            default: isCurrent,
+          };
+        }),
+      );
+    return new ActionRowBuilder().addComponents(select);
+  });
+
+  const lines = [
+    '### Bênção Inicial',
+    `Escolha **1 bênção** em qualquer uma das 5 categorias abaixo (para remover, desmarque a opção atual).`,
+    `**Atual:** ${formatBlessingsInline(sheet.blessings)}`,
+  ];
+  if (feedback) {
+    lines.push('', `_${feedback}_`);
+  }
 
   return {
-    content: `### Bênção Inicial\n**Atual:** ${current || 'Nenhuma selecionada'}`,
-    components: [new ActionRowBuilder().addComponents(select)],
+    content: lines.join('\n').slice(0, 2000),
+    components: rows,
   };
 }
 
@@ -196,7 +243,7 @@ async function buildQueuePanelPayload(guildId) {
   const embed = new EmbedBuilder()
     .setColor(0xd99b26)
     .setTitle(`Fila de Avaliação (${queue.length} pendente${queue.length === 1 ? '' : 's'})`)
-    .setDescription('Selecione uma ficha abaixo ou use `/aprovado` e `/reprovado` diretamente no tópico público da ficha.')
+    .setDescription('Selecione uma ficha abaixo ou use `/aprovado` e `/reprovado` diretamente no tópico privado da ficha.')
     .setTimestamp();
 
   return {
@@ -231,6 +278,27 @@ function buildAttributesModal(sheet) {
   return modal;
 }
 
+function buildSecretsModal(sheet) {
+  const modal = new ModalBuilder()
+    .setCustomId(`rp:wiz:secrets-modal:${sheet.id}`)
+    .setTitle('Segredos da Ficha');
+
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder()
+        .setCustomId('secrets')
+        .setLabel('Segredos do personagem (editável até aprovação)')
+        .setStyle(TextInputStyle.Paragraph)
+        .setPlaceholder('Descreva segredos, tramas ocultas, alianças ou fraquezas conhecidas apenas pela Staff...')
+        .setRequired(false)
+        .setMaxLength(2000)
+        .setValue((sheet.secrets || '').slice(0, 2000)),
+    ),
+  );
+
+  return modal;
+}
+
 function buildRejectModal(sheetId) {
   const modal = new ModalBuilder()
     .setCustomId(`rp:triage:reject-modal:${sheetId}`)
@@ -253,7 +321,7 @@ function buildRejectModal(sheetId) {
 async function resolveRpModalInteraction({ customId, guildId, userId, interaction }) {
   const [, scope, action, arg1] = String(customId || '').split(':');
 
-  if (scope === 'wiz' && action === 'attr-modal-btn') {
+  if (scope === 'wiz' && (action === 'attr-modal-btn' || action === 'secrets')) {
     const sheet = await getSheetById(guildId, arg1);
     if (!sheet) {
       return { type: 'ephemeral', payload: '### Erro\nFicha não encontrada.' };
@@ -263,6 +331,15 @@ async function resolveRpModalInteraction({ customId, guildId, userId, interactio
         type: 'ephemeral',
         payload: '### Acesso negado\nApenas o dono da ficha pode editar este cadastro.',
       };
+    }
+    if (action === 'secrets') {
+      if (!isSecretsEditable(sheet)) {
+        return {
+          type: 'ephemeral',
+          payload: '### Ficha travada\nOs segredos não podem mais ser alterados após a aprovação da ficha.',
+        };
+      }
+      return { type: 'modal', modal: buildSecretsModal(sheet) };
     }
     return {
       type: 'modal',
@@ -321,7 +398,7 @@ async function handlePetitionPickButton(interaction, houseId) {
         new ActionRowBuilder().addComponents(
           new ButtonBuilder()
             .setStyle(ButtonStyle.Link)
-            .setLabel('Abrir tópico público da ficha')
+            .setLabel('Abrir tópico privado da ficha')
             .setURL(`https://discord.com/channels/${guildId}/${thread.id}`),
         ),
       ]
@@ -337,9 +414,9 @@ async function handlePetitionPickButton(interaction, houseId) {
       : [];
 
   const threadNote = thread
-    ? `Seu **tópico público** foi aberto em <#${thread.id}> com o painel de atributos e habilidades.\n\n*Caso a ficha não seja concluída em 24 horas, você receberá um aviso no privado.*`
+    ? `Seu **tópico privado** foi aberto em <#${thread.id}> com o painel de atributos, habilidades, bênção e segredos.\n\n*Caso a ficha não seja concluída em 24 horas, você receberá um aviso no privado.*`
     : threadError
-      ? `Vaga reservada, mas não foi possível abrir o tópico público automaticamente (${threadError}).`
+      ? `Vaga reservada, mas não foi possível abrir o tópico privado automaticamente (${threadError}).`
       : 'Vaga reservada, mas `chat_registro` ainda não foi configurado em `/configurar-fichas sistema`.';
 
   await sendEphemeral(interaction, {
@@ -378,7 +455,31 @@ async function handleWizardButton(interaction, action, sheetId) {
   }
 
   if (action === 'blessing') {
-    await sendEphemeral(interaction, buildBlessingEditorPayload(sheet));
+    const payload = await buildBlessingEditorPayload(guildId, sheet);
+    await sendEphemeral(interaction, payload);
+    return;
+  }
+
+  if (action === 'secrets') {
+    if (!isSecretsEditable(sheet)) {
+      await sendEphemeral(
+        interaction,
+        '### Ficha travada\nOs segredos não podem mais ser alterados após a aprovação da ficha.',
+      );
+      return;
+    }
+    await interaction.showModal(buildSecretsModal(sheet));
+    return;
+  }
+
+  if (action === 'lord-toggle') {
+    const guild = interaction.guild || (await interaction.client.guilds.fetch(guildId));
+    await toggleSovereignChoice({
+      client: interaction.client,
+      guild,
+      userId,
+      sheetId,
+    });
     return;
   }
 
@@ -392,7 +493,7 @@ async function handleWizardButton(interaction, action, sheetId) {
     });
     await sendEphemeral(
       interaction,
-      `### Ficha enviada para avaliação!\n**Protocolo:** \`${updated.protocol}\`\nOs aprovadores foram marcados no canal de registro. Aguarde a validação com \`/aprovado\` ou \`/reprovado\`.`,
+      `### Ficha concluída!\n**Protocolo:** \`${updated.protocol}\`\nO cargo aprovador foi marcado neste tópico privado. Você ainda pode editar **Segredos** enquanto aguarda \`/aprovado\` ou \`/reprovado\`.`,
     );
   }
 }
@@ -515,35 +616,61 @@ async function handleRpSelectMenu(interaction) {
   if (scope === 'wiz' && action === 'skills-set') {
     const sheetId = arg1;
     const attrKey = arg2;
-    const updated = await saveSkillsForAttribute({
-      client: interaction.client,
-      guild,
-      userId: interaction.user.id,
-      sheetId,
-      attrKey,
-      selectedSkillIds: interaction.values || [],
-    });
-    await sendEphemeral(
-      interaction,
-      buildSkillsEditorPayload(
-        updated,
-        updated.skills.length === REQUIRED_SKILLS_COUNT
-          ? 'Todas as 5 habilidades iniciais foram salvas!'
-          : `Faltam ${REQUIRED_SKILLS_COUNT - updated.skills.length} habilidade(s).`,
-      ),
-    );
+    try {
+      const updated = await saveSkillsForAttribute({
+        client: interaction.client,
+        guild,
+        userId: interaction.user.id,
+        sheetId,
+        attrKey,
+        selectedSkillIds: interaction.values || [],
+      });
+      await sendEphemeral(
+        interaction,
+        buildSkillsEditorPayload(
+          updated,
+          updated.skills.length === REQUIRED_SKILLS_COUNT
+            ? 'Todas as 5 habilidades iniciais foram salvas!'
+            : `Faltam ${REQUIRED_SKILLS_COUNT - updated.skills.length} habilidade(s).`,
+        ),
+      );
+    } catch (error) {
+      const current = await getSheetById(guildId, sheetId);
+      if (current) {
+        await sendEphemeral(interaction, buildSkillsEditorPayload(current, error.message));
+      } else {
+        throw error;
+      }
+    }
     return;
   }
 
   if (scope === 'wiz' && action === 'blessing-set') {
-    const updated = await saveBlessingStep({
-      client: interaction.client,
-      guild,
-      userId: interaction.user.id,
-      sheetId: arg1,
-      blessingId: interaction.values?.[0] || '',
-    });
-    await sendEphemeral(interaction, buildBlessingEditorPayload(updated));
+    const sheetId = arg1;
+    const chosenId = interaction.values?.[0] || '__clear__';
+    try {
+      const updated = await saveBlessingStep({
+        client: interaction.client,
+        guild,
+        userId: interaction.user.id,
+        sheetId,
+        blessingId: chosenId,
+      });
+      const payload = await buildBlessingEditorPayload(
+        guildId,
+        updated,
+        updated.blessings.length > 0 ? 'Bênção inicial salva!' : 'Bênção removida.',
+      );
+      await sendEphemeral(interaction, payload);
+    } catch (error) {
+      const current = await getSheetById(guildId, sheetId);
+      if (current) {
+        const payload = await buildBlessingEditorPayload(guildId, current, error.message);
+        await sendEphemeral(interaction, payload);
+      } else {
+        throw error;
+      }
+    }
     return;
   }
 
@@ -583,6 +710,24 @@ async function handleRpModalSubmit(interaction) {
   const [, scope, action, arg1] = parts;
   const guildId = interaction.guildId;
   const guild = interaction.guild || (await interaction.client.guilds.fetch(guildId));
+
+  if (scope === 'wiz' && action === 'secrets-modal') {
+    const secretsText = interaction.fields.getTextInputValue('secrets');
+    const updated = await saveSecretsStep({
+      client: interaction.client,
+      guild,
+      userId: interaction.user.id,
+      sheetId: arg1,
+      secretsText,
+    });
+    await sendEphemeral(
+      interaction,
+      updated.secrets
+        ? '### Segredos salvos!\nSeus segredos foram atualizados na ficha (você ainda pode editá-los até a aprovação).'
+        : '### Segredos limpos!\nO campo de segredos foi esvaziado na sua ficha.',
+    );
+    return;
+  }
 
   if (scope === 'wiz' && action === 'attr-modal') {
     const attributesInput = {};

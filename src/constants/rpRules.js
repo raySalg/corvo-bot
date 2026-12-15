@@ -31,6 +31,8 @@ const STEP_LABELS = Object.freeze({
   attributes: 'Atributos',
   skills: 'Habilidades',
   blessing: 'Bênção Inicial',
+  secrets: 'Segredos',
+  sovereign: 'Lorde Soberano',
 });
 
 const STEP_SHORT_CODES = Object.freeze({
@@ -242,7 +244,100 @@ const SKILLS_BY_ATTRIBUTE = Object.freeze(
 );
 
 // Lista de bênçãos iniciais (vazia por enquanto; preencher quando a lista oficial for definida)
-const INITIAL_BLESSINGS = Object.freeze([]);
+const BLESSING_CATEGORIES = Object.freeze([
+  { id: 'mae', label: 'Bênção da Mãe' },
+  { id: 'sete', label: 'Bênção dos Sete' },
+  { id: 'magia', label: 'Bênção da Magia' },
+  { id: 'conhecimento', label: 'Bênção do Conhecimento' },
+  { id: 'valiria', label: 'Bênção de Valíria' },
+]);
+
+const INITIAL_BLESSINGS = Object.freeze([
+  // Bênção da Mãe
+  { id: 'ventre-abencoado', label: 'Ventre Abençoado', category: 'mae' },
+  { id: 'desejo-da-donzela', label: 'Desejo da Donzela', category: 'mae' },
+  { id: 'escolhido-pela-mae', label: 'Escolhido pela Mãe', category: 'mae' },
+  { id: 'fertil', label: 'Fértil', category: 'mae' },
+  // Bênção dos Sete
+  { id: 'adorado-pelos-sete', label: 'Adorado pelos Sete', category: 'sete' },
+  { id: 'abencoado-pelo-afogado', label: 'Abençoado pelo Afogado', category: 'sete' },
+  { id: 'protegido-pelos-antigos', label: 'Protegido pelos Antigos', category: 'sete' },
+  { id: 'favorecido-pela-fe', label: 'Favorecido pela Fé', category: 'sete' },
+  { id: 'o-sacerdote', label: 'O Sacerdote', category: 'sete' },
+  { id: 'em-nome-do-povo', label: 'Em Nome do Povo', category: 'sete' },
+  // Bênção da Magia
+  { id: 'sonhos-de-dragao', label: 'Sonhos de Dragão', category: 'magia' },
+  { id: 'vidente-verde', label: 'Vidente Verde', category: 'magia' },
+  { id: 'sacerdotisa-de-rhllor', label: "Sacerdotisa de R'hllor", category: 'magia' },
+  { id: 'a-bruxa', label: 'A Bruxa', category: 'magia' },
+  { id: 'warg', label: 'Warg', category: 'magia' },
+  // Bênção do Conhecimento
+  { id: 'o-sabio', label: 'O Sábio', category: 'conhecimento' },
+  { id: 'o-ferreiro', label: 'O Ferreiro', category: 'conhecimento' },
+  { id: 'o-administrador', label: 'O Administrador', category: 'conhecimento' },
+  { id: 'o-andarilho', label: 'O Andarilho', category: 'conhecimento' },
+  { id: 'contatos', label: 'Contatos', category: 'conhecimento' },
+  { id: 'o-aranha', label: 'O Aranha', category: 'conhecimento' },
+  { id: 'herbologista', label: 'Herbologista', category: 'conhecimento' },
+  { id: 'versado-em-magia', label: 'Versado em Magia', category: 'conhecimento' },
+  // Bênção de Valíria
+  { id: 'elo-intrinseco', label: 'Elo Intrínseco', category: 'valiria' },
+  { id: 'predestinado', label: 'Predestinado', category: 'valiria' },
+  { id: 'mestre-de-dragoes', label: 'Mestre de Dragões', category: 'valiria' },
+  { id: 'cavaleiro-de-dragoes', label: 'Cavaleiro de Dragões', category: 'valiria' },
+  { id: 'asas-velozes', label: 'Asas Velozes', category: 'valiria' },
+  { id: 'fagulha-de-vida', label: 'Fagulha de Vida', category: 'valiria' },
+  { id: 'dragao-de-viagem', label: 'Dragão de Viagem', category: 'valiria' },
+  { id: 'dragao-fertil', label: 'Dragão Fértil', category: 'valiria' },
+  { id: 'sangue-do-dragao', label: 'Sangue do Dragão', category: 'valiria' },
+]);
+
+const BLESSING_CATEGORY_MAP = new Map(BLESSING_CATEGORIES.map((c) => [c.id, c]));
+const BLESSINGS_BY_ID = new Map(INITIAL_BLESSINGS.map((b) => [b.id, b]));
+const BLESSINGS_BY_CATEGORY = Object.freeze(
+  BLESSING_CATEGORIES.reduce((acc, cat) => {
+    acc[cat.id] = INITIAL_BLESSINGS.filter((b) => b.category === cat.id);
+    return acc;
+  }, {}),
+);
+
+function normalizeBlessingId(raw) {
+  const str = String(raw || '').trim();
+  if (!str) return '';
+  if (BLESSINGS_BY_ID.has(str)) return str;
+  const lower = str
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  for (const item of INITIAL_BLESSINGS) {
+    const labelNorm = item.label
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    if (labelNorm === lower || item.id === lower) return item.id;
+  }
+  return '';
+}
+
+function getBlessingSpec(idOrLabel) {
+  const id = normalizeBlessingId(idOrLabel);
+  return id ? BLESSINGS_BY_ID.get(id) || null : null;
+}
+
+function normalizeBlessingSlots(raw = {}) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [key, val] of Object.entries(raw)) {
+    const id = normalizeBlessingId(key);
+    if (!id) continue;
+    if (val === null || val === undefined || val === '') continue;
+    const num = Number(val);
+    if (Number.isFinite(num) && num >= 0) {
+      out[id] = Math.min(200, Math.floor(num));
+    }
+  }
+  return out;
+}
 
 const REGION_LABELS = Object.freeze({
   stark: 'O Norte',
@@ -384,19 +479,18 @@ function validateSkillsSelection(rawSkills = [], attributes = {}) {
   return { valid: errors.length === 0, errors, data: skills };
 }
 
-function validateBlessingsSelection(rawBlessings = []) {
+function validateBlessingsSelection(rawBlessings = [], { allowEmpty = false } = {}) {
   const list = Array.isArray(rawBlessings)
-    ? [...new Set(rawBlessings.map((b) => String(b || '').trim()).filter(Boolean))]
+    ? [...new Set(rawBlessings.map((b) => normalizeBlessingId(b)).filter(Boolean))]
     : [];
   if (INITIAL_BLESSINGS.length === 0) {
     return { valid: true, errors: [], data: list };
   }
-  const validIds = new Set(INITIAL_BLESSINGS.map((b) => (typeof b === 'string' ? b : b.id)));
-  const filtered = list.filter((b) => validIds.has(b));
-  if (filtered.length < 1) {
-    return { valid: false, errors: ['Escolha 1 bênção inicial.'], data: filtered };
+  if (list.length === 0) {
+    if (allowEmpty) return { valid: true, errors: [], data: [] };
+    return { valid: false, errors: ['Escolha 1 bênção inicial.'], data: [] };
   }
-  return { valid: true, errors: [], data: filtered.slice(0, 1) };
+  return { valid: true, errors: [], data: list.slice(0, 1) };
 }
 
 function validateIdentity(identity = {}) {
@@ -521,8 +615,16 @@ function formatSkillsInline(rawSkills = []) {
 
 function formatBlessingsInline(rawBlessings = []) {
   const list = Array.isArray(rawBlessings) ? rawBlessings.filter(Boolean) : [];
-  if (list.length > 0) return list.join(', ');
-  if (INITIAL_BLESSINGS.length === 0) return 'Lista de bênçãos ainda não cadastrada (opcional por enquanto).';
+  if (list.length > 0) {
+    return list
+      .map((entry) => {
+        const spec = getBlessingSpec(entry);
+        if (!spec) return String(entry);
+        const cat = BLESSING_CATEGORY_MAP.get(spec.category)?.label || '';
+        return cat ? `**${spec.label}** _(${cat})_` : `**${spec.label}**`;
+      })
+      .join(', ');
+  }
   return 'Nenhuma bênção selecionada';
 }
 
@@ -569,7 +671,14 @@ module.exports = {
   SKILLS_CATALOG,
   SKILLS_BY_ID,
   SKILLS_BY_ATTRIBUTE,
+  BLESSING_CATEGORIES,
+  BLESSING_CATEGORY_MAP,
   INITIAL_BLESSINGS,
+  BLESSINGS_BY_ID,
+  BLESSINGS_BY_CATEGORY,
+  normalizeBlessingId,
+  getBlessingSpec,
+  normalizeBlessingSlots,
   REGION_LABELS,
   getRegionLabel,
   getTitleSpec,

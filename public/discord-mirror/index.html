@@ -110,7 +110,7 @@
           <div class="tab-page-header">
             <div>
               <h2>Casas Jogáveis</h2>
-              <p>Selecione uma casa disponível no RP para ver sua história, lordes, vagas e árvore genealógica.</p>
+              <p>Selecione uma casa disponível no RP para ver sua história, lordes e vagas.</p>
             </div>
           </div>
           <div id="playable-houses-grid" class="playable-houses-grid"></div>
@@ -140,7 +140,6 @@
           <div class="gestao-header">
             <div>
               <h2>Gestão de Jogadores</h2>
-              <p id="gestao-guild-subtitle">Acompanhamento exclusivo da administração sobre jogadores pendentes de criação e aprovação de ficha.</p>
             </div>
             <button type="button" id="gestao-refresh-btn" class="btn-secondary">Atualizar</button>
           </div>
@@ -800,6 +799,7 @@
           <button type="button" class="rp-modal-tab-btn is-active" data-rp-modal-tab="casas">Casas</button>
           <button type="button" class="rp-modal-tab-btn" data-rp-modal-tab="historia">História</button>
           <button type="button" class="rp-modal-tab-btn" data-rp-modal-tab="cargos">Cargos</button>
+          <button type="button" class="rp-modal-tab-btn" data-rp-modal-tab="bencaos">Bênçãos</button>
         </div>
 
         <div class="modal-body rp-settings-body">
@@ -872,10 +872,6 @@
                 <span>Lordes anteriores</span>
                 <textarea id="rp-house-previous-lords" rows="2" maxlength="600" placeholder="Ex.: Rickard Stark, Torrhen Stark, Cregan Stark…"></textarea>
               </label>
-              <label class="field rp-field-full">
-                <span>Árvore genealógica</span>
-                <textarea id="rp-house-family-tree" rows="4" maxlength="3000" placeholder="Ex.:&#10;Lorde Rickard Stark&#10;  ├─ Brandon Stark&#10;  ├─ Eddard Stark (Atual)&#10;  └─ Benjen Stark"></textarea>
-              </label>
               <div class="field rp-field-full">
                 <span>Ícone / Brasão (Arquivo ou URL)</span>
                 <div class="rp-crest-upload-row">
@@ -902,7 +898,7 @@
                 </label>
                 <label class="rp-playable-check">
                   <input id="rp-house-requires-approval" type="checkbox" />
-                  <span>Exige aprovação prévia da Staff na petição</span>
+                  <span>Definida somente por Staff (sem botão em petições)</span>
                 </label>
               </div>
             </div>
@@ -943,6 +939,16 @@
               <div id="rp-title-roles-grid" class="rp-form-grid"></div>
               <div class="modal-actions">
                 <button type="submit" class="btn-primary">Salvar Cargos</button>
+              </div>
+            </form>
+          </div>
+
+          <div id="rp-pane-bencaos" class="rp-modal-pane hidden">
+            <form id="rp-blessing-slots-form" class="rp-house-form">
+              <p class="modal-note">Defina o limite de vagas de cada Bênção Inicial. Deixe vazio para <strong>ilimitadas</strong>, informe <strong>0</strong> para bloquear a bênção ou um número positivo para o limite máximo.</p>
+              <div id="rp-blessing-slots-container" class="rp-blessing-categories"></div>
+              <div class="modal-actions">
+                <button type="submit" class="btn-primary">Salvar Vagas das Bênçãos</button>
               </div>
             </form>
           </div>

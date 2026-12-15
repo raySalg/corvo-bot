@@ -7,7 +7,15 @@ const MODAL_COMMANDS = new Set(['embed']);
 
 const MODAL_TRIGGER_PREFIXES = [
   'rp:wiz:attr-modal-btn',
+  'rp:wiz:secrets',
   'rp:triage:reject',
+];
+
+const UPDATE_IN_PLACE_PREFIXES = [
+  'rp:wiz:attr-set',
+  'rp:wiz:skills-set',
+  'rp:wiz:blessing-set',
+  'rp:wiz:lord-toggle',
 ];
 
 const EPHEMERAL_DEFER_COMMANDS = new Set([
@@ -16,6 +24,7 @@ const EPHEMERAL_DEFER_COMMANDS = new Set([
   'definir-ticket',
   'setup-servidor',
   'configurar-fichas',
+  'gerenciar-ficha',
   'reparar-sistema',
   'fila-pendente',
   'meu-personagem',
@@ -24,6 +33,13 @@ const EPHEMERAL_DEFER_COMMANDS = new Set([
 function isModalTrigger(interaction) {
   if (!interaction?.customId) return false;
   return MODAL_TRIGGER_PREFIXES.some(
+    (prefix) => interaction.customId === prefix || interaction.customId.startsWith(`${prefix}:`),
+  );
+}
+
+function isUpdateInPlaceComponent(interaction) {
+  if (!interaction?.customId) return false;
+  return UPDATE_IN_PLACE_PREFIXES.some(
     (prefix) => interaction.customId === prefix || interaction.customId.startsWith(`${prefix}:`),
   );
 }
@@ -87,6 +103,12 @@ async function acknowledgeInteraction(interaction) {
 
   if (interaction.isButton() || interaction.isAnySelectMenu?.()) {
     if (isModalTrigger(interaction)) return;
+    if (isUpdateInPlaceComponent(interaction)) {
+      await interaction.deferUpdate();
+      interaction._deferredUpdate = true;
+      wrapInteractionReply(interaction);
+      return;
+    }
     await deferCommandInteraction(interaction, { ephemeral: true });
     return;
   }
@@ -108,6 +130,10 @@ async function sendEphemeral(interaction, content) {
   const payload = ephemeralPayload(content);
 
   if (interaction.deferred && !interaction.replied) {
+    if (interaction._deferredUpdate && interaction.isButton?.()) {
+      await interaction.followUp(payload);
+      return;
+    }
     if (interaction.ephemeral === false) {
       try {
         await interaction.deleteReply().catch(() => {});
@@ -132,8 +158,10 @@ module.exports = {
   INTERACTION_FOLLOWUP_MS,
   MODAL_COMMANDS,
   MODAL_TRIGGER_PREFIXES,
+  UPDATE_IN_PLACE_PREFIXES,
   EPHEMERAL_DEFER_COMMANDS,
   isModalTrigger,
+  isUpdateInPlaceComponent,
   ephemeralPayload,
   stripEphemeralFlag,
   wrapInteractionReply,

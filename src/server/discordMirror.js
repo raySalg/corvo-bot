@@ -43,8 +43,13 @@ const {
 const { getRpSettings, getPublicRpSettings, saveRpSettings } = require('../services/rpSettings');
 const { refreshVacancyBoard } = require('../services/rpVacancyBoard');
 const { getGuildRpConfig, saveGuildRpConfig, normalizeTitleRoles } = require('../services/rpConfigService');
-const { listPlayersInAnalysis } = require('../services/rpSheetService');
-const { ALL_TITLES } = require('../constants/rpRules');
+const { listPlayersInAnalysis, getBlessingOccupancyMap } = require('../services/rpSheetService');
+const {
+  ALL_TITLES,
+  BLESSING_CATEGORIES,
+  INITIAL_BLESSINGS,
+  normalizeBlessingSlots,
+} = require('../constants/rpRules');
 
 const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public', 'discord-mirror');
 
@@ -957,6 +962,42 @@ function createDiscordMirrorRouter(client) {
       res.json({ guildId: guild.id, titleRoles: config.titleRoles });
     } catch (error) {
       res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao salvar cargos.' });
+    }
+  });
+
+  router.get('/api/rp-blessing-slots', async (req, res) => {
+    try {
+      const guild = await resolveGuild(client, req.query.guildId, req.allowedGuildIds);
+      const [config, occupancy] = await Promise.all([
+        getGuildRpConfig(guild.id),
+        getBlessingOccupancyMap(guild.id),
+      ]);
+      res.json({
+        guildId: guild.id,
+        categories: BLESSING_CATEGORIES,
+        blessings: INITIAL_BLESSINGS,
+        blessingSlots: config.blessingSlots || {},
+        occupancy,
+      });
+    } catch (error) {
+      res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao carregar vagas das bênçãos.' });
+    }
+  });
+
+  router.put('/api/rp-blessing-slots', async (req, res) => {
+    try {
+      const guild = await resolveGuild(client, req.query.guildId || req.body?.guildId, req.allowedGuildIds);
+      const raw = req.body?.blessingSlots;
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        res.status(400).json({ error: 'Mapa de vagas das bênçãos inválido.' });
+        return;
+      }
+      const blessingSlots = normalizeBlessingSlots(raw);
+      const config = await saveGuildRpConfig(guild.id, { blessingSlots });
+      const occupancy = await getBlessingOccupancyMap(guild.id);
+      res.json({ guildId: guild.id, blessingSlots: config.blessingSlots, occupancy });
+    } catch (error) {
+      res.status(error.status ?? 500).json({ error: error.message ?? 'Erro ao salvar vagas das bênçãos.' });
     }
   });
 

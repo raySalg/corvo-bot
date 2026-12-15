@@ -23,13 +23,13 @@ function build24hDmMessage(guild, config, sheet) {
   ];
 
   if (sheet.threadId) {
-    lines.push(`Acesse seu tópico público de ficha para finalizar e clicar em **Enviar Ficha**: ${targetUrl}`);
+    lines.push(`Acesse seu tópico privado de ficha para finalizar e clicar em **Enviar Ficha**: ${targetUrl}`);
   } else if (config.registrationChannelId) {
     lines.push(
-      `Você ainda não abriu seu tópico público de ficha. Acesse o canal de registro (${targetUrl}) e abra um **tópico público** para receber o painel de atributos e habilidades.`,
+      `Finalize sua ficha no canal de registro (${targetUrl}) ou solicite à equipe a recriação do seu tópico privado.`,
     );
   } else {
-    lines.push('Abra seu tópico público no canal de registro do servidor e finalize sua ficha.');
+    lines.push('Acesse seu tópico privado no servidor e finalize sua ficha.');
   }
 
   if (sheet.reservationExpiresAt) {

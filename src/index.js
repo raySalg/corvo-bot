@@ -24,7 +24,6 @@ const { syncSlashCommands } = require('./services/commandSync');
 const {
   handleGuildMemberLeave,
   syncTitleFromRoles,
-  attachPlayerPublicThread,
 } = require('./services/rpSheetService');
 const { connectDatabase } = require('./config/database');
 
@@ -124,15 +123,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
     `[Corvo] Interação via Gateway: type=${interaction.type} command=${interaction.commandName ?? interaction.customId ?? '-'}`,
   );
   await routeInteraction(interaction, commands);
-});
-
-client.on(Events.ThreadCreate, async (thread, newlyCreated) => {
-  if (!newlyCreated) return;
-  try {
-    await attachPlayerPublicThread(client, thread);
-  } catch (error) {
-    console.error('[Corvo] Erro ao vincular tópico público de ficha:', error.message ?? error);
-  }
 });
 
 client.on(Events.GuildMemberRemove, async (member) => {

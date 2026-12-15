@@ -38,6 +38,8 @@ function fromRow(row) {
     attributes: row.attributes && typeof row.attributes === 'object' ? row.attributes : {},
     skills: Array.isArray(row.skills) ? row.skills : [],
     blessings: Array.isArray(row.blessings) ? row.blessings : [],
+    secrets: row.secrets ?? '',
+    wantsSovereign: Boolean(row.wants_sovereign),
     storySnapshot: row.story_snapshot && typeof row.story_snapshot === 'object' ? row.story_snapshot : {},
     completedSteps: Array.isArray(row.completed_steps) ? row.completed_steps : [],
     unlockedSteps: Array.isArray(row.unlocked_steps) ? row.unlocked_steps : [],
@@ -74,6 +76,8 @@ function toPatchRow(patch = {}) {
   if (patch.attributes !== undefined) row.attributes = patch.attributes ?? {};
   if (patch.skills !== undefined) row.skills = Array.isArray(patch.skills) ? patch.skills : [];
   if (patch.blessings !== undefined) row.blessings = Array.isArray(patch.blessings) ? patch.blessings : [];
+  if (patch.secrets !== undefined) row.secrets = String(patch.secrets ?? '');
+  if (patch.wantsSovereign !== undefined) row.wants_sovereign = Boolean(patch.wantsSovereign);
   if (patch.storySnapshot !== undefined) row.story_snapshot = patch.storySnapshot ?? {};
   if (patch.completedSteps !== undefined) {
     row.completed_steps = Array.isArray(patch.completedSteps) ? patch.completedSteps : [];

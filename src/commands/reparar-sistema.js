@@ -6,7 +6,7 @@ const { repairGuildRpSystem } = require('../services/rpSheetService');
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('reparar-sistema')
-    .setDescription('Reconstrói o quadro de vagas, ressincroniza cargos e recria tópicos públicos órfãos.')
+    .setDescription('Reconstrói o quadro de vagas, ressincroniza cargos e recria tópicos privados órfãos.')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles),
 
   async execute(interaction) {
@@ -22,7 +22,7 @@ module.exports = {
       `• **Casas reconciliadas:** ${report.reconciledHouses}`,
       `• **Páginas no quadro de vagas:** ${report.boardPages}`,
       `• **Jogadores com cargos ressincronizados:** ${report.syncedRoles}`,
-      `• **Tópicos públicos órfãos recriados:** ${report.recreatedThreads}`,
+      `• **Tópicos privados órfãos recriados:** ${report.recreatedThreads}`,
     ];
 
     if (report.warnings.length > 0) {

@@ -7,7 +7,7 @@ const { getActiveSheetByUser, buildCharacterPanelPayload } = require('../service
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('meu-personagem')
-    .setDescription('Exibe a sua ficha atual e o link para o tópico público de registro.'),
+    .setDescription('Exibe a sua ficha atual e o link para o seu tópico privado de registro.'),
 
   async execute(interaction) {
     const guildId = interaction.guildId;
@@ -36,12 +36,12 @@ module.exports = {
         new ActionRowBuilder().addComponents(
           new ButtonBuilder()
             .setStyle(ButtonStyle.Link)
-            .setLabel('Abrir tópico público da ficha')
+            .setLabel('Abrir tópico privado da ficha')
             .setURL(`https://discord.com/channels/${guildId}/${sheet.threadId}`),
         ),
       );
     } else if (!sheet.threadId && config.registrationChannelId && payload.components.length < 5) {
-      payload.content = `Você ainda não abriu seu tópico público de ficha. Acesse <#${config.registrationChannelId}> e crie um tópico público para receber o painel de atributos e habilidades.`;
+      payload.content = `Seu tópico privado ainda não foi criado. Peça a um admin para rodar \`/reparar-sistema\` após configurar <#${config.registrationChannelId}>.`;
       payload.components.push(
         new ActionRowBuilder().addComponents(
           new ButtonBuilder()

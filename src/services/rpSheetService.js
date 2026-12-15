@@ -13,6 +13,8 @@ const { CharacterSheet, ACTIVE_STATUSES } = require('../models/CharacterSheet');
 const {
   getRpHouseById,
   hasAvailableSlot,
+  hasLordOccupied,
+  setHouseMemberLordFlag,
   reserveHouseSlot,
   confirmHouseMember,
   releaseHouseSlot,
@@ -35,6 +37,8 @@ const {
   REQUIRED_SKILLS_COUNT,
   SKILLS_BY_ID,
   INITIAL_BLESSINGS,
+  getBlessingSpec,
+  normalizeBlessingId,
   getTitleSpec,
   normalizeAttributeGrade,
   normalizeAttributeGrades,
@@ -120,6 +124,8 @@ function serializeSheet(doc) {
     attributes: normalizeAttributeGrades(plain.attributes),
     skills: normalizeSkillsList(plain.skills),
     blessings: Array.isArray(plain.blessings) ? plain.blessings.map(String).filter(Boolean) : [],
+    secrets: typeof plain.secrets === 'string' ? plain.secrets : '',
+    wantsSovereign: Boolean(plain.wantsSovereign),
     storySnapshot: {
       text: plain.storySnapshot?.text || '',
       messageIds: Array.isArray(plain.storySnapshot?.messageIds) ? plain.storySnapshot.messageIds : [],
@@ -318,11 +324,26 @@ async function setThreadLockState(guild, threadId, locked, archive = false, reas
 
 function isStepEditable(sheet, step) {
   if (!sheet) return false;
+  if (step === 'secrets') return isSecretsEditable(sheet);
   if (sheet.status === SHEET_STATUSES.RASCUNHO) return true;
   if (sheet.status === SHEET_STATUSES.AJUSTES_SOLICITADOS) {
-    return Array.isArray(sheet.unlockedSteps) && sheet.unlockedSteps.includes(step);
+    return (
+      !Array.isArray(sheet.unlockedSteps) ||
+      sheet.unlockedSteps.length === 0 ||
+      sheet.unlockedSteps.includes(step)
+    );
   }
   return false;
+}
+
+function isSecretsEditable(sheet) {
+  if (!sheet) return false;
+  return (
+    sheet.status === SHEET_STATUSES.PETICAO_PENDENTE ||
+    sheet.status === SHEET_STATUSES.RASCUNHO ||
+    sheet.status === SHEET_STATUSES.AJUSTES_SOLICITADOS ||
+    sheet.status === SHEET_STATUSES.EM_ANALISE
+  );
 }
 
 function buildWizardMessagePayload(sheet, house) {
@@ -330,12 +351,16 @@ function buildWizardMessagePayload(sheet, house) {
   const isDraftLike =
     sheet.status === SHEET_STATUSES.RASCUNHO ||
     sheet.status === SHEET_STATUSES.AJUSTES_SOLICITADOS;
+  const lordAvailable = house ? !hasLordOccupied(house, { excludeUserId: sheet.userId }) : false;
+  const showSovereignBtn =
+    isDraftLike && isStepEditable(sheet, 'sovereign') && (Boolean(sheet.wantsSovereign) || lordAvailable);
 
   const lines = [
     `**Jogador:** <@${sheet.userId}> (\`${sheet.userId}\`)`,
     `**Casa:** ${house?.name || sheet.houseName}`,
+    sheet.wantsSovereign ? '**Posto:** 👑 Lorde Soberano' : null,
     `**Status:** ${STATUS_LABELS[sheet.status] || sheet.status}${sheet.protocol ? ` • **Protocolo:** \`${sheet.protocol}\`` : ''}`,
-  ];
+  ].filter(Boolean);
 
   if (sheet.reservationExpiresAt && isDraftLike) {
     const unix = Math.floor(new Date(sheet.reservationExpiresAt).getTime() / 1000);
@@ -349,10 +374,13 @@ function buildWizardMessagePayload(sheet, house) {
   if (isDraftLike) {
     lines.push(
       '',
-      'Classifique seus **Atributos** (1 classificação por atributo conforme o sistema), escolha **5 Habilidades** (exceto do atributo Péssimo), escreva a ficha neste tópico e clique em **Enviar Ficha**.',
+      'Classifique seus **Atributos** (1 classificação por atributo), escolha **5 Habilidades** (exceto do atributo Péssimo), selecione sua **Bênção Inicial**, registre seus **Segredos** (editáveis até a aprovação) e clique em **Enviar Ficha**.',
     );
   } else if (sheet.status === SHEET_STATUSES.EM_ANALISE) {
-    lines.push('', 'Ficha enviada para avaliação. Um aprovador usará `/aprovado` ou `/reprovado` neste tópico.');
+    lines.push(
+      '',
+      'Ficha concluída e aguardando avaliação neste tópico privado (`/aprovado` ou `/reprovado`). Você ainda pode editar **Segredos** antes da aprovação.',
+    );
   } else if (sheet.status === SHEET_STATUSES.ATIVA) {
     lines.push('', 'Ficha aprovada e travada para edição. Este tópico permanece aberto apenas para consulta.');
   }
@@ -365,6 +393,10 @@ function buildWizardMessagePayload(sheet, house) {
         : evalResult.ready
           ? 0x2e8b57
           : 0xb8860b;
+
+  const secretsDisplay = sheet.secrets?.trim()
+    ? sheet.secrets.trim().slice(0, 1024)
+    : '_Nenhum segredo informado (opcional)_';
 
   const embed = new EmbedBuilder()
     .setColor(color)
@@ -380,8 +412,12 @@ function buildWizardMessagePayload(sheet, house) {
         value: formatSkillsInline(sheet.skills).slice(0, 1024),
       },
       {
-        name: 'Bênção Inicial',
+        name: `Bênção Inicial ${evalResult.steps.blessing ? '(OK)' : '(Pendente)'}`,
         value: formatBlessingsInline(sheet.blessings).slice(0, 1024),
+      },
+      {
+        name: 'Segredos',
+        value: secretsDisplay,
       },
     )
     .setFooter({
@@ -407,11 +443,25 @@ function buildWizardMessagePayload(sheet, house) {
     new ButtonBuilder()
       .setCustomId(`rp:wiz:blessing:${sheet.id}`)
       .setLabel('Bênção Inicial')
-      .setStyle(ButtonStyle.Secondary)
+      .setStyle(evalResult.steps.blessing ? ButtonStyle.Success : ButtonStyle.Primary)
       .setDisabled(!isStepEditable(sheet, 'blessing')),
+    new ButtonBuilder()
+      .setCustomId(`rp:wiz:secrets:${sheet.id}`)
+      .setLabel('Segredos')
+      .setStyle(sheet.secrets?.trim() ? ButtonStyle.Success : ButtonStyle.Secondary)
+      .setDisabled(!isSecretsEditable(sheet)),
   );
 
-  const row2 = new ActionRowBuilder().addComponents(
+  const row2Components = [];
+  if (showSovereignBtn) {
+    row2Components.push(
+      new ButtonBuilder()
+        .setCustomId(`rp:wiz:lord-toggle:${sheet.id}`)
+        .setLabel(sheet.wantsSovereign ? 'Lorde Soberano: Sim' : 'Assumir Lorde Soberano (Opcional)')
+        .setStyle(sheet.wantsSovereign ? ButtonStyle.Success : ButtonStyle.Secondary),
+    );
+  }
+  row2Components.push(
     new ButtonBuilder()
       .setCustomId(`rp:wiz:submit:${sheet.id}`)
       .setLabel('Enviar Ficha')
@@ -419,10 +469,12 @@ function buildWizardMessagePayload(sheet, house) {
       .setDisabled(!isDraftLike || !evalResult.ready),
   );
 
+  const row2 = new ActionRowBuilder().addComponents(...row2Components);
+
   return { embeds: [embed], components: [row1, row2] };
 }
 
-function buildSheetSummaryEmbed(sheet, house, { includeStoryPreview = true } = {}) {
+function buildSheetSummaryEmbed(sheet, house, { includeStoryPreview = true, includeSecrets = true } = {}) {
   const embed = new EmbedBuilder()
     .setColor(sheet.status === SHEET_STATUSES.ATIVA ? 0x2e8b57 : 0x5865f2)
     .setTitle(`Ficha — ${house?.name || sheet.houseName}`)
@@ -430,6 +482,7 @@ function buildSheetSummaryEmbed(sheet, house, { includeStoryPreview = true } = {
       [
         `**Jogador:** <@${sheet.userId}> (\`${sheet.userId}\`)`,
         `**Casa:** ${house?.name || sheet.houseName}`,
+        sheet.wantsSovereign ? '**Posto:** 👑 Lorde Soberano' : null,
         `**Status:** ${STATUS_LABELS[sheet.status] || sheet.status}`,
         sheet.protocol ? `**Protocolo:** \`${sheet.protocol}\`` : null,
         sheet.threadId ? `**Tópico:** <#${sheet.threadId}>` : null,
@@ -450,6 +503,9 @@ function buildSheetSummaryEmbed(sheet, house, { includeStoryPreview = true } = {
         name: 'Bênção Inicial',
         value: formatBlessingsInline(sheet.blessings).slice(0, 1024),
       },
+      ...(includeSecrets && sheet.secrets?.trim()
+        ? [{ name: 'Segredos', value: sheet.secrets.trim().slice(0, 1024) }]
+        : []),
     )
     .setTimestamp();
 
@@ -470,7 +526,7 @@ function buildCharacterPanelPayload(sheet, house) {
   return { embeds: [embed], components: [] };
 }
 
-async function createPublicSheetThread(guild, config, sheet, house) {
+async function createPrivateSheetThread(guild, config, sheet, house) {
   if (!guild) return null;
   const parentId = config.registrationChannelId || config.vacanciesChannelId;
   if (!parentId) return null;
@@ -491,32 +547,17 @@ async function createPublicSheetThread(guild, config, sheet, house) {
   const safeName = `ficha-${slug || String(sheet.userId).slice(0, 20)}`;
 
   const payload = buildWizardMessagePayload(sheet, house);
-  const welcomeText = `<@${sheet.userId}> Seu tópico público de ficha na **${house?.name || sheet.houseName}** foi aberto! Use os botões abaixo para classificar seus atributos, definir suas 5 habilidades e enviar sua ficha para aprovação.`;
+  const welcomeText = `<@${sheet.userId}> Bem-vindo ao seu tópico privado de ficha na **${house?.name || sheet.houseName}**! Use os botões abaixo para classificar seus atributos, escolher suas 5 habilidades, definir sua bênção inicial, registrar seus segredos e enviar sua ficha para aprovação.`;
 
-  let thread;
-  let controlMsg = null;
+  const thread = await parent.threads.create({
+    name: safeName,
+    type: ChannelType.PrivateThread,
+    invitable: false,
+    reason: `Tópico privado de ficha RP para ${sheet.userId}`,
+  });
 
-  if (parent.type === ChannelType.GuildForum || parent.type === ChannelType.GuildMedia) {
-    thread = await parent.threads.create({
-      name: safeName,
-      message: { content: welcomeText, ...payload },
-      reason: `Tópico público de ficha RP para ${sheet.userId}`,
-    });
-    controlMsg = await thread.fetchStarterMessage().catch(() => null);
-  } else {
-    thread = await parent.threads.create({
-      name: safeName,
-      type: ChannelType.PublicThread,
-      reason: `Tópico público de ficha RP para ${sheet.userId}`,
-    });
-    await thread.members.add(sheet.userId).catch(() => {});
-    controlMsg = await thread.send({ content: welcomeText, ...payload });
-  }
-
-  if (parent.type === ChannelType.GuildForum || parent.type === ChannelType.GuildMedia) {
-    await thread.members.add(sheet.userId).catch(() => {});
-  }
-
+  await thread.members.add(sheet.userId).catch(() => {});
+  const controlMsg = await thread.send({ content: welcomeText, ...payload });
   if (controlMsg) {
     await controlMsg.pin().catch(() => {});
   }
@@ -528,168 +569,61 @@ async function createPublicSheetThread(guild, config, sheet, house) {
   return { thread, sheet: updated };
 }
 
-async function attachPlayerPublicThread(client, thread) {
-  if (!client || !thread?.guildId || !thread.isThread?.()) return null;
-  if (
-    thread.type !== ChannelType.PublicThread &&
-    thread.type !== ChannelType.AnnouncementThread
-  ) {
-    return null;
+async function addApproversToThread(guild, thread, approverRoleId) {
+  if (!guild || !thread || !approverRoleId) return;
+  try {
+    let role = guild.roles.cache.get(approverRoleId);
+    if (!role) role = await guild.roles.fetch(approverRoleId).catch(() => null);
+    if (!role) return;
+    if (role.members.size === 0) {
+      await guild.members.fetch().catch(() => {});
+    }
+    const members = [...role.members.values()].slice(0, 25);
+    for (const member of members) {
+      if (member.user?.bot) continue;
+      await thread.members.add(member.id).catch(() => {});
+    }
+  } catch (error) {
+    console.warn('[Corvo] Não foi possível adicionar aprovadores ao tópico privado:', error.message ?? error);
   }
-
-  let ownerId = thread.ownerId || '';
-  if (!ownerId) {
-    const starter = await thread.fetchStarterMessage().catch(() => null);
-    ownerId = starter?.author?.id || '';
-  }
-  if (!ownerId || ownerId === client.user?.id) return null;
-
-  const guildId = String(thread.guildId);
-  const config = await getGuildRpConfig(guildId);
-  if (!config.registrationChannelId || String(thread.parentId) !== String(config.registrationChannelId)) {
-    return null;
-  }
-
-  return withKeyLock(`user:${guildId}:${ownerId}`, async () => {
-    const sheet = await getActiveSheetByUser(guildId, ownerId);
-    if (!sheet) return null;
-    if (
-      sheet.status !== SHEET_STATUSES.PETICAO_PENDENTE &&
-      sheet.status !== SHEET_STATUSES.RASCUNHO &&
-      sheet.status !== SHEET_STATUSES.AJUSTES_SOLICITADOS
-    ) {
-      return null;
-    }
-
-    if (sheet.threadId && sheet.threadId === thread.id) {
-      return { sheet, thread, alreadyAttached: true };
-    }
-    if (sheet.threadId) {
-      const existing = await resolveThread(thread.guild, sheet.threadId);
-      if (existing && !existing.archived && !existing.locked) {
-        return null;
-      }
-    }
-
-    await thread.join().catch(() => {});
-    const house = await getRpHouseById(guildId, sheet.houseId);
-    const payload = buildWizardMessagePayload(sheet, house);
-    const welcomeText = `<@${sheet.userId}> Tópico público vinculado à sua reserva na **${house?.name || sheet.houseName}**! Use os botões abaixo para classificar seus atributos, definir suas 5 habilidades e enviar sua ficha para aprovação.`;
-
-    let controlMsg = null;
-    try {
-      controlMsg = await thread.send({ content: welcomeText, ...payload });
-    } catch {
-      await new Promise((r) => setTimeout(r, 700));
-      controlMsg = await thread.send({ content: welcomeText, ...payload }).catch(() => null);
-    }
-    if (controlMsg) {
-      await controlMsg.pin().catch(() => {});
-    }
-
-    const updated = await updateSheetRecord(guildId, sheet.id, {
-      threadId: thread.id,
-      controlMessageId: controlMsg?.id || '',
-    });
-
-    await writeAuditLog(client, guildId, {
-      actorId: ownerId,
-      targetUserId: ownerId,
-      sheetId: updated.id,
-      houseId: updated.houseId,
-      action: 'PUBLIC_THREAD_ATTACHED',
-      summary: `<@${ownerId}> abriu o tópico público <#${thread.id}> para a ficha na **${updated.houseName}**.`,
-    });
-
-    return { sheet: updated, thread, alreadyAttached: false };
-  });
 }
 
-async function refreshWizardMessage(client, guildId, sheet) {
-  if (!client || !sheet?.threadId) return;
-  const guild = client.guilds.cache.get(guildId) || (await client.guilds.fetch(guildId).catch(() => null));
-  if (!guild) return;
+async function notifyApproversInPrivateThread(guild, config, sheet, house) {
+  if (!guild || !sheet?.threadId) return;
   const thread = await resolveThread(guild, sheet.threadId);
   if (!thread) return;
 
-  const house = await getRpHouseById(guildId, sheet.houseId);
-  const payload = buildWizardMessagePayload(sheet, house);
-
-  if (sheet.controlMessageId) {
-    const msg = await thread.messages.fetch(sheet.controlMessageId).catch(() => null);
-    if (msg) {
-      await msg.edit(payload).catch(() => {});
-      return;
-    }
+  if (config.approverRoleId) {
+    await addApproversToThread(guild, thread, config.approverRoleId);
   }
-  const sent = await thread.send(payload).catch(() => null);
-  if (sent) {
-    await updateSheetRecord(guildId, sheet.id, { controlMessageId: sent.id });
-  }
-}
 
-async function notifyApproversInRegistrationChannel(client, guild, config, sheet, house) {
-  const channelId = config.registrationChannelId || config.vacanciesChannelId;
   const mention = config.approverRoleId ? `<@&${config.approverRoleId}>` : 'Equipe de Aprovação';
   const allowedMentions = config.approverRoleId ? { roles: [config.approverRoleId] } : { parse: [] };
 
-  const embed = buildSheetSummaryEmbed(sheet, house, { includeStoryPreview: false });
-  embed.setTitle(`Nova Ficha para Avaliação — ${house?.name || sheet.houseName}`);
-  embed.setColor(0xd99b26);
-  embed.setFooter({ text: 'Use /aprovado ou /reprovado dentro do tópico público da ficha.' });
-
-  const components = sheet.threadId
-    ? [
-        new ActionRowBuilder().addComponents(
-          new ButtonBuilder()
-            .setStyle(ButtonStyle.Link)
-            .setLabel('Abrir tópico da ficha')
-            .setURL(`https://discord.com/channels/${guild.id}/${sheet.threadId}`),
-        ),
-      ]
-    : [];
-
-  let notifiedInChannel = false;
-  if (channelId) {
-    const channel = await client.channels.fetch(channelId).catch(() => null);
-    if (
-      channel?.isTextBased?.() &&
-      channel.type !== ChannelType.GuildForum &&
-      channel.type !== ChannelType.GuildMedia
-    ) {
-      await channel
-        .send({
-          content: `${mention} Nova ficha enviada por <@${sheet.userId}> para **${house?.name || sheet.houseName}** (${sheet.threadId ? `<#${sheet.threadId}>` : 'sem tópico'}).`,
-          embeds: [embed],
-          components,
-          allowedMentions,
-        })
-        .then(() => {
-          notifiedInChannel = true;
-        })
-        .catch((err) => {
-          console.error('[Corvo] Falha ao notificar aprovadores no chat_registro:', err.message ?? err);
-        });
-    }
-  }
-
-  if (!notifiedInChannel && sheet.threadId) {
-    const thread = await resolveThread(guild, sheet.threadId);
-    if (thread) {
-      await thread
-        .send({
-          content: `${mention} Ficha de <@${sheet.userId}> enviada para avaliação! Use \`/aprovado\` ou \`/reprovado\` neste tópico.`,
-          embeds: [embed],
-          allowedMentions,
-        })
-        .catch((err) => {
-          console.error('[Corvo] Falha ao notificar aprovadores no tópico da ficha:', err.message ?? err);
-        });
-    }
-  }
+  await thread
+    .send({
+      content: `${mention} A ficha de <@${sheet.userId}> na **${house?.name || sheet.houseName}** foi concluída e está pronta para avaliação. Use \`/aprovado\` ou \`/reprovado\` neste tópico.`,
+      allowedMentions,
+    })
+    .catch((err) => {
+      console.error('[Corvo] Falha ao marcar aprovadores no tópico privado:', err.message ?? err);
+    });
 }
 
-async function openPetition({ client, guild, userId, houseId }) {
+async function getBlessingOccupancyMap(guildId, { excludeSheetId = '' } = {}) {
+  const sheets = await listGuildSheets(guildId, ACTIVE_STATUSES);
+  const counts = {};
+  for (const s of sheets) {
+    if (excludeSheetId && String(s.id) === String(excludeSheetId)) continue;
+    for (const raw of s.blessings || []) {
+      const id = normalizeBlessingId(raw);
+      if (id) counts[id] = (counts[id] || 0) + 1;
+    }
+  }
+  return counts;
+}
+
+async function openPetition({ client, guild, userId, houseId, allowStaffOnly = false }) {
   const guildId = String(guild.id);
   const emptyIdentity = { name: '', age: null, region: '', religion: '', epithet: '' };
 
@@ -707,6 +641,12 @@ async function openPetition({ client, guild, userId, houseId }) {
     const house = await getRpHouseById(guildId, houseId);
     if (!house || !house.playable) {
       throw Object.assign(new Error('Esta casa não está disponível como Casa Jogável.'), { status: 400 });
+    }
+    if (house.requiresApproval && !allowStaffOnly) {
+      throw Object.assign(
+        new Error(`A **${house.name}** é definida somente por Staff e não pode ser selecionada em petições.`),
+        { status: 403 },
+      );
     }
     if (!hasAvailableSlot(house)) {
       throw Object.assign(new Error(`A **${house.name}** está lotada no momento.`), { status: 409 });
@@ -757,14 +697,14 @@ async function openPetition({ client, guild, userId, houseId }) {
     let thread = null;
     let threadError = '';
     try {
-      const created = await createPublicSheetThread(guild, config, sheet, house);
+      const created = await createPrivateSheetThread(guild, config, sheet, house);
       if (created) {
         thread = created.thread;
         sheet = created.sheet;
       }
     } catch (error) {
-      threadError = error?.message || 'Sem permissão para criar tópico público no canal de registro.';
-      console.error('[Corvo] Falha ao criar tópico público de ficha:', threadError);
+      threadError = error?.message || 'Sem permissão para criar tópico privado no canal de registro.';
+      console.error('[Corvo] Falha ao criar tópico privado de ficha:', threadError);
     }
 
     if (config.awaitingSheetRoleId) {
@@ -943,23 +883,117 @@ async function saveSkillsForAttribute({ client, guild, userId, sheetId, attrKey,
   return updated;
 }
 
+async function refreshWizardMessage(client, guildId, sheet) {
+  if (!client || !sheet?.threadId) return;
+  const guild = client.guilds.cache.get(guildId) || (await client.guilds.fetch(guildId).catch(() => null));
+  if (!guild) return;
+  const thread = await resolveThread(guild, sheet.threadId);
+  if (!thread) return;
+
+  const house = await getRpHouseById(guildId, sheet.houseId);
+  const payload = buildWizardMessagePayload(sheet, house);
+
+  if (sheet.controlMessageId) {
+    const msg = await thread.messages.fetch(sheet.controlMessageId).catch(() => null);
+    if (msg) {
+      await msg.edit(payload).catch(() => {});
+      return;
+    }
+  }
+  const sent = await thread.send(payload).catch(() => null);
+  if (sent) {
+    await updateSheetRecord(guildId, sheet.id, { controlMessageId: sent.id });
+  }
+}
+
 async function saveBlessingStep({ client, guild, userId, sheetId, blessingId }) {
+  const guildId = String(guild.id);
+  return withKeyLock(`blessings:${guildId}`, async () => {
+    const sheet = await getSheetById(guildId, sheetId);
+    if (!sheet || sheet.userId !== userId) {
+      throw Object.assign(new Error('Você só pode editar a sua própria ficha.'), { status: 403 });
+    }
+    if (!isStepEditable(sheet, 'blessing')) {
+      throw Object.assign(new Error('Esta ficha está travada e não pode mais ser editada.'), { status: 400 });
+    }
+
+    const cleanId = normalizeBlessingId(blessingId);
+    if (!blessingId || blessingId === '__clear__') {
+      const updated = await updateSheetRecord(guildId, sheet.id, { blessings: [] });
+      await refreshWizardMessage(client, guildId, updated);
+      return updated;
+    }
+
+    const spec = getBlessingSpec(cleanId);
+    if (!spec) {
+      throw Object.assign(new Error('Bênção inválida.'), { status: 400 });
+    }
+
+    const [config, occupancy] = await Promise.all([
+      getGuildRpConfig(guildId),
+      getBlessingOccupancyMap(guildId, { excludeSheetId: sheet.id }),
+    ]);
+
+    const limit = config.blessingSlots?.[spec.id];
+    const used = occupancy[spec.id] || 0;
+    if (typeof limit === 'number') {
+      if (limit === 0) {
+        throw Object.assign(new Error(`A bênção **${spec.label}** está fechada no momento (0 vagas).`), { status: 409 });
+      }
+      if (used >= limit) {
+        throw Object.assign(
+          new Error(`A bênção **${spec.label}** já atingiu o limite de vagas (${used}/${limit}).`),
+          { status: 409 },
+        );
+      }
+    }
+
+    const updated = await updateSheetRecord(guildId, sheet.id, { blessings: [spec.id] });
+    await refreshWizardMessage(client, guildId, updated);
+    return updated;
+  });
+}
+
+async function saveSecretsStep({ client, guild, userId, sheetId, secretsText }) {
+  const guildId = String(guild.id);
+  const sheet = await getSheetById(guildId, sheetId);
+  if (!sheet || sheet.userId !== userId) {
+    throw Object.assign(new Error('Você só pode editar os segredos da sua própria ficha.'), { status: 403 });
+  }
+  if (!isSecretsEditable(sheet)) {
+    throw Object.assign(
+      new Error('Os segredos não podem mais ser alterados após a aprovação ou encerramento da ficha.'),
+      { status: 400 },
+    );
+  }
+
+  const cleanSecrets = String(secretsText || '').trim().slice(0, 2000);
+  const updated = await updateSheetRecord(guildId, sheet.id, { secrets: cleanSecrets });
+  await refreshWizardMessage(client, guildId, updated);
+  return updated;
+}
+
+async function toggleSovereignChoice({ client, guild, userId, sheetId }) {
   const guildId = String(guild.id);
   const sheet = await getSheetById(guildId, sheetId);
   if (!sheet || sheet.userId !== userId) {
     throw Object.assign(new Error('Você só pode editar a sua própria ficha.'), { status: 403 });
   }
-  if (!isStepEditable(sheet, 'blessing')) {
+  if (!isStepEditable(sheet, 'sovereign')) {
     throw Object.assign(new Error('Esta ficha está travada e não pode mais ser editada.'), { status: 400 });
   }
 
-  const check = validateBlessingsSelection(blessingId ? [blessingId] : []);
-  if (!check.valid) {
-    throw Object.assign(new Error(check.errors.join('\n')), { status: 400 });
-  }
+  const nextVal = !Boolean(sheet.wantsSovereign);
+  await setHouseMemberLordFlag({
+    guildId,
+    houseId: sheet.houseId,
+    userId,
+    isLord: nextVal,
+  });
 
-  const updated = await updateSheetRecord(guildId, sheet.id, { blessings: check.data });
+  const updated = await updateSheetRecord(guildId, sheet.id, { wantsSovereign: nextVal });
   await refreshWizardMessage(client, guildId, updated);
+  await refreshVacancyBoard(client, guildId).catch(() => {});
   return updated;
 }
 
@@ -1053,7 +1087,7 @@ async function submitSheetForReview({ client, guild, userId, sheetId }) {
   const updated = await updateSheetRecord(guildId, sheet.id, patch);
   await refreshWizardMessage(client, guildId, updated);
 
-  await notifyApproversInRegistrationChannel(client, guild, config, updated, house);
+  await notifyApproversInPrivateThread(guild, config, updated, house);
 
   await writeAuditLog(client, guildId, {
     actorId: userId,
@@ -1095,6 +1129,7 @@ async function approveSheet({ client, guild, actorId, sheetId, lockThread = true
     sheetId: sheet.id,
     characterName: sheet.identity.name,
     title: sheet.classification?.title || '',
+    isLord: Boolean(sheet.wantsSovereign),
   });
 
   const protocol = sheet.protocol || generateProtocol();
@@ -1403,7 +1438,7 @@ async function repairGuildRpSystem(client, guild) {
 
       const existingThread = await resolveThread(guild, sheet.threadId);
       if (!existingThread) {
-        const recreated = await createPublicSheetThread(guild, config, sheet, house).catch(() => null);
+        const recreated = await createPrivateSheetThread(guild, config, sheet, house).catch(() => null);
         if (recreated) {
           recreatedThreads += 1;
         }
@@ -1610,6 +1645,372 @@ async function listPlayersInAnalysis(client, guild) {
   };
 }
 
+async function adminUnlockSheet({ client, guild, actorId, targetUserId, step = 'all' }) {
+  const guildId = String(guild.id);
+  const sheet = await getActiveSheetByUser(guildId, targetUserId);
+  if (!sheet) {
+    throw Object.assign(new Error('Este jogador não possui ficha ativa para desbloquear.'), { status: 404 });
+  }
+
+  const validSteps = ['attributes', 'skills', 'blessing', 'secrets', 'sovereign'];
+  const unlockedSteps =
+    step === 'all' || !validSteps.includes(step) ? [...validSteps] : [step];
+
+  const updated = await updateSheetRecord(guildId, sheet.id, {
+    status: SHEET_STATUSES.AJUSTES_SOLICITADOS,
+    unlockedSteps,
+    staffFeedback: `Ficha desbloqueada manualmente por <@${actorId}> para edição (${step === 'all' ? 'completa' : STEP_LABELS[step] || step}).`,
+  });
+
+  if (updated.threadId) {
+    const thread = await setThreadLockState(guild, updated.threadId, false, false, 'Ficha desbloqueada por admin');
+    if (thread) {
+      await thread
+        .send(`<@${targetUserId}> Sua ficha foi **desbloqueada** por <@${actorId}> para edições. Use o painel acima e clique em **Enviar Ficha** ao concluir.`)
+        .catch(() => {});
+    }
+  }
+  await refreshWizardMessage(client, guildId, updated);
+  await writeAuditLog(client, guildId, {
+    actorId,
+    targetUserId,
+    sheetId: updated.id,
+    houseId: updated.houseId,
+    action: 'ADMIN_UNLOCK_SHEET',
+    summary: `Ficha de <@${targetUserId}> desbloqueada (${unlockedSteps.join(', ')}).`,
+  });
+  return updated;
+}
+
+async function adminLockSheet({ client, guild, actorId, targetUserId }) {
+  const guildId = String(guild.id);
+  const sheet = await getActiveSheetByUser(guildId, targetUserId);
+  if (!sheet) {
+    throw Object.assign(new Error('Este jogador não possui ficha ativa para bloquear.'), { status: 404 });
+  }
+
+  const nextStatus = sheet.reviewedAt ? SHEET_STATUSES.ATIVA : SHEET_STATUSES.EM_ANALISE;
+  const updated = await updateSheetRecord(guildId, sheet.id, {
+    status: nextStatus,
+    unlockedSteps: [],
+    staffFeedback: '',
+  });
+
+  await refreshWizardMessage(client, guildId, updated);
+  if (updated.threadId) {
+    await setThreadLockState(guild, updated.threadId, true, false, 'Ficha bloqueada por admin');
+  }
+  await writeAuditLog(client, guildId, {
+    actorId,
+    targetUserId,
+    sheetId: updated.id,
+    houseId: updated.houseId,
+    action: 'ADMIN_LOCK_SHEET',
+    summary: `Ficha de <@${targetUserId}> travada manualmente (${nextStatus}).`,
+  });
+  return updated;
+}
+
+async function adminAddPlayerToHouse({
+  client,
+  guild,
+  actorId,
+  targetUserId,
+  houseId,
+  isSovereign = false,
+  autoApprove = false,
+}) {
+  const result = await openPetition({
+    client,
+    guild,
+    userId: targetUserId,
+    houseId,
+    allowStaffOnly: true,
+  });
+
+  let sheet = result.sheet;
+  let house = result.house;
+
+  if (isSovereign) {
+    await setHouseMemberLordFlag({
+      guildId: guild.id,
+      houseId: house.id,
+      userId: targetUserId,
+      isLord: true,
+    });
+    sheet = await updateSheetRecord(guild.id, sheet.id, { wantsSovereign: true });
+    await refreshWizardMessage(client, guild.id, sheet);
+  }
+
+  if (autoApprove) {
+    const approved = await approveSheet({
+      client,
+      guild,
+      actorId,
+      sheetId: sheet.id,
+      lockThread: true,
+    });
+    sheet = approved.sheet;
+    house = approved.house;
+  } else {
+    await refreshVacancyBoard(client, guild.id).catch(() => {});
+  }
+
+  await writeAuditLog(client, guild.id, {
+    actorId,
+    targetUserId,
+    sheetId: sheet.id,
+    houseId: house.id,
+    action: 'ADMIN_ADD_SLOT',
+    summary: `<@${targetUserId}> adicionado manualmente à **${house.name}**${isSovereign ? ' (Lorde Soberano)' : ''}${autoApprove ? ' [aprovado direto]' : ''}.`,
+  });
+
+  return { sheet, house, thread: result.thread, threadError: result.threadError };
+}
+
+async function adminTransferPlayerHouse({
+  client,
+  guild,
+  actorId,
+  targetUserId,
+  newHouseId,
+  isSovereign = false,
+}) {
+  const guildId = String(guild.id);
+  return withKeyLock(`user:${guildId}:${targetUserId}`, async () => {
+    const sheet = await getActiveSheetByUser(guildId, targetUserId);
+    if (!sheet) {
+      throw Object.assign(new Error('Este jogador não possui vaga/ficha ativa para transferir.'), { status: 404 });
+    }
+    if (String(sheet.houseId) === String(newHouseId)) {
+      throw Object.assign(new Error('Este jogador já pertence a essa Casa.'), { status: 400 });
+    }
+
+    const [config, oldHouse, newHouse] = await Promise.all([
+      getGuildRpConfig(guildId),
+      getRpHouseById(guildId, sheet.houseId),
+      getRpHouseById(guildId, newHouseId),
+    ]);
+    if (!newHouse || !newHouse.playable) {
+      throw Object.assign(new Error('A nova casa selecionada não está marcada como jogável.'), { status: 400 });
+    }
+    if (!hasAvailableSlot(newHouse)) {
+      throw Object.assign(new Error(`A **${newHouse.name}** está lotada no momento.`), { status: 409 });
+    }
+    if (isSovereign && hasLordOccupied(newHouse, { excludeUserId: targetUserId })) {
+      throw Object.assign(new Error(`A vaga de Lorde Soberano em **${newHouse.name}** já está ocupada.`), { status: 409 });
+    }
+
+    await reserveHouseSlot({
+      guildId,
+      houseId: newHouse.id,
+      userId: targetUserId,
+      sheetId: sheet.id,
+      characterName: sheet.identity?.name || '',
+      expiresAt: sheet.reservationExpiresAt,
+    });
+
+    if (sheet.status === SHEET_STATUSES.ATIVA || sheet.status === SHEET_STATUSES.EM_REVISAO) {
+      await confirmHouseMember({
+        guildId,
+        houseId: newHouse.id,
+        userId: targetUserId,
+        sheetId: sheet.id,
+        characterName: sheet.identity?.name || '',
+        title: sheet.classification?.title || '',
+        isLord: Boolean(isSovereign),
+      });
+    } else if (isSovereign) {
+      await setHouseMemberLordFlag({
+        guildId,
+        houseId: newHouse.id,
+        userId: targetUserId,
+        isLord: true,
+      });
+    }
+
+    await releaseHouseSlot({
+      guildId,
+      houseId: sheet.houseId,
+      userId: targetUserId,
+      characterName: sheet.identity?.name || '',
+      reason: `transferido para ${newHouse.name}`,
+      archiveToPast: true,
+    });
+
+    const updated = await updateSheetRecord(guildId, sheet.id, {
+      houseId: newHouse.id,
+      houseName: newHouse.name,
+      wantsSovereign: Boolean(isSovereign),
+    });
+
+    if (sheet.status === SHEET_STATUSES.ATIVA || sheet.status === SHEET_STATUSES.EM_REVISAO) {
+      await syncMemberRoles(guild, targetUserId, {
+        removeRoleIds: [oldHouse?.roleId],
+        addRoleIds: [newHouse.roleId, config.activeCharacterRoleId],
+      });
+    }
+
+    await refreshWizardMessage(client, guildId, updated);
+    await refreshVacancyBoard(client, guildId).catch(() => {});
+    await writeAuditLog(client, guildId, {
+      actorId,
+      targetUserId,
+      sheetId: updated.id,
+      houseId: newHouse.id,
+      action: 'ADMIN_TRANSFER_HOUSE',
+      summary: `<@${targetUserId}> transferido de **${oldHouse?.name || sheet.houseName}** para **${newHouse.name}**.`,
+    });
+    return { sheet: updated, oldHouse, newHouse };
+  });
+}
+
+async function adminSetAttributes({ client, guild, actorId, targetUserId, attributesInput }) {
+  const guildId = String(guild.id);
+  const sheet = await getActiveSheetByUser(guildId, targetUserId);
+  if (!sheet) {
+    throw Object.assign(new Error('Este jogador não possui ficha ativa.'), { status: 404 });
+  }
+  const check = validateAttributeGrades(attributesInput);
+  if (!check.valid) {
+    throw Object.assign(new Error(check.errors.join('\n')), { status: 400 });
+  }
+  const updated = await updateSheetRecord(guildId, sheet.id, { attributes: check.data });
+  await refreshWizardMessage(client, guildId, updated);
+  await writeAuditLog(client, guildId, {
+    actorId,
+    targetUserId,
+    sheetId: updated.id,
+    houseId: updated.houseId,
+    action: 'ADMIN_EDIT_ATTRIBUTES',
+    summary: `Atributos de <@${targetUserId}> atualizados manualmente por <@${actorId}>.`,
+  });
+  return updated;
+}
+
+async function adminEditSkills({ client, guild, actorId, targetUserId, action, skillId = '' }) {
+  const guildId = String(guild.id);
+  const sheet = await getActiveSheetByUser(guildId, targetUserId);
+  if (!sheet) {
+    throw Object.assign(new Error('Este jogador não possui ficha ativa.'), { status: 404 });
+  }
+  let nextSkills = [...(sheet.skills || [])];
+  if (action === 'limpar') {
+    nextSkills = [];
+  } else if (action === 'remover') {
+    const cleanId = String(skillId || '').trim();
+    const before = nextSkills.length;
+    nextSkills = nextSkills.filter((s) => s.id !== cleanId);
+    if (nextSkills.length === before) {
+      throw Object.assign(new Error('Esta habilidade não está na ficha do jogador.'), { status: 400 });
+    }
+  } else if (action === 'adicionar') {
+    const spec = SKILLS_BY_ID.get(String(skillId || '').trim());
+    if (!spec) {
+      throw Object.assign(new Error('Habilidade inválida. Selecione na lista de autocompletar.'), { status: 400 });
+    }
+    if (!nextSkills.some((s) => s.id === spec.id)) {
+      nextSkills.push({
+        id: spec.id,
+        name: spec.name,
+        attribute: spec.attribute,
+        bonus: spec.bonus,
+        level: 0,
+      });
+    }
+  } else {
+    throw Object.assign(new Error('Ação de habilidade inválida.'), { status: 400 });
+  }
+
+  const updated = await updateSheetRecord(guildId, sheet.id, { skills: nextSkills });
+  await refreshWizardMessage(client, guildId, updated);
+  await writeAuditLog(client, guildId, {
+    actorId,
+    targetUserId,
+    sheetId: updated.id,
+    houseId: updated.houseId,
+    action: 'ADMIN_EDIT_SKILLS',
+    summary: `Habilidades de <@${targetUserId}> editadas manualmente (${action}${skillId ? `: ${skillId}` : ''}).`,
+  });
+  return updated;
+}
+
+async function adminSetBlessing({ client, guild, actorId, targetUserId, blessingId = '' }) {
+  const guildId = String(guild.id);
+  const sheet = await getActiveSheetByUser(guildId, targetUserId);
+  if (!sheet) {
+    throw Object.assign(new Error('Este jogador não possui ficha ativa.'), { status: 404 });
+  }
+  const isClear = !blessingId || blessingId === 'nenhuma' || blessingId === '__clear__';
+  let nextBlessings = [];
+  if (!isClear) {
+    const spec = getBlessingSpec(blessingId);
+    if (!spec) {
+      throw Object.assign(new Error('Bênção inválida. Selecione na lista de autocompletar ou use "nenhuma".'), { status: 400 });
+    }
+    nextBlessings = [spec.id];
+  }
+
+  const updated = await updateSheetRecord(guildId, sheet.id, { blessings: nextBlessings });
+  await refreshWizardMessage(client, guildId, updated);
+  await writeAuditLog(client, guildId, {
+    actorId,
+    targetUserId,
+    sheetId: updated.id,
+    houseId: updated.houseId,
+    action: 'ADMIN_EDIT_BLESSING',
+    summary: `Bênção de <@${targetUserId}> definida manualmente: ${nextBlessings[0] || 'nenhuma'}.`,
+  });
+  return updated;
+}
+
+async function adminSetSecrets({ client, guild, actorId, targetUserId, secrets = '' }) {
+  const guildId = String(guild.id);
+  const sheet = await getActiveSheetByUser(guildId, targetUserId);
+  if (!sheet) {
+    throw Object.assign(new Error('Este jogador não possui ficha ativa.'), { status: 404 });
+  }
+  const clean = String(secrets || '').trim().slice(0, 2000);
+  const updated = await updateSheetRecord(guildId, sheet.id, { secrets: clean });
+  await refreshWizardMessage(client, guildId, updated);
+  await writeAuditLog(client, guildId, {
+    actorId,
+    targetUserId,
+    sheetId: updated.id,
+    houseId: updated.houseId,
+    action: 'ADMIN_EDIT_SECRETS',
+    summary: `Segredos de <@${targetUserId}> atualizados manualmente por <@${actorId}>.`,
+  });
+  return updated;
+}
+
+async function adminSetSovereign({ client, guild, actorId, targetUserId, isSovereign }) {
+  const guildId = String(guild.id);
+  const sheet = await getActiveSheetByUser(guildId, targetUserId);
+  if (!sheet) {
+    throw Object.assign(new Error('Este jogador não possui ficha ativa.'), { status: 404 });
+  }
+  const want = Boolean(isSovereign);
+  await setHouseMemberLordFlag({
+    guildId,
+    houseId: sheet.houseId,
+    userId: targetUserId,
+    isLord: want,
+  });
+  const updated = await updateSheetRecord(guildId, sheet.id, { wantsSovereign: want });
+  await refreshWizardMessage(client, guildId, updated);
+  await refreshVacancyBoard(client, guildId).catch(() => {});
+  await writeAuditLog(client, guildId, {
+    actorId,
+    targetUserId,
+    sheetId: updated.id,
+    houseId: updated.houseId,
+    action: 'ADMIN_EDIT_SOVEREIGN',
+    summary: `Status de Lorde Soberano de <@${targetUserId}> em **${updated.houseName}** definido como **${want ? 'Sim' : 'Não'}**.`,
+  });
+  return updated;
+}
+
 module.exports = {
   getActiveSheetByUser,
   getSheetById,
@@ -1618,17 +2019,20 @@ module.exports = {
   listPendingQueue,
   listExpirableSheets,
   listPlayersInAnalysis,
+  getBlessingOccupancyMap,
+  isSecretsEditable,
   updateSheetRecord,
   buildWizardMessagePayload,
   buildSheetSummaryEmbed,
   buildCharacterPanelPayload,
   openPetition,
-  attachPlayerPublicThread,
   saveIdentityStep,
   saveSingleAttributeGrade,
   saveAttributesModalStep,
   saveSkillsForAttribute,
   saveBlessingStep,
+  saveSecretsStep,
+  toggleSovereignChoice,
   submitSheetForReview,
   approveSheet,
   rejectSheet,
@@ -1642,4 +2046,13 @@ module.exports = {
   syncTitleFromRoles,
   resolveRoleMappedTitle,
   resolveThread,
+  adminUnlockSheet,
+  adminLockSheet,
+  adminAddPlayerToHouse,
+  adminTransferPlayerHouse,
+  adminSetAttributes,
+  adminEditSkills,
+  adminSetBlessing,
+  adminSetSecrets,
+  adminSetSovereign,
 };

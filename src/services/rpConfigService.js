@@ -52,6 +52,7 @@ function defaultConfig(guildId) {
     storyMinChars: 150,
     storyMaxChars: 16000,
     titleRoles: {},
+    blessingSlots: {},
   };
 }
 
@@ -70,6 +71,7 @@ function normalizeTitleRoles(raw) {
 function normalizeConfig(doc, guildId) {
   const base = defaultConfig(guildId);
   if (!doc) return base;
+  const { normalizeBlessingSlots } = require('../constants/rpRules');
   return {
     guildId: String(doc.guildId || guildId),
     vacanciesChannelId: doc.vacanciesChannelId || '',
@@ -86,6 +88,7 @@ function normalizeConfig(doc, guildId) {
     storyMinChars: Number(doc.storyMinChars) || 150,
     storyMaxChars: Number(doc.storyMaxChars) || 16000,
     titleRoles: normalizeTitleRoles(doc.titleRoles),
+    blessingSlots: normalizeBlessingSlots(doc.blessingSlots),
   };
 }
 
@@ -141,7 +144,7 @@ function inspectBotPermissions(guild) {
     [PermissionFlagsBits.ManageChannels, 'Gerenciar Canais'],
     [PermissionFlagsBits.ManageRoles, 'Gerenciar Cargos'],
     [PermissionFlagsBits.ManageThreads, 'Gerenciar Tópicos'],
-    [PermissionFlagsBits.CreatePublicThreads, 'Criar Tópicos Públicos'],
+    [PermissionFlagsBits.CreatePrivateThreads, 'Criar Tópicos Privados'],
     [PermissionFlagsBits.SendMessagesInThreads, 'Enviar Mensagens em Tópicos'],
   ];
   for (const [flag, label] of required) {

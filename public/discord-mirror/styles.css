@@ -4777,3 +4777,77 @@ button:not(:disabled):active,
     align-items: flex-start;
   }
 }
+
+/* Configurações de RP — Vagas das Bênçãos */
+.rp-blessing-categories {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rp-blessing-category {
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 180, 74, 0.22);
+  background: rgba(14, 21, 32, 0.65);
+}
+
+.rp-blessing-category h4 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #f5cd58;
+}
+
+.rp-blessing-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.rp-blessing-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(183, 194, 209, 0.14);
+  background: rgba(9, 14, 22, 0.6);
+  font-family: var(--font-ui);
+}
+
+.rp-blessing-slot-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rp-blessing-slot-name strong {
+  font-size: 13px;
+  color: #f2ece0;
+}
+
+.rp-blessing-occ {
+  font-size: 11.5px;
+  color: #9ba7b8;
+}
+
+.rp-blessing-slot-row input[type='number'] {
+  width: 72px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(212, 180, 74, 0.28);
+  background: rgba(16, 25, 38, 0.9);
+  color: #f5ebd4;
+  text-align: center;
+  font-size: 13px;
+}
+
+@media (max-width: 700px) {
+  .rp-blessing-grid {
+    grid-template-columns: 1fr;
+  }
+}

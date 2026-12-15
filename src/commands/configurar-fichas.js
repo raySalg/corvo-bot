@@ -16,7 +16,12 @@ const {
 const { listPlayableHouses, getRpHouseById, setRpHouseRole } = require('../services/rpHouses');
 const { refreshVacancyBoard } = require('../services/rpVacancyBoard');
 const { getActiveSheetByUser, closePlayerSheet } = require('../services/rpSheetService');
-const { STATUS_LABELS } = require('../constants/rpRules');
+const {
+  STATUS_LABELS,
+  INITIAL_BLESSINGS,
+  BLESSING_CATEGORY_MAP,
+  getBlessingSpec,
+} = require('../constants/rpRules');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -36,8 +41,8 @@ module.exports = {
         .addChannelOption((opt) =>
           opt
             .setName('chat_registro')
-            .setDescription('Canal ou fórum onde o bot abre os tópicos públicos das fichas e marca aprovadores')
-            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildForum),
+            .setDescription('Canal de texto onde o bot abre os tópicos privados das fichas')
+            .addChannelTypes(ChannelType.GuildText),
         )
         .addRoleOption((opt) =>
           opt
@@ -78,6 +83,26 @@ module.exports = {
             .setName('cargo')
             .setDescription('Cargo Discord da casa (entregue no /aprovado)')
             .setRequired(true),
+        ),
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName('vaga-bencao')
+        .setDescription('Define a quantidade de vagas de uma Bênção Inicial (-1 ilimitada, 0 fechada).')
+        .addStringOption((opt) =>
+          opt
+            .setName('bencao')
+            .setDescription('Nome da bênção')
+            .setRequired(true)
+            .setAutocomplete(true),
+        )
+        .addIntegerOption((opt) =>
+          opt
+            .setName('vagas')
+            .setDescription('-1 = ilimitadas | 0 = fechada | 1..200 = limite máximo')
+            .setRequired(true)
+            .setMinValue(-1)
+            .setMaxValue(200),
         ),
     )
     .addSubcommand((sub) =>
@@ -123,7 +148,31 @@ module.exports = {
 
   async autocomplete(interaction) {
     try {
-      const focused = String(interaction.options.getFocused() || '').trim().toLowerCase();
+      const focusedOption = interaction.options.getFocused(true);
+      const focused = String(focusedOption?.value || '').trim().toLowerCase();
+
+      if (focusedOption?.name === 'bencao') {
+        const matches = INITIAL_BLESSINGS.filter((b) => {
+          const cat = BLESSING_CATEGORY_MAP.get(b.category)?.label || '';
+          return (
+            !focused ||
+            b.label.toLowerCase().includes(focused) ||
+            b.id.includes(focused) ||
+            cat.toLowerCase().includes(focused)
+          );
+        })
+          .slice(0, 25)
+          .map((b) => {
+            const cat = BLESSING_CATEGORY_MAP.get(b.category)?.label || '';
+            return {
+              name: `${b.label}${cat ? ` (${cat})` : ''}`.slice(0, 100),
+              value: b.id,
+            };
+          });
+        await interaction.respond(matches);
+        return;
+      }
+
       const houses = await listPlayableHouses(interaction.guildId);
       const matches = houses
         .filter((h) => !focused || h.name.toLowerCase().includes(focused))
@@ -244,6 +293,34 @@ module.exports = {
       }
 
       await sendEphemeral(interaction, lines.join('\n'));
+      return;
+    }
+
+    if (sub === 'vaga-bencao') {
+      const blessingInput = interaction.options.getString('bencao', true).trim();
+      const slots = interaction.options.getInteger('vagas', true);
+      const spec = getBlessingSpec(blessingInput);
+      if (!spec) {
+        await sendEphemeral(
+          interaction,
+          '### Bênção não encontrada\nSelecione uma bênção válida na lista de autocompletar.',
+        );
+        return;
+      }
+
+      const config = await getGuildRpConfig(guild.id);
+      const nextSlots = { ...(config.blessingSlots || {}) };
+      if (slots < 0) {
+        delete nextSlots[spec.id];
+      } else {
+        nextSlots[spec.id] = slots;
+      }
+      await saveGuildRpConfig(guild.id, { blessingSlots: nextSlots });
+      const label = slots < 0 ? 'Ilimitadas' : slots === 0 ? 'Fechada (0 vagas)' : `${slots} vaga(s)`;
+      await sendEphemeral(
+        interaction,
+        `### Vagas de Bênção Atualizadas\n• **Bênção:** ${spec.label}\n• **Limite configurado:** ${label}`,
+      );
       return;
     }
 

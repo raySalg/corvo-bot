@@ -1,5 +1,5 @@
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
-const { listPlayableHouses } = require('./rpHouses');
+const { listPlayableHouses, hasLordOccupied } = require('./rpHouses');
 const { getGuildRpConfig, saveGuildRpConfig } = require('./rpConfigService');
 const { withKeyLock } = require('./rpMutex');
 const { getRegionLabel } = require('../constants/rpRules');
@@ -16,42 +16,64 @@ function formatMemberMentions(items = [], limit = 15, formatter = null) {
   return shown.join(', ');
 }
 
-function formatHouseBlock(house) {
+function getHouseStatusIndicator(house) {
   const maxSlots = Number(house.maxSlots) || 0;
   const occupied = Number(house.occupiedCount) || 0;
   const isFull = maxSlots > 0 && occupied >= maxSlots;
-  const statusText = isFull ? 'Lotado' : 'Disponível';
+  if (isFull) {
+    return { dot: '🔴', label: 'Sem vaga', isFull: true, lordFree: false };
+  }
+  const lordOccupied = hasLordOccupied(house);
+  if (!lordOccupied) {
+    return { dot: '🟢', label: 'Lorde soberano livre', isFull: false, lordFree: true };
+  }
+  return { dot: '🟡', label: 'Vaga livre (Lorde preenchido)', isFull: false, lordFree: false };
+}
+
+function formatHouseBlock(house) {
+  const maxSlots = Number(house.maxSlots) || 0;
+  const occupied = Number(house.occupiedCount) || 0;
+  const indicator = getHouseStatusIndicator(house);
   const counter = maxSlots > 0 ? `${occupied}/${maxSlots}` : `${occupied}/∞`;
 
-  const activeText = formatMemberMentions(house.activeMembers, 15, (m) => `<@${m.userId}>`);
-  const pendingText = formatMemberMentions(house.pendingMembers, 10, (m) => `<@${m.userId}>`);
+  const activeText = formatMemberMentions(
+    house.activeMembers,
+    15,
+    (m) => `<@${m.userId}>${m.isLord ? ' *(Lorde)*' : ''}`,
+  );
+  const pendingText = formatMemberMentions(
+    house.pendingMembers,
+    10,
+    (m) => `<@${m.userId}>${m.isLord ? ' *(Lorde)*' : ''}`,
+  );
 
   return [
-    `### ${house.name} — ${statusText} (\`${counter}\`)`,
+    `### ${indicator.dot} ${house.name} — ${indicator.label} (\`${counter}\`)${house.requiresApproval ? ' · 🔒 Somente por Staff' : ''}`,
     `**Região:** ${getRegionLabel(house.regionId)}${house.seat ? ` • **Sede:** ${house.seat}` : ''}${house.roleId ? ` • **Cargo:** <@&${house.roleId}>` : ''}`,
-    `• **Integrantes:** ${activeText}`,
+    `• **Membros:** ${activeText}`,
     `• **Em registro:** ${pendingText}`,
   ].join('\n');
 }
 
 function buildHouseButtonRows(houses = []) {
+  const selectable = houses.filter((h) => !h.requiresApproval);
   const rows = [];
-  for (let i = 0; i < houses.length && rows.length < 5; i += 5) {
-    const slice = houses.slice(i, i + 5);
+  for (let i = 0; i < selectable.length && rows.length < 5; i += 5) {
+    const slice = selectable.slice(i, i + 5);
     const row = new ActionRowBuilder();
     for (const house of slice) {
       const maxSlots = Number(house.maxSlots) || 0;
       const occupied = Number(house.occupiedCount) || 0;
-      const isFull = maxSlots > 0 && occupied >= maxSlots;
+      const indicator = getHouseStatusIndicator(house);
       const counter = maxSlots > 0 ? `${occupied}/${maxSlots}` : `${occupied}`;
-      const label = `${house.name} (${counter})`.slice(0, 80);
+      const label = `${indicator.dot} ${house.name} (${counter})`.slice(0, 80);
 
       row.addComponents(
         new ButtonBuilder()
           .setCustomId(`rp:pet:pick:${house.id}`)
           .setLabel(label)
-          .setStyle(isFull ? ButtonStyle.Secondary : ButtonStyle.Success)
-          .setDisabled(isFull),
+          .setStyle(indicator.isFull ? ButtonStyle.Secondary : ButtonStyle.Success)
+          .setDisabled(indicator.isFull),
       );
     }
     rows.push(row);
@@ -107,23 +129,27 @@ function buildVacancyBoardPages(playableHouses = []) {
 
   const rawPages = [];
   let currentHouses = [];
+  let currentButtonCount = 0;
   let currentBlocks = [];
   let currentLength = 0;
 
   for (const house of onlyPlayable) {
     const block = formatHouseBlock(house);
     const addition = block.length + 2;
+    const needsButton = !house.requiresApproval;
     const hitLimit =
-      currentHouses.length >= MAX_BUTTONS_PER_PAGE ||
+      (needsButton && currentButtonCount >= MAX_BUTTONS_PER_PAGE) ||
       (currentBlocks.length > 0 && currentLength + addition > MAX_PAGE_CHARS);
 
     if (hitLimit) {
       rawPages.push({ houses: currentHouses, text: currentBlocks.join('\n\n') });
       currentHouses = [house];
+      currentButtonCount = needsButton ? 1 : 0;
       currentBlocks = [block];
       currentLength = block.length;
     } else {
       currentHouses.push(house);
+      if (needsButton) currentButtonCount += 1;
       currentBlocks.push(block);
       currentLength += addition;
     }
@@ -135,7 +161,7 @@ function buildVacancyBoardPages(playableHouses = []) {
   return rawPages.map((page, idx) => {
     const isFirst = idx === 0;
     const intro = isFirst
-      ? `**${summary.header}**\nClique no botão com o nome da Casa desejada para reservar sua vaga e abrir seu tópico público de ficha automaticamente.\n\n`
+      ? `**${summary.header}**\n🟢 Lorde soberano livre • 🟡 Vaga livre (Lorde preenchido) • 🔴 Sem vaga\nClique no botão com o nome da Casa desejada para reservar sua vaga e abrir seu tópico privado de ficha.\n\n`
       : '';
     const embed = new EmbedBuilder()
       .setColor(0xb8860b)

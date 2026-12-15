@@ -15,6 +15,7 @@ const {
   MODAL_COMMANDS,
   EPHEMERAL_DEFER_COMMANDS,
   isModalTrigger,
+  isUpdateInPlaceComponent,
   wrapInteractionReply,
 } = require('../utils/interactionReply');
 const { getDiscordPublicKey } = require('../constants/discord');
@@ -61,7 +62,7 @@ function createDeferredInteraction(client, body, { ephemeral = false } = {}) {
 
 function findFocusedOption(options = []) {
   for (const entry of options) {
-    if (entry.focused) return entry.value ?? '';
+    if (entry.focused) return { name: entry.name || '', value: entry.value ?? '' };
     if (Array.isArray(entry.options)) {
       const nested = findFocusedOption(entry.options);
       if (nested !== null) return nested;
@@ -122,7 +123,7 @@ function createInteractionsHttpHandler({ client, commands }) {
         return;
       }
 
-      const focusedValue = findFocusedOption(body.data?.options || []) ?? '';
+      const focusedEntry = findFocusedOption(body.data?.options || []) || { name: '', value: '' };
       let sent = false;
       const adapter = {
         guildId: body.guild_id,
@@ -130,7 +131,7 @@ function createInteractionsHttpHandler({ client, commands }) {
         user: body.member?.user || body.user,
         member: body.member,
         options: {
-          getFocused: () => focusedValue,
+          getFocused: (getFull = false) => (getFull ? focusedEntry : focusedEntry.value),
         },
         respond: async (choices = []) => {
           if (sent) return;
@@ -266,6 +267,19 @@ function createInteractionsHttpHandler({ client, commands }) {
           });
           return;
         }
+      }
+
+      if (isUpdateInPlaceComponent({ customId })) {
+        res.json({
+          type: InteractionResponseType.DEFERRED_UPDATE_MESSAGE,
+        });
+        runInBackground(async () => {
+          const interaction = createDeferredInteraction(client, body, { ephemeral: true });
+          if (!interaction) return;
+          interaction._deferredUpdate = true;
+          await routeInteraction(interaction, commands, { skipAcknowledge: true });
+        });
+        return;
       }
 
       res.json({

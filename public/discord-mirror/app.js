@@ -83,7 +83,6 @@ const els = {
   rpHouseRoleId: document.getElementById('rp-house-role-id'),
   rpHouseDescription: document.getElementById('rp-house-description'),
   rpHousePreviousLords: document.getElementById('rp-house-previous-lords'),
-  rpHouseFamilyTree: document.getElementById('rp-house-family-tree'),
   rpHouseCrest: document.getElementById('rp-house-crest'),
   rpHouseCrestFile: document.getElementById('rp-house-crest-file'),
   rpHouseCrestPreview: document.getElementById('rp-house-crest-preview'),
@@ -2189,6 +2188,80 @@ document.getElementById('rp-title-roles-form')?.addEventListener('submit', async
   }
 });
 
+async function loadRpBlessingSlots() {
+  const container = document.getElementById('rp-blessing-slots-container');
+  if (!container) return;
+  try {
+    const guildParam = state.currentGuildId ? `?guildId=${encodeURIComponent(state.currentGuildId)}` : '';
+    const res = await fetch(`/api/rp-blessing-slots${guildParam}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao carregar vagas das bênçãos.');
+    const categories = data.categories || [];
+    const blessings = data.blessings || [];
+    const slotsMap = data.blessingSlots || {};
+    const occMap = data.occupancy || {};
+
+    container.innerHTML = categories
+      .map((cat) => {
+        const items = blessings.filter((b) => b.category === cat.id);
+        const rows = items
+          .map((b) => {
+            const val = slotsMap[b.id] !== undefined && slotsMap[b.id] !== null ? String(slotsMap[b.id]) : '';
+            const used = Number(occMap[b.id] || 0);
+            const limitText = val === '' ? `${used}/∞` : `${used}/${val}`;
+            return `
+              <label class="rp-blessing-slot-row">
+                <span class="rp-blessing-slot-name">
+                  <strong>${escapeHtml(b.label)}</strong>
+                  <small class="rp-blessing-occ">Em uso: ${escapeHtml(limitText)}</small>
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  max="200"
+                  placeholder="∞"
+                  value="${escapeHtml(val)}"
+                  data-blessing-slot="${escapeHtml(b.id)}"
+                />
+              </label>`;
+          })
+          .join('');
+        return `
+          <section class="rp-blessing-category">
+            <h4>${escapeHtml(cat.label)}</h4>
+            <div class="rp-blessing-grid">${rows}</div>
+          </section>`;
+      })
+      .join('');
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+document.getElementById('rp-blessing-slots-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const blessingSlots = {};
+  document.querySelectorAll('[data-blessing-slot]').forEach((input) => {
+    const raw = String(input.value || '').trim();
+    if (raw !== '') {
+      blessingSlots[input.getAttribute('data-blessing-slot')] = Number(raw);
+    }
+  });
+  try {
+    const res = await fetch('/api/rp-blessing-slots', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guildId: state.currentGuildId, blessingSlots }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao salvar vagas das bênçãos.');
+    showToast('Vagas das bênçãos salvas com sucesso!', false, { durationMs: 2000, variant: 'top-success' });
+    loadRpBlessingSlots();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
 els.rpSettingsBtn?.addEventListener('click', openRpSettingsModal);
 els.rpSettingsModal?.addEventListener('click', (e) => {
   if (e.target.closest('[data-close-rp-settings]')) closeRpSettingsModal();
@@ -2245,7 +2318,6 @@ els.rpHouseForm?.addEventListener('submit', async (e) => {
     roleId: els.rpHouseRoleId?.value.trim() || '',
     description: els.rpHouseDescription?.value.trim() || '',
     previousLords: els.rpHousePreviousLords?.value.trim() || '',
-    familyTree: els.rpHouseFamilyTree?.value.trimEnd() || '',
     crestUrl: els.rpHouseCrest.value.trim(),
     playable: Boolean(els.rpHousePlayable?.checked),
     requiresApproval: Boolean(els.rpHouseRequiresApproval?.checked),
@@ -2291,7 +2363,6 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     if (els.rpHouseRoleId) els.rpHouseRoleId.value = house.roleId || '';
     if (els.rpHouseDescription) els.rpHouseDescription.value = house.description || '';
     if (els.rpHousePreviousLords) els.rpHousePreviousLords.value = house.previousLords || '';
-    if (els.rpHouseFamilyTree) els.rpHouseFamilyTree.value = house.familyTree || '';
     els.rpHouseCrest.value = house.crestUrl || '';
     if (els.rpHouseSovereign) els.rpHouseSovereign.checked = Boolean(house.sovereign);
     if (els.rpHousePlayable) els.rpHousePlayable.checked = Boolean(house.playable);
@@ -2345,7 +2416,7 @@ els.rpHousesList?.addEventListener('click', async (e) => {
   }
 });
 
-// RP Modal Sub-tabs (Casas, História, Cargos)
+// RP Modal Sub-tabs (Casas, História, Cargos, Bênçãos)
 document.querySelectorAll('[data-rp-modal-tab]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const tab = btn.dataset.rpModalTab;
@@ -2353,7 +2424,9 @@ document.querySelectorAll('[data-rp-modal-tab]').forEach((btn) => {
     document.getElementById('rp-pane-casas')?.classList.toggle('hidden', tab !== 'casas');
     document.getElementById('rp-pane-historia')?.classList.toggle('hidden', tab !== 'historia');
     document.getElementById('rp-pane-cargos')?.classList.toggle('hidden', tab !== 'cargos');
+    document.getElementById('rp-pane-bencaos')?.classList.toggle('hidden', tab !== 'bencaos');
     if (tab === 'cargos') loadRpTitleRoles();
+    if (tab === 'bencaos') loadRpBlessingSlots();
   });
 });
 
@@ -2443,7 +2516,7 @@ function openPlayableHouseDetail(houseId) {
           <div class="house-page-badges">
             ${house.sovereign ? '<span class="rp-sovereign-badge">Soberana</span>' : ''}
             <span class="rp-playable-badge">Jogável</span>
-            ${house.requiresApproval ? '<span class="rp-sovereign-badge">Aprovação prévia</span>' : ''}
+            ${house.requiresApproval ? '<span class="rp-sovereign-badge">Somente por Staff</span>' : ''}
           </div>
           <h2>${escapeHtml(house.name)}</h2>
           <p class="house-page-sub">${escapeHtml(regionLabel)}${house.seat ? ` · ${escapeHtml(house.seat)}` : ''}</p>
@@ -2485,15 +2558,6 @@ function openPlayableHouseDetail(houseId) {
       <section class="house-page-section">
         <h3>Memorial e Reservas Anteriores</h3>
         ${memorialHtml}
-      </section>
-
-      <section class="house-page-section">
-        <h3>Árvore genealógica</h3>
-        ${
-          house.familyTree
-            ? `<pre class="family-tree-box">${escapeHtml(house.familyTree)}</pre>`
-            : '<p>Árvore genealógica ainda não cadastrada.</p>'
-        }
       </section>
     </article>
   `;
@@ -2657,7 +2721,6 @@ function renderGestaoPlayers() {
   const kpisEl = document.getElementById('gestao-kpis');
   const listEl = document.getElementById('gestao-players-list');
   const badgeEl = document.getElementById('gestao-analysis-badge');
-  const subtitleEl = document.getElementById('gestao-guild-subtitle');
   if (!listEl) return;
 
   const summary = gestaoState.summary || {
@@ -2669,9 +2732,6 @@ function renderGestaoPlayers() {
   };
 
   if (badgeEl) badgeEl.textContent = String(summary.total || 0);
-  if (subtitleEl && gestaoState.guildName) {
-    subtitleEl.textContent = `Servidor: ${gestaoState.guildName} · Tempo pendente contabilizado por ID de usuário do Discord.`;
-  }
 
   if (kpisEl) {
     kpisEl.innerHTML = `
