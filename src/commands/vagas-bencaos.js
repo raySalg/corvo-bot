@@ -5,6 +5,7 @@ const {
 } = require('discord.js');
 const { requireRoleManager } = require('../utils/permissions');
 const { sendEphemeral } = require('../utils/interactionReply');
+const { parseImageUrl } = require('../utils/embed');
 const { getGuildRpConfig, saveGuildRpConfig } = require('../services/rpConfigService');
 const {
   publishBlessingsBoardInForum,
@@ -34,6 +35,17 @@ module.exports = {
         .setName('titulo')
         .setDescription('Título da nova postagem (usado quando o destino for um canal de Fórum)')
         .setMaxLength(100),
+    )
+    .addAttachmentOption((opt) =>
+      opt
+        .setName('imagem')
+        .setDescription('Anexe uma imagem para exibir no quadro de vagas de bênçãos (opcional)'),
+    )
+    .addStringOption((opt) =>
+      opt
+        .setName('imagem_url')
+        .setDescription('Ou informe a URL direta da imagem — http(s) (opcional)')
+        .setMaxLength(2048),
     ),
 
   async execute(interaction) {
@@ -49,6 +61,34 @@ module.exports = {
 
     const chosen = interaction.options.getChannel('destino');
     const title = interaction.options.getString('titulo') || 'Vagas de Bênçãos Iniciais';
+    const imageAttachment = interaction.options.getAttachment('imagem');
+    const imageUrlRaw = interaction.options.getString('imagem_url');
+
+    let imageFile = null;
+    let imageUrl = '';
+
+    if (imageAttachment) {
+      const isImageType =
+        imageAttachment.contentType?.startsWith('image/') ||
+        /\.(png|jpe?g|gif|webp)$/i.test(imageAttachment.name || '');
+      if (!isImageType) {
+        await sendEphemeral(
+          interaction,
+          '### Imagem inválida\nO arquivo anexado em `imagem` precisa ser uma imagem (PNG, JPG, GIF ou WebP).',
+        );
+        return;
+      }
+      const safeName = String(imageAttachment.name || 'bencaos.png').replace(/[^a-zA-Z0-9._-]/g, '_');
+      imageFile = { attachment: imageAttachment.url, name: safeName };
+    } else if (imageUrlRaw?.trim()) {
+      try {
+        imageUrl = parseImageUrl(imageUrlRaw.trim());
+      } catch (error) {
+        await sendEphemeral(interaction, `### Imagem inválida\n${error.message}`);
+        return;
+      }
+    }
+
     const target =
       chosen ||
       interaction.channel ||
@@ -65,6 +105,8 @@ module.exports = {
         guildId: guild.id,
         forumChannel: target,
         title,
+        imageUrl,
+        imageFile,
       });
 
       await sendEphemeral(
@@ -96,7 +138,10 @@ module.exports = {
     }
     await saveGuildRpConfig(guild.id, patch);
 
-    const result = await refreshBlessingsBoard(interaction.client, guild.id);
+    const result = await refreshBlessingsBoard(interaction.client, guild.id, {
+      imageUrl,
+      imageFile,
+    });
     if (!result.updated) {
       await sendEphemeral(
         interaction,

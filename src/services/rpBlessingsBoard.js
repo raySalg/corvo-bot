@@ -27,7 +27,7 @@ function formatBlessingLine(item, slotsMap = {}, occupancyMap = {}) {
   return `🟢 **${item.label}** — \`${used}/∞\``;
 }
 
-function buildBlessingsBoardEmbeds(slotsMap = {}, occupancyMap = {}) {
+function buildBlessingsBoardEmbeds(slotsMap = {}, occupancyMap = {}, { imageUrl = '' } = {}) {
   const totalUsed = INITIAL_BLESSINGS.reduce((sum, item) => sum + Number(occupancyMap[item.id] || 0), 0);
   const sections = BLESSING_CATEGORIES.map((cat) => {
     const items = BLESSINGS_BY_CATEGORY[cat.id] || [];
@@ -55,8 +55,8 @@ function buildBlessingsBoardEmbeds(slotsMap = {}, occupancyMap = {}) {
   }
   if (current) chunks.push(current);
 
-  return chunks.map((text, idx) =>
-    new EmbedBuilder()
+  return chunks.map((text, idx) => {
+    const embed = new EmbedBuilder()
       .setColor(0xb8860b)
       .setTitle(
         chunks.length === 1 || idx === 0
@@ -70,28 +70,43 @@ function buildBlessingsBoardEmbeds(slotsMap = {}, occupancyMap = {}) {
             ? `Parte ${idx + 1} de ${chunks.length} • Atualizado automaticamente`
             : 'Atualizado automaticamente',
       })
-      .setTimestamp(),
-  );
+      .setTimestamp();
+    if (idx === 0 && imageUrl) {
+      embed.setImage(imageUrl);
+    }
+    return embed;
+  });
 }
 
-async function getBlessingBoardData(guildId) {
+async function getBlessingBoardData(guildId, { imageUrl = '' } = {}) {
   const { getBlessingOccupancyMap } = require('./rpSheetService');
   const [config, occupancy] = await Promise.all([
     getGuildRpConfig(guildId),
     getBlessingOccupancyMap(guildId),
   ]);
-  const embeds = buildBlessingsBoardEmbeds(config.blessingSlots || {}, occupancy);
+  const embeds = buildBlessingsBoardEmbeds(config.blessingSlots || {}, occupancy, { imageUrl });
   return { config, embeds };
 }
 
-async function publishBlessingsBoardInForum({ client, guildId, forumChannel, title = 'Vagas de Bênçãos Iniciais' }) {
+async function publishBlessingsBoardInForum({
+  client,
+  guildId,
+  forumChannel,
+  title = 'Vagas de Bênçãos Iniciais',
+  imageUrl = '',
+  imageFile = null,
+}) {
   return withKeyLock(`blessings-board:${guildId}`, async () => {
-    const { embeds } = await getBlessingBoardData(guildId);
+    const resolvedImageUrl = imageFile ? `attachment://${imageFile.name}` : imageUrl;
+    const { embeds } = await getBlessingBoardData(guildId, { imageUrl: resolvedImageUrl });
     const cleanTitle = String(title || '').trim().slice(0, 100) || 'Vagas de Bênçãos Iniciais';
 
     const thread = await forumChannel.threads.create({
       name: cleanTitle,
-      message: { embeds: [embeds[0]] },
+      message: {
+        embeds: [embeds[0]],
+        ...(imageFile ? { files: [imageFile] } : {}),
+      },
     });
 
     const starter = await thread.fetchStarterMessage().catch(() => null);
@@ -117,11 +132,12 @@ async function publishBlessingsBoardInForum({ client, guildId, forumChannel, tit
   });
 }
 
-async function refreshBlessingsBoard(client, guildId) {
+async function refreshBlessingsBoard(client, guildId, { imageUrl = '', imageFile = null } = {}) {
   if (!client || !guildId) return { updated: false, pages: 0 };
 
   return withKeyLock(`blessings-board:${guildId}`, async () => {
-    const { config, embeds } = await getBlessingBoardData(guildId);
+    const resolvedImageUrl = imageFile ? `attachment://${imageFile.name}` : imageUrl;
+    const { config, embeds } = await getBlessingBoardData(guildId, { imageUrl: resolvedImageUrl });
     if (!config.blessingsBoardChannelId) {
       return { updated: false, pages: 0, reason: 'Quadro de vagas de bênçãos não configurado.' };
     }
@@ -147,14 +163,26 @@ async function refreshBlessingsBoard(client, guildId) {
         if (existingId) {
           const message = await channel.messages.fetch(existingId).catch(() => null);
           if (message) {
-            await message.edit({ content: '', embeds: [embed] });
+            if (i === 0 && !resolvedImageUrl) {
+              const preserved = message.embeds?.[0]?.image?.url || '';
+              if (preserved) embed.setImage(preserved);
+            }
+            const editPayload = { content: '', embeds: [embed] };
+            if (i === 0 && imageFile) {
+              editPayload.files = [imageFile];
+            }
+            await message.edit(editPayload);
             nextIds.push(message.id);
             edited = true;
           }
         }
 
         if (!edited) {
-          const created = await channel.send({ embeds: [embed] });
+          const sendPayload = { embeds: [embed] };
+          if (i === 0 && imageFile) {
+            sendPayload.files = [imageFile];
+          }
+          const created = await channel.send(sendPayload);
           nextIds.push(created.id);
         }
       }
