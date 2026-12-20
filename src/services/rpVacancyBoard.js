@@ -33,16 +33,13 @@ function getHouseStatusIndicator(house) {
   const occupied = Number(house.occupiedCount) || 0;
   const isFull = maxSlots > 0 && occupied >= maxSlots;
   if (isFull) {
-    return { dot: '🔴', label: 'Sem vaga', isFull: true, lordFree: false };
+    return { dot: '🔴', isFull: true, lordFree: false };
   }
-  const breakdown = getHouseSlotBreakdown(house);
-  if (breakdown.onlyLordSlotLeft) {
-    return { dot: '🟢', label: 'Apenas Lorde/Lady Soberano(a) livre', isFull: false, lordFree: true };
+  const lordOccupied = hasLordOccupied(house);
+  if (!lordOccupied) {
+    return { dot: '🟢', isFull: false, lordFree: true };
   }
-  if (!breakdown.lordOccupied) {
-    return { dot: '🟢', label: 'Lorde/Lady Soberano(a) livre', isFull: false, lordFree: true };
-  }
-  return { dot: '🟡', label: 'Vaga de membro livre (Soberano preenchido)', isFull: false, lordFree: false };
+  return { dot: '🟡', isFull: false, lordFree: false };
 }
 
 function formatHouseBlock(house) {
@@ -68,7 +65,7 @@ function formatHouseBlock(house) {
   );
 
   return [
-    `### ${indicator.dot} ${house.name} — ${indicator.label} (\`${counter}\`)${house.requiresApproval ? ' · 🔒 Indisponível' : ''}`,
+    `### ${indicator.dot} ${house.name} (\`${counter}\`)${house.requiresApproval ? ' · 🔒 Indisponível' : ''}`,
     `**Região:** ${getRegionLabel(house.regionId)}${house.seat ? ` • **Sede:** ${house.seat}` : ''}${house.roleId ? ` • **Cargo:** <@&${house.roleId}>` : ''}`,
     slotsBreakdownLine,
     `• **Membros:** ${activeText}`,
