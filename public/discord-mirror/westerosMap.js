@@ -980,6 +980,7 @@
           ? house.regionName
           : 'Essos';
       const seat = activeVassal ? replacingVassalRp?.seat || activeVassal.seat : primaryRp?.seat || house?.seat || '—';
+      const isRoyal = activeVassal ? Boolean(replacingVassalRp?.isRoyal) : Boolean(primaryRp?.isRoyal);
       const isNoLord = activeVassal ? Boolean(replacingVassalRp?.noLord) : Boolean(primaryRp?.noLord);
       const lord = isNoLord
         ? 'Sem Lorde'
@@ -1011,8 +1012,8 @@
                 <div class="detail-rp-card">
                   ${rh.crestUrl ? `<img src="${rh.crestUrl}" alt="" class="detail-rp-crest" />` : `<span class="detail-rp-crest-fallback" style="background:${color}">⚔</span>`}
                   <div class="detail-rp-text">
-                    <strong>${rh.name} ${rh.sovereign ? '<span class="rp-sovereign-badge">Soberana</span>' : ''} ${rh.playable ? '<span class="rp-playable-badge">Jogável</span>' : ''} ${rh.noLord ? '<span class="rp-sovereign-badge">Sem Lorde</span>' : ''}</strong>
-                    ${rh.noLord ? '<small>Sem Lorde (somente membros)</small>' : rh.lord ? `<small>Lorde atual: ${rh.lord}</small>` : ''}
+                    <strong>${rh.name} ${rh.isRoyal ? '<span class="rp-sovereign-badge">Casa Real</span>' : ''} ${rh.sovereign ? '<span class="rp-sovereign-badge">Soberana</span>' : ''} ${rh.playable ? '<span class="rp-playable-badge">Jogável</span>' : ''} ${rh.noLord ? '<span class="rp-sovereign-badge">Sem Lorde</span>' : ''}</strong>
+                    ${rh.noLord ? '<small>Sem Lorde (somente membros)</small>' : rh.lord ? `<small>${rh.isRoyal ? 'Rei/Rainha atual' : 'Lorde atual'}: ${rh.lord}</small>` : ''}
                     ${rh.seat ? `<small>${rh.seat}</small>` : ''}
                     ${rh.motto ? `<em>"${rh.motto}"</em>` : ''}
                   </div>
@@ -1029,8 +1030,8 @@
           <div class="detail-head-title-row">
             ${crestUrl ? `<img src="${crestUrl}" alt="" class="detail-crest-img" />` : `<span class="detail-swatch" style="background: ${color}"></span>`}
             <div>
-              <h3>${title} ${isPlayable ? '<span class="rp-playable-badge">Jogável</span>' : ''}</h3>
-              <p class="detail-lord">Lorde atual: <strong>${lord || 'Não definido'}</strong></p>
+              <h3>${title} ${isRoyal ? '<span class="rp-sovereign-badge">Casa Real</span>' : ''} ${isPlayable ? '<span class="rp-playable-badge">Jogável</span>' : ''}</h3>
+              <p class="detail-lord">${isRoyal ? 'Rei/Rainha atual' : 'Lorde atual'}: <strong>${lord || 'Não definido'}</strong></p>
               <p class="detail-subtitle">${subtitle}</p>
             </div>
           </div>

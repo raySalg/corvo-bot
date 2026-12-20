@@ -88,6 +88,7 @@ const els = {
   rpHouseCrestEmpty: document.getElementById('rp-house-crest-empty'),
   rpHouseCrestClear: document.getElementById('rp-house-crest-clear'),
   rpHouseSovereign: document.getElementById('rp-house-sovereign'),
+  rpHouseIsRoyal: document.getElementById('rp-house-is-royal'),
   rpHousePlayable: document.getElementById('rp-house-playable'),
   rpHouseNoLord: document.getElementById('rp-house-no-lord'),
   rpHouseRequiresApproval: document.getElementById('rp-house-requires-approval'),
@@ -2040,6 +2041,7 @@ function resetRpHouseForm() {
   if (els.rpHouseCrestFile) els.rpHouseCrestFile.value = '';
   if (els.rpHouseLocationSearch) els.rpHouseLocationSearch.value = '';
   if (els.rpHouseSovereign) els.rpHouseSovereign.checked = false;
+  if (els.rpHouseIsRoyal) els.rpHouseIsRoyal.checked = false;
   if (els.rpHousePlayable) els.rpHousePlayable.checked = false;
   if (els.rpHouseNoLord) els.rpHouseNoLord.checked = false;
   if (els.rpHouseRequiresApproval) els.rpHouseRequiresApproval.checked = false;
@@ -2114,11 +2116,12 @@ function renderRpHousesList(houses) {
         <div class="rp-house-info">
           <div class="rp-house-title-line">
             <strong>${escapeHtml(h.name)}</strong>
+            ${h.isRoyal ? '<span class="rp-sovereign-badge">Casa Real</span>' : ''}
             ${h.sovereign ? '<span class="rp-sovereign-badge">Soberana</span>' : ''}
             ${h.playable ? '<span class="rp-playable-badge">Jogável</span>' : ''}
             ${h.noLord ? '<span class="rp-sovereign-badge">Sem Lorde</span>' : ''}
           </div>
-          <small>${escapeHtml(h.seat || regName)} · ${escapeHtml(regName)}${roleName ? ` · @${escapeHtml(roleName)}` : ''}${h.noLord ? ' · Sem Lorde' : h.lord ? ` · Lorde: ${escapeHtml(h.lord)}` : ''}${h.motto ? ` · "${escapeHtml(h.motto)}"` : ''}</small>
+          <small>${escapeHtml(h.seat || regName)} · ${escapeHtml(regName)}${roleName ? ` · @${escapeHtml(roleName)}` : ''}${h.noLord ? ' · Sem Lorde' : h.lord ? ` · ${h.isRoyal ? 'Rei/Rainha' : 'Lorde'}: ${escapeHtml(h.lord)}` : ''}${h.motto ? ` · "${escapeHtml(h.motto)}"` : ''}</small>
         </div>
         <div class="rp-house-actions">
           <button type="button" class="btn-secondary btn-xs" ${editAttr}>Editar</button>
@@ -2340,6 +2343,17 @@ els.rpHouseCrestFile?.addEventListener('change', async () => {
   }
 });
 
+els.rpHouseIsRoyal?.addEventListener('change', () => {
+  if (els.rpHouseIsRoyal.checked && els.rpHouseNoLord) {
+    els.rpHouseNoLord.checked = false;
+  }
+});
+els.rpHouseNoLord?.addEventListener('change', () => {
+  if (els.rpHouseNoLord.checked && els.rpHouseIsRoyal) {
+    els.rpHouseIsRoyal.checked = false;
+  }
+});
+
 els.rpHouseForm?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const id = els.rpHouseId.value.trim();
@@ -2357,6 +2371,7 @@ els.rpHouseForm?.addEventListener('submit', async (e) => {
     description: els.rpHouseDescription?.value.trim() || '',
     crestUrl: els.rpHouseCrest.value.trim(),
     playable: Boolean(els.rpHousePlayable?.checked),
+    isRoyal: Boolean(els.rpHouseIsRoyal?.checked),
     noLord: Boolean(els.rpHouseNoLord?.checked),
     requiresApproval: Boolean(els.rpHouseRequiresApproval?.checked),
     sovereign: Boolean(els.rpHouseSovereign?.checked),
@@ -2405,6 +2420,7 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     if (els.rpHouseDescription) els.rpHouseDescription.value = house.description || '';
     els.rpHouseCrest.value = house.crestUrl || '';
     if (els.rpHouseSovereign) els.rpHouseSovereign.checked = Boolean(house.sovereign);
+    if (els.rpHouseIsRoyal) els.rpHouseIsRoyal.checked = Boolean(house.isRoyal);
     if (els.rpHousePlayable) els.rpHousePlayable.checked = Boolean(house.playable);
     if (els.rpHouseNoLord) els.rpHouseNoLord.checked = Boolean(house.noLord);
     if (els.rpHouseRequiresApproval) els.rpHouseRequiresApproval.checked = Boolean(house.requiresApproval);
@@ -2423,19 +2439,20 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     if (els.rpHouseLocationSearch) els.rpHouseLocationSearch.value = '';
     populateRpLocationOptions('', v.id);
     if (els.rpHouseLord) els.rpHouseLord.value = '';
-    els.rpHouseMotto.value = '';
+    els.rpHouseMotto.value = v.motto || '';
     els.rpHouseSeat.value = v.seat || '';
-    if (els.rpHouseMaxSlots) els.rpHouseMaxSlots.value = '';
+    if (els.rpHouseMaxSlots) els.rpHouseMaxSlots.value = '4';
     if (els.rpHouseSlots) els.rpHouseSlots.value = '';
     populateRpHouseRoleOptions('');
-    if (els.rpHouseDescription) els.rpHouseDescription.value = '';
+    if (els.rpHouseDescription) els.rpHouseDescription.value = v.description || '';
     if (els.rpHouseFamilyTree) els.rpHouseFamilyTree.value = '';
-    els.rpHouseCrest.value = '';
+    els.rpHouseCrest.value = v.crestUrl || '';
     if (els.rpHouseSovereign) els.rpHouseSovereign.checked = false;
+    if (els.rpHouseIsRoyal) els.rpHouseIsRoyal.checked = false;
     if (els.rpHousePlayable) els.rpHousePlayable.checked = false;
     if (els.rpHouseNoLord) els.rpHouseNoLord.checked = false;
     if (els.rpHouseRequiresApproval) els.rpHouseRequiresApproval.checked = false;
-    syncRpCrestPreview('');
+    syncRpCrestPreview(v.crestUrl || '');
     els.rpHouseReset?.classList.remove('hidden');
     return;
   }
@@ -2641,11 +2658,12 @@ function openPlayableHouseDetail(houseId) {
   const hasLord = !house.noLord && (allHouseMembers.some((m) => Boolean(m?.isLord)) || Boolean(house.lord && String(house.lord).trim()));
   const nonLordCount = house.noLord ? allHouseMembers.length : allHouseMembers.filter((m) => !m?.isLord).length;
   const memberMax = house.maxSlots > 0 ? (house.noLord ? house.maxSlots : Math.max(0, house.maxSlots - 1)) : 0;
+  const leaderSlotLabel = house.isRoyal ? 'Rei/Rainha' : 'Lorde/Lady Soberano(a)';
   const liveSlots =
     house.maxSlots > 0
       ? house.noLord
         ? `${house.occupiedCount || 0}/${house.maxSlots} ocupadas (somente membros · Sem Lorde)`
-        : `${house.occupiedCount || 0}/${house.maxSlots} ocupadas (${nonLordCount}/${memberMax} membros · ${hasLord ? 1 : 0}/1 Lorde/Lady Soberano(a))`
+        : `${house.occupiedCount || 0}/${house.maxSlots} ocupadas (${nonLordCount}/${memberMax} membros · ${hasLord ? 1 : 0}/1 ${leaderSlotLabel})`
       : house.noLord
         ? 'Vagas abertas (somente membros · Sem Lorde)'
         : house.slots || 'Vagas abertas';
@@ -2670,6 +2688,7 @@ function openPlayableHouseDetail(houseId) {
         </div>
         <div class="house-page-title-block">
           <div class="house-page-badges">
+            ${house.isRoyal ? '<span class="rp-sovereign-badge">Casa Real</span>' : ''}
             ${house.sovereign ? '<span class="rp-sovereign-badge">Soberana</span>' : ''}
             <span class="rp-playable-badge">Jogável</span>
             ${house.noLord ? '<span class="rp-sovereign-badge">Sem Lorde</span>' : ''}
@@ -2683,7 +2702,7 @@ function openPlayableHouseDetail(houseId) {
 
       <div class="house-page-stats">
         <div class="house-stat-box">
-          <span>Lorde atual</span>
+          <span>${house.isRoyal ? 'Rei/Rainha atual' : 'Lorde atual'}</span>
           <strong>${escapeHtml(house.noLord ? 'Sem Lorde' : house.lord || 'Não definido')}</strong>
         </div>
         <div class="house-stat-box">

@@ -21,6 +21,7 @@ function fromRow(row) {
     seat: row.seat ?? '',
     playable: Boolean(row.playable),
     sovereign: Boolean(row.sovereign),
+    isRoyal: Boolean(row.is_royal),
     noLord: Boolean(row.no_lord),
     requiresApproval: Boolean(row.requires_approval),
     roleId: row.role_id ?? '',
@@ -50,6 +51,7 @@ function toPatchRow(patch = {}) {
   if (patch.seat !== undefined) row.seat = String(patch.seat ?? '');
   if (patch.playable !== undefined) row.playable = Boolean(patch.playable);
   if (patch.sovereign !== undefined) row.sovereign = Boolean(patch.sovereign);
+  if (patch.isRoyal !== undefined) row.is_royal = Boolean(patch.isRoyal);
   if (patch.noLord !== undefined) row.no_lord = Boolean(patch.noLord);
   if (patch.requiresApproval !== undefined) row.requires_approval = Boolean(patch.requiresApproval);
   if (patch.roleId !== undefined) row.role_id = String(patch.roleId ?? '');

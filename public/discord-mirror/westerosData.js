@@ -463,6 +463,7 @@ window.WESTEROS_DATA = {
     { id: 'reyne', name: 'Casa Reyne', seat: 'Castamere', regionId: 'lannister', x: 164, y: 656 , crestUrl: 'https://wiki.geloefogo.com/images/e/e5/Reyne_de_Castamere.png' },
 
     // Terras da Coroa (Targaryen)
+    { id: 'dragonstone', name: 'Casa Targaryen de Pedra do Dragão', seat: 'Pedra do Dragão', regionId: 'targaryen', x: 480, y: 678, motto: 'Fogo e Sangue', description: 'Fortaleza ancestral da Casa Targaryen na ilha vulcânica da Baía da Água Negra, tradicionalmente governada pelo Príncipe de Pedra do Dragão, herdeiro aparente do Trono de Ferro. Erguida com arquitetura valiriana moldada a fogo de dragão, abriga o Monte Dragão, a Mesa Pintada e a guarnição leal à linhagem real sob o lema "Fogo e Sangue".', crestUrl: 'https://wiki.geloefogo.com/images/0/0f/Casa_Targaryen_de_Porto_Real.png' },
     { id: 'velaryon', name: 'Casa Velaryon', seat: 'Derivamarca', regionId: 'targaryen', x: 462, y: 684 , crestUrl: 'https://wiki.geloefogo.com/images/6/60/Velaryon_de_Derivamarca.gif' },
     { id: 'celtigar', name: 'Casa Celtigar', seat: 'Ilha da Garra', regionId: 'targaryen', x: 504, y: 650 , crestUrl: 'https://wiki.geloefogo.com/images/5/51/Celtigar_da_Ilha_da_Garra.gif' },
     { id: 'rosby', name: 'Casa Rosby', seat: 'Rosby', regionId: 'targaryen', x: 406, y: 684 , crestUrl: 'https://wiki.geloefogo.com/images/7/79/Rosby.gif' },
@@ -484,6 +485,7 @@ window.WESTEROS_DATA = {
     { id: 'peake', name: 'Casa Peake', seat: 'Pontestrelada', regionId: 'tyrell', x: 288, y: 882 , crestUrl: 'https://wiki.geloefogo.com/images/5/5a/Peake_de_Starpike.png' },
 
     // Terras da Tempestade (Baratheon)
+    { id: 'summerhall', name: 'Casa Targaryen de Solarestival', seat: 'Solarestival', regionId: 'baratheon', x: 396, y: 842, motto: 'Fogo e Sangue', description: 'Palácio real de veraneio da Casa Targaryen situado nas Marcas das Terras da Tempestade, erguido pelo Rei Daeron II próximo às fronteiras da Campina e de Dorne. Concedido a príncipes e membros da família real como domínio próprio, serve de residência principesca e centro de corte longe das intrigas de Porto Real sob o lema "Fogo e Sangue".', crestUrl: 'https://wiki.geloefogo.com/images/0/0f/Casa_Targaryen_de_Porto_Real.png' },
     { id: 'tarth', name: 'Casa Tarth', seat: 'Solar do Entardecer', regionId: 'baratheon', x: 512, y: 818 , crestUrl: 'https://wiki.geloefogo.com/images/4/4b/Tarth_de_Solar_do_Entardecer.png' },
     { id: 'connington', name: 'Casa Connington', seat: 'Poleiro do Grifo', regionId: 'baratheon', x: 438, y: 866 , crestUrl: 'https://wiki.geloefogo.com/images/7/75/Connington_de_Poleiro_do_Grifo.png' },
     { id: 'swann', name: 'Casa Swann', seat: 'Pedrelmo', regionId: 'baratheon', x: 422, y: 904 , crestUrl: 'https://wiki.geloefogo.com/images/5/57/Swann_de_Pedrelmo.png' },

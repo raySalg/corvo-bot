@@ -100,6 +100,7 @@ const DEFAULT_RP_HOUSES = [
     seat: "Porto Real",
     description: "Dinastia real descendente dos antigos senhores de dragões da Antiga Valíria que escapou da Perdição em Pedra do Dragão e unificou Westeros na Guerra da Conquista. Governam os Sete Reinos a partir da Fortaleza Vermelha, em Porto Real, sob o estandarte do dragão vermelho de três cabeças em campo negro e o lema \"Fogo e Sangue\".",
     sovereign: true,
+    isRoyal: true,
     isDefault: true,
   },
   {
@@ -1110,9 +1111,33 @@ const DEFAULT_RP_HOUSES = [
     sovereign: false,
     isDefault: true,
   },
+  {
+    id: 'default-dragonstone',
+    name: "Casa Targaryen de Pedra do Dragão",
+    motto: "Fogo e Sangue",
+    crestUrl: "https://wiki.geloefogo.com/images/0/0f/Casa_Targaryen_de_Porto_Real.png",
+    regionId: 'targaryen',
+    locationId: 'dragonstone',
+    seat: "Pedra do Dragão",
+    description: "Fortaleza ancestral da Casa Targaryen na ilha vulcânica da Baía da Água Negra, tradicionalmente governada pelo Príncipe de Pedra do Dragão, herdeiro aparente do Trono de Ferro. Erguida com arquitetura valiriana moldada a fogo de dragão, abriga o Monte Dragão, a Mesa Pintada e a guarnição leal à linhagem real sob o lema \"Fogo e Sangue\".",
+    sovereign: false,
+    isDefault: true,
+  },
+  {
+    id: 'default-summerhall',
+    name: "Casa Targaryen de Solarestival",
+    motto: "Fogo e Sangue",
+    crestUrl: "https://wiki.geloefogo.com/images/0/0f/Casa_Targaryen_de_Porto_Real.png",
+    regionId: 'baratheon',
+    locationId: 'summerhall',
+    seat: "Solarestival",
+    description: "Palácio real de veraneio da Casa Targaryen situado nas Marcas das Terras da Tempestade, erguido pelo Rei Daeron II próximo às fronteiras da Campina e de Dorne. Concedido a príncipes e membros da família real como domínio próprio, serve de residência principesca e centro de corte longe das intrigas de Porto Real sob o lema \"Fogo e Sangue\".",
+    sovereign: false,
+    isDefault: true,
+  },
 ];
 
-const EXTRA_DEFAULT_LOCATIONS = ['plumm', 'reyne', 'blackfyre', 'darklyn', 'peake'];
+const EXTRA_DEFAULT_LOCATIONS = ['plumm', 'reyne', 'blackfyre', 'darklyn', 'peake', 'dragonstone', 'summerhall'];
 
 const memoryStore = new Map();
 const seededGuilds = new Set();
@@ -1240,6 +1265,7 @@ function validateRpHouseInput(body = {}) {
   }
 
   const noLord = Boolean(body.noLord);
+  const isRoyal = noLord ? false : Boolean(body.isRoyal);
   return {
     name,
     lord: noLord ? '' : lord.slice(0, 80),
@@ -1250,6 +1276,7 @@ function validateRpHouseInput(body = {}) {
     crestUrl,
     playable: Boolean(body.playable),
     sovereign: Boolean(body.sovereign),
+    isRoyal,
     noLord,
     requiresApproval: Boolean(body.requiresApproval),
     roleId,
@@ -1278,6 +1305,7 @@ function serializeDoc(doc) {
   const hasExplicitMax = typeof doc.maxSlots === 'number' && Number.isFinite(doc.maxSlots) && doc.maxSlots >= 0;
   const maxSlots = hasExplicitMax ? doc.maxSlots : parseMaxSlots(undefined, doc.slots, DEFAULT_HOUSE_MAX_SLOTS);
   const noLord = Boolean(doc.noLord);
+  const isRoyal = noLord ? false : Boolean(doc.isRoyal);
   const activeLordName = noLord
     ? ''
     : activeMembers.find((m) => Boolean(m?.isLord) && m.characterName)?.characterName || '';
@@ -1293,6 +1321,7 @@ function serializeDoc(doc) {
     seat: doc.seat || '',
     playable: Boolean(doc.playable),
     sovereign: doc.sovereign === undefined ? isLegacyDefaultSovereign(doc) : Boolean(doc.sovereign),
+    isRoyal,
     noLord,
     requiresApproval: Boolean(doc.requiresApproval),
     roleId: doc.roleId || '',
@@ -1324,6 +1353,7 @@ async function ensureSeeded(guildId) {
         seat: h.seat,
         description: h.description || '',
         sovereign: Boolean(h.sovereign),
+        isRoyal: Boolean(h.isRoyal),
         maxSlots: DEFAULT_HOUSE_MAX_SLOTS,
         slots: formatSlotsLabel(0, DEFAULT_HOUSE_MAX_SLOTS),
       })),

@@ -71,12 +71,13 @@ module.exports = {
         ? `<@&${houseRoleId}> (não atribuído — verifique a hierarquia do cargo do bot)`
         : `<@&${houseRoleId}>`
       : 'Nenhum cargo configurado para esta casa (configure em Configurar Casas ou `/configurar-fichas cargo-casa`)';
+    const leaderTitleLabel = house?.isRoyal ? 'Rei/Rainha' : 'Soberano/Soberana';
     const sovereignRoleStatus = updated.wantsSovereign
       ? sovereignRoleId
         ? roleSync.failed.includes(sovereignRoleId)
           ? `<@&${sovereignRoleId}> (não atribuído — verifique a hierarquia do cargo do bot)`
           : `<@&${sovereignRoleId}>`
-        : 'Nenhum cargo vinculado a Soberano/Soberana (configure em Configurações de RP → Cargos)'
+        : `Nenhum cargo vinculado a ${leaderTitleLabel} (configure em Configurações de RP → Cargos)`
       : null;
     const regMention = config.registrationChannelId ? `<#${config.registrationChannelId}>` : 'o canal de **registro**';
 
@@ -90,7 +91,7 @@ module.exports = {
           `• **Jogador:** <@${updated.userId}>`,
           `• **Casa:** ${house?.name || updated.houseName}`,
           `• **Cargo da Casa:** ${roleStatus}`,
-          sovereignRoleStatus ? `• **Cargo de Soberano:** ${sovereignRoleStatus}` : null,
+          sovereignRoleStatus ? `• **Cargo de ${leaderTitleLabel}:** ${sovereignRoleStatus}` : null,
           updated.protocol ? `• **Protocolo:** \`${updated.protocol}\`` : null,
           '',
           `📌 **Próximo passo:** Crie agora a sua **ficha pública** em ${regMention}.`,

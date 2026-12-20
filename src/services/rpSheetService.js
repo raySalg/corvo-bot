@@ -359,10 +359,11 @@ function buildWizardMessagePayload(sheet, house) {
   const showSovereignBtn =
     !house?.noLord && isDraftLike && isStepEditable(sheet, 'sovereign') && (Boolean(sheet.wantsSovereign) || lordAvailable);
 
+  const leaderLabel = house?.isRoyal ? 'Rei/Rainha' : 'Lorde Soberano';
   const lines = [
     `**Jogador:** <@${sheet.userId}> (\`${sheet.userId}\`)`,
     `**Casa:** ${house?.name || sheet.houseName}`,
-    sheet.wantsSovereign ? '**Posto:** 👑 Lorde Soberano' : null,
+    sheet.wantsSovereign ? `**Posto:** 👑 ${leaderLabel}` : null,
     `**Status:** ${STATUS_LABELS[sheet.status] || sheet.status}${sheet.protocol ? ` • **Protocolo:** \`${sheet.protocol}\`` : ''}`,
   ].filter(Boolean);
 
@@ -479,7 +480,7 @@ function buildWizardMessagePayload(sheet, house) {
     row2Components.push(
       new ButtonBuilder()
         .setCustomId(`rp:wiz:lord-toggle:${sheet.id}`)
-        .setLabel(sheet.wantsSovereign ? 'Lorde Soberano: Sim' : 'Assumir Lorde Soberano (Opcional)')
+        .setLabel(sheet.wantsSovereign ? `${leaderLabel}: Sim` : `Assumir ${leaderLabel} (Opcional)`)
         .setStyle(sheet.wantsSovereign ? ButtonStyle.Success : ButtonStyle.Secondary),
     );
   }
@@ -505,7 +506,7 @@ function buildSheetSummaryEmbed(sheet, house, { includeStoryPreview = true, incl
         `**Jogador:** <@${sheet.userId}> (\`${sheet.userId}\`)`,
         sheet.identity?.name?.trim() ? `**Nome:** ${sheet.identity.name.trim()}` : null,
         `**Casa:** ${house?.name || sheet.houseName}`,
-        sheet.wantsSovereign ? '**Posto:** 👑 Lorde Soberano' : null,
+        sheet.wantsSovereign ? `**Posto:** 👑 ${house?.isRoyal ? 'Rei/Rainha' : 'Lorde Soberano'}` : null,
         `**Status:** ${STATUS_LABELS[sheet.status] || sheet.status}`,
         sheet.protocol ? `**Protocolo:** \`${sheet.protocol}\`` : null,
         sheet.threadId ? `**Tópico:** <#${sheet.threadId}>` : null,
@@ -1204,8 +1205,16 @@ async function submitSheetForReview({ client, guild, userId, sheetId }) {
   return updated;
 }
 
-function getSovereignRoleId(config) {
-  return config?.titleRoles?.['Soberano/Soberana'] || '';
+function getLeaderTitleForHouse(house) {
+  return house?.isRoyal ? 'Rei/Rainha' : 'Soberano/Soberana';
+}
+
+function getSovereignRoleId(config, house = null) {
+  return config?.titleRoles?.[getLeaderTitleForHouse(house)] || '';
+}
+
+function getAllLeaderRoleIds(config) {
+  return [config?.titleRoles?.['Soberano/Soberana'], config?.titleRoles?.['Rei/Rainha']].filter(Boolean);
 }
 
 async function approveSheet({
@@ -1237,9 +1246,10 @@ async function approveSheet({
   ]);
 
   const effectiveWantsSovereign = existingHouse?.noLord ? false : Boolean(sheet.wantsSovereign);
+  const leaderTitle = getLeaderTitleForHouse(existingHouse);
   const nextTitle =
     effectiveWantsSovereign && !sheet.classification?.title
-      ? 'Soberano/Soberana'
+      ? leaderTitle
       : sheet.classification?.title || '';
 
   const house = await confirmHouseMember({
@@ -1270,7 +1280,7 @@ async function approveSheet({
   const updated = await updateSheetRecord(guildId, sheet.id, approvePatch);
 
   const houseRoleId = house?.roleId || existingHouse?.roleId || '';
-  const sovereignRoleId = updated.wantsSovereign ? getSovereignRoleId(config) : '';
+  const sovereignRoleId = updated.wantsSovereign ? getSovereignRoleId(config, existingHouse) : '';
   const roleSync = await syncMemberRoles(guild, updated.userId, {
     removeRoleIds: [config.awaitingSheetRoleId],
     addRoleIds: [houseRoleId, sovereignRoleId, config.activeCharacterRoleId],
@@ -1356,7 +1366,7 @@ async function rejectSheet({ client, guild, actorId, sheetId, reason = '', close
       config.awaitingSheetRoleId,
       config.activeCharacterRoleId,
       house?.roleId,
-      sheet.wantsSovereign ? getSovereignRoleId(config) : '',
+      ...(sheet.wantsSovereign ? getAllLeaderRoleIds(config) : []),
     ],
   });
 
@@ -1423,7 +1433,7 @@ async function resetPlayerSheet({ client, guild, actorId, targetUserId, archiveT
       config.awaitingSheetRoleId,
       config.activeCharacterRoleId,
       house?.roleId,
-      sheet.wantsSovereign ? getSovereignRoleId(config) : '',
+      ...(sheet.wantsSovereign ? getAllLeaderRoleIds(config) : []),
     ],
   });
 
@@ -1459,7 +1469,7 @@ async function resetAllGuildSheets({ client, guild, actorId }) {
     ]);
 
     const houseById = new Map(houses.map((h) => [String(h.id), h]));
-    const sovereignRoleId = getSovereignRoleId(config);
+    const leaderRoleIds = getAllLeaderRoleIds(config);
     const archivedAt = new Date();
 
     let resetCount = 0;
@@ -1484,7 +1494,7 @@ async function resetAllGuildSheets({ client, guild, actorId }) {
           config.awaitingSheetRoleId,
           config.activeCharacterRoleId,
           house?.roleId,
-          sheet.wantsSovereign ? sovereignRoleId : '',
+          ...(sheet.wantsSovereign ? leaderRoleIds : []),
         ],
       }).catch(() => ({ ok: false }));
       if (roleRes?.ok) rolesSynced += 1;
@@ -1560,7 +1570,7 @@ async function closePlayerSheet({ client, guild, actorId, targetUserId, reason }
       config.awaitingSheetRoleId,
       config.activeCharacterRoleId,
       house?.roleId,
-      sheet.wantsSovereign ? getSovereignRoleId(config) : '',
+      ...(sheet.wantsSovereign ? getAllLeaderRoleIds(config) : []),
     ],
   });
 
@@ -1664,7 +1674,7 @@ async function repairGuildRpSystem(client, guild) {
         removeRoleIds: [config.awaitingSheetRoleId],
         addRoleIds: [
           house?.roleId,
-          sheet.wantsSovereign ? getSovereignRoleId(config) : '',
+          sheet.wantsSovereign ? getSovereignRoleId(config, house) : '',
           config.activeCharacterRoleId,
         ],
       });
@@ -2107,10 +2117,13 @@ async function adminTransferPlayerHouse({
     });
 
     if (sheet.status === SHEET_STATUSES.ATIVA || sheet.status === SHEET_STATUSES.EM_REVISAO) {
-      const sovereignRoleId = getSovereignRoleId(config);
+      const oldLeaderRoleId = getSovereignRoleId(config, oldHouse);
+      const newLeaderRoleId = getSovereignRoleId(config, newHouse);
+      const removeLeaderRole =
+        sheet.wantsSovereign && (!isSovereign || oldLeaderRoleId !== newLeaderRoleId) ? oldLeaderRoleId : '';
       await syncMemberRoles(guild, targetUserId, {
-        removeRoleIds: [oldHouse?.roleId, !isSovereign && sheet.wantsSovereign ? sovereignRoleId : ''],
-        addRoleIds: [newHouse.roleId, isSovereign ? sovereignRoleId : '', config.activeCharacterRoleId],
+        removeRoleIds: [oldHouse?.roleId, removeLeaderRole],
+        addRoleIds: [newHouse.roleId, isSovereign ? newLeaderRoleId : '', config.activeCharacterRoleId],
       });
     }
 
@@ -2263,12 +2276,15 @@ async function adminSetSovereign({ client, guild, actorId, targetUserId, isSover
   });
   const updated = await updateSheetRecord(guildId, sheet.id, { wantsSovereign: want });
   if (sheet.status === SHEET_STATUSES.ATIVA || sheet.status === SHEET_STATUSES.EM_REVISAO) {
-    const config = await getGuildRpConfig(guildId);
-    const sovereignRoleId = getSovereignRoleId(config);
-    if (sovereignRoleId) {
+    const [config, house] = await Promise.all([
+      getGuildRpConfig(guildId),
+      getRpHouseById(guildId, sheet.houseId),
+    ]);
+    const leaderRoleId = getSovereignRoleId(config, house);
+    if (leaderRoleId) {
       await syncMemberRoles(guild, targetUserId, {
-        addRoleIds: want ? [sovereignRoleId] : [],
-        removeRoleIds: want ? [] : [sovereignRoleId],
+        addRoleIds: want ? [leaderRoleId] : [],
+        removeRoleIds: want ? [] : [leaderRoleId],
       });
     }
   }

@@ -45,25 +45,27 @@ function formatHouseBlock(house) {
   const indicator = getHouseStatusIndicator(house);
   const breakdown = getHouseSlotBreakdown(house);
   const counter = maxSlots > 0 ? `${occupied}/${maxSlots}` : `${occupied}/∞`;
+  const leaderRoleLabel = house.isRoyal ? 'Rei/Rainha' : 'Lorde/Lady Soberano(a)';
+  const leaderTag = house.isRoyal ? ' *(Rei/Rainha)*' : ' *(Lorde)*';
   const slotsBreakdownLine = house.noLord
     ? `• **Vagas:** ${breakdown.memberOccupied}/${maxSlots > 0 ? breakdown.memberMax : '∞'} membros *(Sem Lorde)*`
     : maxSlots > 0
-      ? `• **Vagas:** ${breakdown.memberOccupied}/${breakdown.memberMax} membros • ${breakdown.sovereignOccupied}/${breakdown.sovereignMax} Lorde/Lady Soberano(a)`
-      : `• **Vagas:** ${breakdown.memberOccupied}/∞ membros • ${breakdown.sovereignOccupied}/${breakdown.sovereignMax} Lorde/Lady Soberano(a)`;
+      ? `• **Vagas:** ${breakdown.memberOccupied}/${breakdown.memberMax} membros • ${breakdown.sovereignOccupied}/${breakdown.sovereignMax} ${leaderRoleLabel}`
+      : `• **Vagas:** ${breakdown.memberOccupied}/∞ membros • ${breakdown.sovereignOccupied}/${breakdown.sovereignMax} ${leaderRoleLabel}`;
 
   const activeText = formatMemberMentions(
     house.activeMembers,
     15,
-    (m) => `<@${m.userId}>${!house.noLord && m.isLord ? ' *(Lorde)*' : ''}`,
+    (m) => `<@${m.userId}>${!house.noLord && m.isLord ? leaderTag : ''}`,
   );
   const pendingText = formatMemberMentions(
     house.pendingMembers,
     10,
-    (m) => `<@${m.userId}>${!house.noLord && m.isLord ? ' *(Lorde)*' : ''}`,
+    (m) => `<@${m.userId}>${!house.noLord && m.isLord ? leaderTag : ''}`,
   );
 
   return [
-    `### ${indicator.dot} ${house.name} (\`${counter}\`)${house.noLord ? ' · Sem Lorde' : ''}${house.requiresApproval ? ' · 🔒 Indisponível' : ''}`,
+    `### ${indicator.dot} ${house.name} (\`${counter}\`)${house.isRoyal ? ' · 👑 Casa Real' : ''}${house.noLord ? ' · Sem Lorde' : ''}${house.requiresApproval ? ' · 🔒 Indisponível' : ''}`,
     `**Região:** ${getRegionLabel(house.regionId)}${house.seat ? ` • **Sede:** ${house.seat}` : ''}${house.roleId ? ` • **Cargo:** <@&${house.roleId}>` : ''}`,
     slotsBreakdownLine,
     `• **Membros:** ${activeText}`,
@@ -120,7 +122,7 @@ function buildPersonalPetitionSelectorPayload(playableHouses = [], { page = 0 } 
             : `${breakdown.memberOccupied}/∞ membros`;
         const lordDesc = house.noLord
           ? 'Sem Lorde'
-          : `${breakdown.sovereignOccupied}/${breakdown.sovereignMax} Soberano`;
+          : `${breakdown.sovereignOccupied}/${breakdown.sovereignMax} ${house.isRoyal ? 'Rei/Rainha' : 'Soberano'}`;
         const desc = `${getRegionLabel(house.regionId)} • ${memberDesc} • ${lordDesc}`;
 
         return {
