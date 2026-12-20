@@ -13,7 +13,7 @@ const {
 const { requireRoleManager } = require('../utils/permissions');
 const { sendEphemeral } = require('../utils/interactionReply');
 const { getRpHouseById, listPlayableHouses } = require('../services/rpHouses');
-const { buildVacancyBoardPages, setVacancyBoardPage } = require('../services/rpVacancyBoard');
+const { buildPersonalPetitionSelectorPayload } = require('../services/rpVacancyBoard');
 const { getGuildRpConfig, hasSheetApproverPermission } = require('../services/rpConfigService');
 const {
   getActiveSheetByUser,
@@ -617,29 +617,58 @@ async function handleAdminButton(interaction, action, targetUserId, archiveFlag)
   }
 }
 
-async function handlePetitionPageButton(interaction, rawPage) {
+async function handlePetitionOpenButton(interaction, initialPage = 0) {
   const guildId = interaction.guildId;
+  const userId = interaction.user.id;
+
+  const existing = await getActiveSheetByUser(guildId, userId);
+  if (existing) {
+    const components = existing.threadId
+      ? [
+          new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setStyle(ButtonStyle.Link)
+              .setLabel('Abrir meu tópico de ficha')
+              .setURL(`https://discord.com/channels/${guildId}/${existing.threadId}`),
+          ),
+        ]
+      : [];
+    await sendEphemeral(interaction, {
+      content: `### Cadastro já existente\n<@${userId}>, você já possui um vínculo ativo na **${existing.houseName}** (${STATUS_LABELS[existing.status] || existing.status}).`,
+      components,
+    });
+    return;
+  }
+
   const playableHouses = await listPlayableHouses(guildId);
-  const pages = buildVacancyBoardPages(playableHouses, { buttonPage: Number(rawPage) || 0 });
-  const targetPage = pages[pages.length - 1];
-  if (!targetPage) return;
-  setVacancyBoardPage(guildId, targetPage.safePage);
-  await interaction.editReply({
-    embeds: [targetPage.embed],
-    components: targetPage.components,
-  });
+  const payload = buildPersonalPetitionSelectorPayload(playableHouses, { page: Number(initialPage) || 0 });
+  await sendEphemeral(interaction, payload);
+}
+
+async function handlePetitionEphemeralPageButton(interaction, rawPage) {
+  const playableHouses = await listPlayableHouses(interaction.guildId);
+  const payload = buildPersonalPetitionSelectorPayload(playableHouses, { page: Number(rawPage) || 0 });
+  await interaction.editReply(payload);
 }
 
 async function handleRpButton(interaction) {
   const parts = interaction.customId.split(':');
   const [, scope, action, arg1, arg2] = parts;
 
+  if (scope === 'pet' && action === 'open') {
+    await handlePetitionOpenButton(interaction, 0);
+    return;
+  }
+  if (scope === 'pet' && action === 'epage') {
+    await handlePetitionEphemeralPageButton(interaction, arg1);
+    return;
+  }
   if (scope === 'pet' && action === 'pick') {
     await handlePetitionPickButton(interaction, arg1);
     return;
   }
   if (scope === 'pet' && action === 'page') {
-    await handlePetitionPageButton(interaction, arg1);
+    await handlePetitionOpenButton(interaction, arg1);
     return;
   }
   if (scope === 'wiz') {
@@ -663,6 +692,13 @@ async function handleRpSelectMenu(interaction) {
   const [, scope, action, arg1, arg2] = parts;
   const guildId = interaction.guildId;
   const guild = interaction.guild || (await interaction.client.guilds.fetch(guildId));
+
+  if (scope === 'pet' && action === 'select') {
+    const selectedHouseId = interaction.values?.[0];
+    if (!selectedHouseId) return;
+    await handlePetitionPickButton(interaction, selectedHouseId);
+    return;
+  }
 
   if (scope === 'wiz' && action === 'attr-set') {
     const sheetId = arg1;
