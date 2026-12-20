@@ -89,6 +89,7 @@ const els = {
   rpHouseCrestClear: document.getElementById('rp-house-crest-clear'),
   rpHouseSovereign: document.getElementById('rp-house-sovereign'),
   rpHousePlayable: document.getElementById('rp-house-playable'),
+  rpHouseNoLord: document.getElementById('rp-house-no-lord'),
   rpHouseRequiresApproval: document.getElementById('rp-house-requires-approval'),
   rpHouseReset: document.getElementById('rp-house-reset'),
   rpHousesFilter: document.getElementById('rp-houses-filter'),
@@ -2040,6 +2041,7 @@ function resetRpHouseForm() {
   if (els.rpHouseLocationSearch) els.rpHouseLocationSearch.value = '';
   if (els.rpHouseSovereign) els.rpHouseSovereign.checked = false;
   if (els.rpHousePlayable) els.rpHousePlayable.checked = false;
+  if (els.rpHouseNoLord) els.rpHouseNoLord.checked = false;
   if (els.rpHouseRequiresApproval) els.rpHouseRequiresApproval.checked = false;
   els.rpHouseRegion.value = 'stark';
   populateRpLocationOptions('', '');
@@ -2114,8 +2116,9 @@ function renderRpHousesList(houses) {
             <strong>${escapeHtml(h.name)}</strong>
             ${h.sovereign ? '<span class="rp-sovereign-badge">Soberana</span>' : ''}
             ${h.playable ? '<span class="rp-playable-badge">Jogável</span>' : ''}
+            ${h.noLord ? '<span class="rp-sovereign-badge">Sem Lorde</span>' : ''}
           </div>
-          <small>${escapeHtml(h.seat || regName)} · ${escapeHtml(regName)}${roleName ? ` · @${escapeHtml(roleName)}` : ''}${h.lord ? ` · Lorde: ${escapeHtml(h.lord)}` : ''}${h.motto ? ` · "${escapeHtml(h.motto)}"` : ''}</small>
+          <small>${escapeHtml(h.seat || regName)} · ${escapeHtml(regName)}${roleName ? ` · @${escapeHtml(roleName)}` : ''}${h.noLord ? ' · Sem Lorde' : h.lord ? ` · Lorde: ${escapeHtml(h.lord)}` : ''}${h.motto ? ` · "${escapeHtml(h.motto)}"` : ''}</small>
         </div>
         <div class="rp-house-actions">
           <button type="button" class="btn-secondary btn-xs" ${editAttr}>Editar</button>
@@ -2354,6 +2357,7 @@ els.rpHouseForm?.addEventListener('submit', async (e) => {
     description: els.rpHouseDescription?.value.trim() || '',
     crestUrl: els.rpHouseCrest.value.trim(),
     playable: Boolean(els.rpHousePlayable?.checked),
+    noLord: Boolean(els.rpHouseNoLord?.checked),
     requiresApproval: Boolean(els.rpHouseRequiresApproval?.checked),
     sovereign: Boolean(els.rpHouseSovereign?.checked),
   };
@@ -2402,6 +2406,7 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     els.rpHouseCrest.value = house.crestUrl || '';
     if (els.rpHouseSovereign) els.rpHouseSovereign.checked = Boolean(house.sovereign);
     if (els.rpHousePlayable) els.rpHousePlayable.checked = Boolean(house.playable);
+    if (els.rpHouseNoLord) els.rpHouseNoLord.checked = Boolean(house.noLord);
     if (els.rpHouseRequiresApproval) els.rpHouseRequiresApproval.checked = Boolean(house.requiresApproval);
     syncRpCrestPreview(house.crestUrl || '');
     els.rpHouseReset?.classList.remove('hidden');
@@ -2428,6 +2433,7 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     els.rpHouseCrest.value = '';
     if (els.rpHouseSovereign) els.rpHouseSovereign.checked = false;
     if (els.rpHousePlayable) els.rpHousePlayable.checked = false;
+    if (els.rpHouseNoLord) els.rpHouseNoLord.checked = false;
     if (els.rpHouseRequiresApproval) els.rpHouseRequiresApproval.checked = false;
     syncRpCrestPreview('');
     els.rpHouseReset?.classList.remove('hidden');
@@ -2632,13 +2638,17 @@ function openPlayableHouseDetail(houseId) {
   const activeMembers = Array.isArray(house.activeMembers) ? house.activeMembers : [];
   const pendingMembers = Array.isArray(house.pendingMembers) ? house.pendingMembers : [];
   const allHouseMembers = [...activeMembers, ...pendingMembers];
-  const hasLord = allHouseMembers.some((m) => Boolean(m?.isLord)) || Boolean(house.lord && String(house.lord).trim());
-  const nonLordCount = allHouseMembers.filter((m) => !m?.isLord).length;
-  const memberMax = house.maxSlots > 0 ? Math.max(0, house.maxSlots - 1) : 0;
+  const hasLord = !house.noLord && (allHouseMembers.some((m) => Boolean(m?.isLord)) || Boolean(house.lord && String(house.lord).trim()));
+  const nonLordCount = house.noLord ? allHouseMembers.length : allHouseMembers.filter((m) => !m?.isLord).length;
+  const memberMax = house.maxSlots > 0 ? (house.noLord ? house.maxSlots : Math.max(0, house.maxSlots - 1)) : 0;
   const liveSlots =
     house.maxSlots > 0
-      ? `${house.occupiedCount || 0}/${house.maxSlots} ocupadas (${nonLordCount}/${memberMax} membros · ${hasLord ? 1 : 0}/1 Lorde/Lady Soberano(a))`
-      : house.slots || 'Vagas abertas';
+      ? house.noLord
+        ? `${house.occupiedCount || 0}/${house.maxSlots} ocupadas (somente membros · Sem Lorde)`
+        : `${house.occupiedCount || 0}/${house.maxSlots} ocupadas (${nonLordCount}/${memberMax} membros · ${hasLord ? 1 : 0}/1 Lorde/Lady Soberano(a))`
+      : house.noLord
+        ? 'Vagas abertas (somente membros · Sem Lorde)'
+        : house.slots || 'Vagas abertas';
   const activeHtml = activeMembers.length
     ? `<ul class="house-roster-list">${activeMembers
         .map(
@@ -2662,6 +2672,7 @@ function openPlayableHouseDetail(houseId) {
           <div class="house-page-badges">
             ${house.sovereign ? '<span class="rp-sovereign-badge">Soberana</span>' : ''}
             <span class="rp-playable-badge">Jogável</span>
+            ${house.noLord ? '<span class="rp-sovereign-badge">Sem Lorde</span>' : ''}
             ${house.requiresApproval ? '<span class="rp-sovereign-badge">Indisponível</span>' : ''}
           </div>
           <h2>${escapeHtml(house.name)}</h2>
@@ -2673,7 +2684,7 @@ function openPlayableHouseDetail(houseId) {
       <div class="house-page-stats">
         <div class="house-stat-box">
           <span>Lorde atual</span>
-          <strong>${escapeHtml(house.lord || 'Não definido')}</strong>
+          <strong>${escapeHtml(house.noLord ? 'Sem Lorde' : house.lord || 'Não definido')}</strong>
         </div>
         <div class="house-stat-box">
           <span>Vagas em tempo real</span>

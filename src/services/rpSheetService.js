@@ -355,9 +355,9 @@ function buildWizardMessagePayload(sheet, house) {
   const isDraftLike =
     sheet.status === SHEET_STATUSES.RASCUNHO ||
     sheet.status === SHEET_STATUSES.AJUSTES_SOLICITADOS;
-  const lordAvailable = house ? !hasLordOccupied(house, { excludeUserId: sheet.userId }) : false;
+  const lordAvailable = house && !house.noLord ? !hasLordOccupied(house, { excludeUserId: sheet.userId }) : false;
   const showSovereignBtn =
-    isDraftLike && isStepEditable(sheet, 'sovereign') && (Boolean(sheet.wantsSovereign) || lordAvailable);
+    !house?.noLord && isDraftLike && isStepEditable(sheet, 'sovereign') && (Boolean(sheet.wantsSovereign) || lordAvailable);
 
   const lines = [
     `**Jogador:** <@${sheet.userId}> (\`${sheet.userId}\`)`,
@@ -1057,8 +1057,14 @@ async function toggleSovereignChoice({ client, guild, userId, sheetId }) {
   }
 
   const nextVal = !Boolean(sheet.wantsSovereign);
+  const house = await getRpHouseById(guildId, sheet.houseId);
+  if (nextVal && house?.noLord) {
+    throw Object.assign(
+      new Error(`A **${house.name}** está configurada como **Sem Lorde** e não possui posto de Lorde/Lady Soberano(a).`),
+      { status: 400 },
+    );
+  }
   if (!nextVal) {
-    const house = await getRpHouseById(guildId, sheet.houseId);
     const breakdown = getHouseSlotBreakdown(house, { excludeUserId: userId });
     if (breakdown.memberFull) {
       throw Object.assign(
@@ -1230,8 +1236,9 @@ async function approveSheet({
     getRpHouseById(guildId, sheet.houseId),
   ]);
 
+  const effectiveWantsSovereign = existingHouse?.noLord ? false : Boolean(sheet.wantsSovereign);
   const nextTitle =
-    sheet.wantsSovereign && !sheet.classification?.title
+    effectiveWantsSovereign && !sheet.classification?.title
       ? 'Soberano/Soberana'
       : sheet.classification?.title || '';
 
@@ -1242,13 +1249,14 @@ async function approveSheet({
     sheetId: sheet.id,
     characterName: sheet.identity.name,
     title: nextTitle,
-    isLord: Boolean(sheet.wantsSovereign),
+    isLord: effectiveWantsSovereign,
   });
 
   const protocol = sheet.protocol || generateProtocol();
   const approvePatch = {
     protocol,
     status: SHEET_STATUSES.ATIVA,
+    wantsSovereign: effectiveWantsSovereign,
     reservationExpiresAt: null,
     ttlWarnedAt: null,
     unlockedSteps: [],
@@ -1958,6 +1966,16 @@ async function adminAddPlayerToHouse({
   isSovereign = false,
   autoApprove = false,
 }) {
+  if (isSovereign) {
+    const targetHouse = await getRpHouseById(guild.id, houseId);
+    if (targetHouse?.noLord) {
+      throw Object.assign(
+        new Error(`A **${targetHouse.name}** está configurada como **Sem Lorde** e não possui vaga de Lorde/Lady Soberano(a).`),
+        { status: 400 },
+      );
+    }
+  }
+
   const result = await openPetition({
     client,
     guild,
@@ -2034,6 +2052,12 @@ async function adminTransferPlayerHouse({
     }
     if (!hasAvailableSlot(newHouse)) {
       throw Object.assign(new Error(`A **${newHouse.name}** está lotada no momento.`), { status: 409 });
+    }
+    if (isSovereign && newHouse.noLord) {
+      throw Object.assign(
+        new Error(`A **${newHouse.name}** está configurada como **Sem Lorde** e não possui vaga de Lorde/Lady Soberano(a).`),
+        { status: 400 },
+      );
     }
     if (isSovereign && hasLordOccupied(newHouse, { excludeUserId: targetUserId })) {
       throw Object.assign(new Error(`A vaga de Lorde Soberano em **${newHouse.name}** já está ocupada.`), { status: 409 });

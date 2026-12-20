@@ -21,6 +21,7 @@ function fromRow(row) {
     seat: row.seat ?? '',
     playable: Boolean(row.playable),
     sovereign: Boolean(row.sovereign),
+    noLord: Boolean(row.no_lord),
     requiresApproval: Boolean(row.requires_approval),
     roleId: row.role_id ?? '',
     maxSlots: row.max_slots === null || row.max_slots === undefined ? 4 : Number(row.max_slots),
@@ -49,6 +50,7 @@ function toPatchRow(patch = {}) {
   if (patch.seat !== undefined) row.seat = String(patch.seat ?? '');
   if (patch.playable !== undefined) row.playable = Boolean(patch.playable);
   if (patch.sovereign !== undefined) row.sovereign = Boolean(patch.sovereign);
+  if (patch.noLord !== undefined) row.no_lord = Boolean(patch.noLord);
   if (patch.requiresApproval !== undefined) row.requires_approval = Boolean(patch.requiresApproval);
   if (patch.roleId !== undefined) row.role_id = String(patch.roleId ?? '');
   if (patch.maxSlots !== undefined) row.max_slots = Number(patch.maxSlots ?? 0);

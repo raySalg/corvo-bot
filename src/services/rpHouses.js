@@ -1239,9 +1239,10 @@ function validateRpHouseInput(body = {}) {
     throw Object.assign(new Error('A imagem do brasão excede o tamanho máximo permitido.'), { status: 400 });
   }
 
+  const noLord = Boolean(body.noLord);
   return {
     name,
-    lord: lord.slice(0, 80),
+    lord: noLord ? '' : lord.slice(0, 80),
     motto: motto.slice(0, 160),
     seat: seat.slice(0, 80),
     regionId,
@@ -1249,6 +1250,7 @@ function validateRpHouseInput(body = {}) {
     crestUrl,
     playable: Boolean(body.playable),
     sovereign: Boolean(body.sovereign),
+    noLord,
     requiresApproval: Boolean(body.requiresApproval),
     roleId,
     maxSlots,
@@ -1275,12 +1277,15 @@ function serializeDoc(doc) {
   const occupiedCount = typeof doc.occupiedCount === 'number' ? Math.max(doc.occupiedCount, computedOccupied) : computedOccupied;
   const hasExplicitMax = typeof doc.maxSlots === 'number' && Number.isFinite(doc.maxSlots) && doc.maxSlots >= 0;
   const maxSlots = hasExplicitMax ? doc.maxSlots : parseMaxSlots(undefined, doc.slots, DEFAULT_HOUSE_MAX_SLOTS);
-  const activeLordName = activeMembers.find((m) => Boolean(m?.isLord) && m.characterName)?.characterName || '';
+  const noLord = Boolean(doc.noLord);
+  const activeLordName = noLord
+    ? ''
+    : activeMembers.find((m) => Boolean(m?.isLord) && m.characterName)?.characterName || '';
   return {
     id: String(doc._id ?? doc.id),
     guildId: doc.guildId,
     name: doc.name,
-    lord: doc.lord || activeLordName,
+    lord: noLord ? '' : doc.lord || activeLordName,
     motto: doc.motto || '',
     crestUrl: doc.crestUrl || '',
     regionId: doc.regionId,
@@ -1288,6 +1293,7 @@ function serializeDoc(doc) {
     seat: doc.seat || '',
     playable: Boolean(doc.playable),
     sovereign: doc.sovereign === undefined ? isLegacyDefaultSovereign(doc) : Boolean(doc.sovereign),
+    noLord,
     requiresApproval: Boolean(doc.requiresApproval),
     roleId: doc.roleId || '',
     maxSlots,
@@ -1546,11 +1552,28 @@ function hasLordOccupied(house, { excludeUserId = '' } = {}) {
 
 function getHouseSlotBreakdown(house, { excludeUserId = '' } = {}) {
   const maxSlots = Number(house?.maxSlots) || 0;
+  const noLord = Boolean(house?.noLord);
   const active = Array.isArray(house?.activeMembers) ? house.activeMembers : [];
   const pending = Array.isArray(house?.pendingMembers) ? house.pendingMembers : [];
   const all = [...active, ...pending].filter(
     (m) => !excludeUserId || String(m?.userId) !== String(excludeUserId),
   );
+  if (noLord) {
+    const memberOccupied = all.length;
+    const memberMax = maxSlots;
+    const memberFull = maxSlots > 0 && memberOccupied >= memberMax;
+    return {
+      maxSlots,
+      noLord: true,
+      sovereignMax: 0,
+      sovereignOccupied: 0,
+      lordOccupied: false,
+      memberMax,
+      memberOccupied,
+      memberFull,
+      onlyLordSlotLeft: false,
+    };
+  }
   const lordOccupied = hasLordOccupied(house, { excludeUserId });
   const sovereignOccupied = lordOccupied ? 1 : 0;
   const memberOccupied = all.filter((m) => !m?.isLord).length;
@@ -1559,6 +1582,7 @@ function getHouseSlotBreakdown(house, { excludeUserId = '' } = {}) {
   const onlyLordSlotLeft = maxSlots > 0 && memberFull && !lordOccupied;
   return {
     maxSlots,
+    noLord: false,
     sovereignMax: DEFAULT_HOUSE_SOVEREIGN_SLOTS,
     sovereignOccupied,
     lordOccupied,
@@ -1605,6 +1629,12 @@ async function setHouseMemberLordFlag({ guildId, houseId, userId, isLord }) {
       const idx = list.findIndex((h) => String(h.id) === String(houseId));
       if (idx === -1) throw Object.assign(new Error('Casa não encontrada.'), { status: 404 });
       const serialized = serializeDoc(list[idx]);
+      if (wantLord && serialized.noLord) {
+        throw Object.assign(
+          new Error(`A **${serialized.name}** está configurada como **Sem Lorde** e não possui vaga de Lorde/Lady Soberano(a).`),
+          { status: 400 },
+        );
+      }
       if (wantLord && hasLordOccupied(serialized, { excludeUserId: userId })) {
         throw Object.assign(new Error('A vaga de **Lorde Soberano** desta casa já está ocupada.'), { status: 409 });
       }
@@ -1631,6 +1661,12 @@ async function setHouseMemberLordFlag({ guildId, houseId, userId, isLord }) {
     const doc = await RpHouse.findById(houseId, guildId);
     if (!doc) throw Object.assign(new Error('Casa não encontrada.'), { status: 404 });
     const serialized = serializeDoc(doc);
+    if (wantLord && serialized.noLord) {
+      throw Object.assign(
+        new Error(`A **${serialized.name}** está configurada como **Sem Lorde** e não possui vaga de Lorde/Lady Soberano(a).`),
+        { status: 400 },
+      );
+    }
     if (wantLord && hasLordOccupied(serialized, { excludeUserId: userId })) {
       throw Object.assign(new Error('A vaga de **Lorde Soberano** desta casa já está ocupada.'), { status: 409 });
     }
@@ -1773,7 +1809,11 @@ async function confirmHouseMember({ guildId, houseId, userId, sheetId, character
       const prevEntry =
         serialized.pendingMembers.find((m) => m.userId === userId) ||
         serialized.activeMembers.find((m) => m.userId === userId);
-      const resolvedIsLord = typeof isLord === 'boolean' ? isLord : Boolean(prevEntry?.isLord);
+      const resolvedIsLord = serialized.noLord
+        ? false
+        : typeof isLord === 'boolean'
+          ? isLord
+          : Boolean(prevEntry?.isLord);
       const nextPending = serialized.pendingMembers.filter((m) => m.userId !== userId);
       const nextActive = [
         ...serialized.activeMembers.filter((m) => m.userId !== userId),
@@ -1805,7 +1845,11 @@ async function confirmHouseMember({ guildId, houseId, userId, sheetId, character
     const prevEntry =
       (doc.pendingMembers || []).find((m) => m.userId === userId) ||
       (doc.activeMembers || []).find((m) => m.userId === userId);
-    const resolvedIsLord = typeof isLord === 'boolean' ? isLord : Boolean(prevEntry?.isLord);
+    const resolvedIsLord = doc.noLord
+      ? false
+      : typeof isLord === 'boolean'
+        ? isLord
+        : Boolean(prevEntry?.isLord);
     const nextPending = (doc.pendingMembers || []).filter((m) => m.userId !== userId);
     const nextActive = [
       ...(doc.activeMembers || []).filter((m) => m.userId !== userId),
@@ -1912,18 +1956,21 @@ async function releaseHouseSlot({ guildId, houseId, userId, characterName = '', 
 async function reconcileHouseCounters(guildId, sheets = []) {
   return withKeyLock(`reconcile:${guildId}`, async () => {
     const houses = await listRpHouses(guildId);
+    const houseById = new Map(houses.map((h) => [h.id, h]));
     const byHouse = new Map(houses.map((h) => [h.id, { active: [], pending: [] }]));
 
     for (const sheet of sheets) {
       const bucket = byHouse.get(String(sheet.houseId));
+      const houseObj = houseById.get(String(sheet.houseId));
       if (!bucket) continue;
+      const isLord = houseObj?.noLord ? false : Boolean(sheet.wantsSovereign);
       if (sheet.status === 'ATIVA' || sheet.status === 'EM_REVISAO') {
         bucket.active.push({
           userId: sheet.userId,
           sheetId: String(sheet._id ?? sheet.id),
           characterName: sheet.identity?.name || '',
           title: sheet.classification?.title || '',
-          isLord: Boolean(sheet.wantsSovereign),
+          isLord,
           joinedAt: sheet.reviewedAt || sheet.updatedAt || new Date(),
         });
       } else if (
@@ -1936,7 +1983,7 @@ async function reconcileHouseCounters(guildId, sheets = []) {
           userId: sheet.userId,
           sheetId: String(sheet._id ?? sheet.id),
           characterName: sheet.identity?.name || '',
-          isLord: Boolean(sheet.wantsSovereign),
+          isLord,
           reservedAt: sheet.createdAt || new Date(),
           expiresAt: sheet.reservationExpiresAt || null,
         });

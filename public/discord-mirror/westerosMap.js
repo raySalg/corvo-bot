@@ -980,11 +980,14 @@
           ? house.regionName
           : 'Essos';
       const seat = activeVassal ? replacingVassalRp?.seat || activeVassal.seat : primaryRp?.seat || house?.seat || '—';
-      const lord = activeVassal
-        ? replacingVassalRp?.lord || ''
-        : isDisputedRegion
-          ? 'Em disputa'
-          : primaryRp?.lord || '';
+      const isNoLord = activeVassal ? Boolean(replacingVassalRp?.noLord) : Boolean(primaryRp?.noLord);
+      const lord = isNoLord
+        ? 'Sem Lorde'
+        : activeVassal
+          ? replacingVassalRp?.lord || ''
+          : isDisputedRegion
+            ? 'Em disputa'
+            : primaryRp?.lord || '';
       const isPlayable = activeVassal ? Boolean(replacingVassalRp?.playable) : Boolean(primaryRp?.playable);
       const motto = activeVassal
         ? replacingVassalRp?.motto || ''
@@ -1008,8 +1011,8 @@
                 <div class="detail-rp-card">
                   ${rh.crestUrl ? `<img src="${rh.crestUrl}" alt="" class="detail-rp-crest" />` : `<span class="detail-rp-crest-fallback" style="background:${color}">⚔</span>`}
                   <div class="detail-rp-text">
-                    <strong>${rh.name} ${rh.sovereign ? '<span class="rp-sovereign-badge">Soberana</span>' : ''} ${rh.playable ? '<span class="rp-playable-badge">Jogável</span>' : ''}</strong>
-                    ${rh.lord ? `<small>Lorde atual: ${rh.lord}</small>` : ''}
+                    <strong>${rh.name} ${rh.sovereign ? '<span class="rp-sovereign-badge">Soberana</span>' : ''} ${rh.playable ? '<span class="rp-playable-badge">Jogável</span>' : ''} ${rh.noLord ? '<span class="rp-sovereign-badge">Sem Lorde</span>' : ''}</strong>
+                    ${rh.noLord ? '<small>Sem Lorde (somente membros)</small>' : rh.lord ? `<small>Lorde atual: ${rh.lord}</small>` : ''}
                     ${rh.seat ? `<small>${rh.seat}</small>` : ''}
                     ${rh.motto ? `<em>"${rh.motto}"</em>` : ''}
                   </div>
