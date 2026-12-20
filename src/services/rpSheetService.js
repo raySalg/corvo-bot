@@ -15,6 +15,7 @@ const {
   getRpHouseById,
   hasAvailableSlot,
   hasLordOccupied,
+  getHouseSlotBreakdown,
   setHouseMemberLordFlag,
   updateHouseMemberName,
   reserveHouseSlot,
@@ -674,6 +675,9 @@ async function openPetition({ client, guild, userId, houseId, allowStaffOnly = f
       throw Object.assign(new Error(`A **${house.name}** está lotada no momento.`), { status: 409 });
     }
 
+    const slotBreakdown = getHouseSlotBreakdown(house);
+    const mustBeSovereign = slotBreakdown.onlyLordSlotLeft;
+
     const config = await getGuildRpConfig(guildId);
     const expiresAt = new Date(Date.now() + (config.reservationTtlHours || 48) * 3600_000);
     const preId = crypto.randomUUID();
@@ -687,6 +691,15 @@ async function openPetition({ client, guild, userId, houseId, allowStaffOnly = f
       expiresAt,
     });
 
+    if (mustBeSovereign) {
+      await setHouseMemberLordFlag({
+        guildId,
+        houseId: house.id,
+        userId,
+        isLord: true,
+      }).catch(() => {});
+    }
+
     let sheet;
     try {
       sheet = await createSheetRecord({
@@ -697,6 +710,7 @@ async function openPetition({ client, guild, userId, houseId, allowStaffOnly = f
         houseName: house.name,
         status: SHEET_STATUSES.RASCUNHO,
         isImported: false,
+        wantsSovereign: mustBeSovereign,
         reservationExpiresAt: expiresAt,
         identity: emptyIdentity,
         attributes: {},
@@ -1043,6 +1057,18 @@ async function toggleSovereignChoice({ client, guild, userId, sheetId }) {
   }
 
   const nextVal = !Boolean(sheet.wantsSovereign);
+  if (!nextVal) {
+    const house = await getRpHouseById(guildId, sheet.houseId);
+    const breakdown = getHouseSlotBreakdown(house, { excludeUserId: userId });
+    if (breakdown.memberFull) {
+      throw Object.assign(
+        new Error(
+          `As ${breakdown.memberMax} vagas de membro comum em **${sheet.houseName}** já estão ocupadas; a vaga restante é exclusiva para **Lorde/Lady Soberano(a)**.`,
+        ),
+        { status: 409 },
+      );
+    }
+  }
   await setHouseMemberLordFlag({
     guildId,
     houseId: sheet.houseId,
@@ -1131,6 +1157,18 @@ async function submitSheetForReview({ client, guild, userId, sheetId }) {
     getRpHouseById(guildId, sheet.houseId),
     captureThreadMessagesQuietly(guild, sheet),
   ]);
+
+  if (!sheet.wantsSovereign && house) {
+    const breakdown = getHouseSlotBreakdown(house, { excludeUserId: userId });
+    if (breakdown.onlyLordSlotLeft) {
+      throw Object.assign(
+        new Error(
+          `As ${breakdown.memberMax} vagas de membro comum em **${house.name}** já estão ocupadas. Marque **Lorde Soberano** para ocupar a vaga restante.`,
+        ),
+        { status: 409 },
+      );
+    }
+  }
 
   const protocol = sheet.protocol || generateProtocol();
   const patch = {

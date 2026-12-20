@@ -2348,7 +2348,7 @@ els.rpHouseForm?.addEventListener('submit', async (e) => {
     lord: els.rpHouseLord?.value.trim() || '',
     motto: els.rpHouseMotto.value.trim(),
     seat: els.rpHouseSeat.value.trim(),
-    maxSlots: els.rpHouseMaxSlots?.value !== '' ? Number(els.rpHouseMaxSlots.value) : 0,
+    maxSlots: els.rpHouseMaxSlots?.value !== '' ? Number(els.rpHouseMaxSlots.value) : 4,
     slots: els.rpHouseSlots?.value.trim() || '',
     roleId: els.rpHouseRoleId?.value.trim() || '',
     description: els.rpHouseDescription?.value.trim() || '',
@@ -2392,7 +2392,10 @@ els.rpHousesList?.addEventListener('click', async (e) => {
     if (els.rpHouseLord) els.rpHouseLord.value = house.lord || '';
     els.rpHouseMotto.value = house.motto || '';
     els.rpHouseSeat.value = house.seat || '';
-    if (els.rpHouseMaxSlots) els.rpHouseMaxSlots.value = house.maxSlots ? String(house.maxSlots) : '';
+    if (els.rpHouseMaxSlots) {
+      els.rpHouseMaxSlots.value =
+        house.maxSlots !== undefined && house.maxSlots !== null ? String(house.maxSlots) : '4';
+    }
     if (els.rpHouseSlots) els.rpHouseSlots.value = house.slots || '';
     populateRpHouseRoleOptions(house.roleId || '');
     if (els.rpHouseDescription) els.rpHouseDescription.value = house.description || '';
@@ -2628,9 +2631,13 @@ function openPlayableHouseDetail(houseId) {
   const regionLabel = getRegionLabel(house.regionId);
   const activeMembers = Array.isArray(house.activeMembers) ? house.activeMembers : [];
   const pendingMembers = Array.isArray(house.pendingMembers) ? house.pendingMembers : [];
+  const allHouseMembers = [...activeMembers, ...pendingMembers];
+  const hasLord = allHouseMembers.some((m) => Boolean(m?.isLord)) || Boolean(house.lord && String(house.lord).trim());
+  const nonLordCount = allHouseMembers.filter((m) => !m?.isLord).length;
+  const memberMax = house.maxSlots > 0 ? Math.max(0, house.maxSlots - 1) : 0;
   const liveSlots =
     house.maxSlots > 0
-      ? `${house.occupiedCount || 0}/${house.maxSlots} ocupadas (${Math.max(0, house.maxSlots - (house.occupiedCount || 0))} livre${house.maxSlots - (house.occupiedCount || 0) === 1 ? '' : 's'})`
+      ? `${house.occupiedCount || 0}/${house.maxSlots} ocupadas (${nonLordCount}/${memberMax} membros · ${hasLord ? 1 : 0}/1 Lorde/Lady Soberano(a))`
       : house.slots || 'Vagas abertas';
   const activeHtml = activeMembers.length
     ? `<ul class="house-roster-list">${activeMembers

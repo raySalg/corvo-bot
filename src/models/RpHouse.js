@@ -23,7 +23,7 @@ function fromRow(row) {
     sovereign: Boolean(row.sovereign),
     requiresApproval: Boolean(row.requires_approval),
     roleId: row.role_id ?? '',
-    maxSlots: Number(row.max_slots ?? 0),
+    maxSlots: row.max_slots === null || row.max_slots === undefined ? 4 : Number(row.max_slots),
     occupiedCount: Number(row.occupied_count ?? 0),
     activeMembers: Array.isArray(row.active_members) ? row.active_members : [],
     pendingMembers: Array.isArray(row.pending_members) ? row.pending_members : [],

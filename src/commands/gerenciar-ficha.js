@@ -131,14 +131,14 @@ module.exports = {
     .addSubcommand((sub) =>
       sub
         .setName('definir-vagas-casa')
-        .setDescription('Altera manualmente a quantidade máxima de vagas de uma Casa jogável (0 = ilimitadas).')
+        .setDescription('Altera o limite de vagas de uma Casa (padrão: 4 = 3 membros + 1 Lorde/Lady; 0 = ilimitadas).')
         .addStringOption((opt) =>
           opt.setName('casa').setDescription('Casa jogável').setRequired(true).setAutocomplete(true),
         )
         .addIntegerOption((opt) =>
           opt
             .setName('vagas')
-            .setDescription('Limite de vagas (0 = ilimitadas, 1..200 = máximo)')
+            .setDescription('Total de vagas (padrão 4 = 3 membros + 1 Soberano; 0 = ilimitadas)')
             .setRequired(true)
             .setMinValue(0)
             .setMaxValue(200),

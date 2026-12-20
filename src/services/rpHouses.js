@@ -6,6 +6,9 @@ const { RpHouse } = require('../models/RpHouse');
 const { withKeyLock } = require('./rpMutex');
 
 const FALLBACK_FILE = path.join(__dirname, '..', '..', 'data', 'rp-houses.json');
+const DEFAULT_HOUSE_MEMBER_SLOTS = 3;
+const DEFAULT_HOUSE_SOVEREIGN_SLOTS = 1;
+const DEFAULT_HOUSE_MAX_SLOTS = DEFAULT_HOUSE_MEMBER_SLOTS + DEFAULT_HOUSE_SOVEREIGN_SLOTS;
 
 const VALID_REGION_IDS = new Set([
   'none',
@@ -1174,7 +1177,7 @@ function getMemoryGuildList(guildId) {
   return list;
 }
 
-function parseMaxSlots(rawMaxSlots, legacySlotsText = '') {
+function parseMaxSlots(rawMaxSlots, legacySlotsText = '', defaultMax = DEFAULT_HOUSE_MAX_SLOTS) {
   if (rawMaxSlots !== undefined && rawMaxSlots !== null && rawMaxSlots !== '') {
     const parsed = Number(rawMaxSlots);
     if (Number.isFinite(parsed) && parsed >= 0) {
@@ -1190,7 +1193,7 @@ function parseMaxSlots(rawMaxSlots, legacySlotsText = '') {
   if (numberMatch) {
     return Math.min(200, Math.max(0, Number(numberMatch[1]) || 0));
   }
-  return 0;
+  return defaultMax;
 }
 
 function formatSlotsLabel(occupiedCount, maxSlots, fallback = '') {
@@ -1270,7 +1273,8 @@ function serializeDoc(doc) {
   const pastReservations = Array.isArray(doc.pastReservations) ? doc.pastReservations : [];
   const computedOccupied = activeMembers.length + pendingMembers.length;
   const occupiedCount = typeof doc.occupiedCount === 'number' ? Math.max(doc.occupiedCount, computedOccupied) : computedOccupied;
-  const maxSlots = typeof doc.maxSlots === 'number' && doc.maxSlots > 0 ? doc.maxSlots : parseMaxSlots(undefined, doc.slots);
+  const hasExplicitMax = typeof doc.maxSlots === 'number' && Number.isFinite(doc.maxSlots) && doc.maxSlots >= 0;
+  const maxSlots = hasExplicitMax ? doc.maxSlots : parseMaxSlots(undefined, doc.slots, DEFAULT_HOUSE_MAX_SLOTS);
   const activeLordName = activeMembers.find((m) => Boolean(m?.isLord) && m.characterName)?.characterName || '';
   return {
     id: String(doc._id ?? doc.id),
@@ -1314,6 +1318,8 @@ async function ensureSeeded(guildId) {
         seat: h.seat,
         description: h.description || '',
         sovereign: Boolean(h.sovereign),
+        maxSlots: DEFAULT_HOUSE_MAX_SLOTS,
+        slots: formatSlotsLabel(0, DEFAULT_HOUSE_MAX_SLOTS),
       })),
     );
     seededGuilds.add(guildId);
@@ -1366,6 +1372,8 @@ async function ensureSeeded(guildId) {
           seat: h.seat,
           description: h.description || '',
           sovereign: false,
+          maxSlots: DEFAULT_HOUSE_MAX_SLOTS,
+          slots: formatSlotsLabel(0, DEFAULT_HOUSE_MAX_SLOTS),
         })),
       );
     }
@@ -1385,6 +1393,8 @@ async function ensureSeeded(guildId) {
             seat: entry.seat,
             description: entry.description || '',
             sovereign: false,
+            maxSlots: DEFAULT_HOUSE_MAX_SLOTS,
+            slots: formatSlotsLabel(0, DEFAULT_HOUSE_MAX_SLOTS),
           });
         }
       } else if (locId === 'plumm') {
@@ -1532,6 +1542,31 @@ function hasLordOccupied(house, { excludeUserId = '' } = {}) {
       pending.some((m) => Boolean(m?.isLord) && String(m.userId) === String(excludeUserId)));
   if (ownLordEntry) return false;
   return Boolean(house.lord && String(house.lord).trim());
+}
+
+function getHouseSlotBreakdown(house, { excludeUserId = '' } = {}) {
+  const maxSlots = Number(house?.maxSlots) || 0;
+  const active = Array.isArray(house?.activeMembers) ? house.activeMembers : [];
+  const pending = Array.isArray(house?.pendingMembers) ? house.pendingMembers : [];
+  const all = [...active, ...pending].filter(
+    (m) => !excludeUserId || String(m?.userId) !== String(excludeUserId),
+  );
+  const lordOccupied = hasLordOccupied(house, { excludeUserId });
+  const sovereignOccupied = lordOccupied ? 1 : 0;
+  const memberOccupied = all.filter((m) => !m?.isLord).length;
+  const memberMax = maxSlots > 0 ? Math.max(0, maxSlots - DEFAULT_HOUSE_SOVEREIGN_SLOTS) : 0;
+  const memberFull = maxSlots > 0 && memberOccupied >= memberMax;
+  const onlyLordSlotLeft = maxSlots > 0 && memberFull && !lordOccupied;
+  return {
+    maxSlots,
+    sovereignMax: DEFAULT_HOUSE_SOVEREIGN_SLOTS,
+    sovereignOccupied,
+    lordOccupied,
+    memberMax,
+    memberOccupied,
+    memberFull,
+    onlyLordSlotLeft,
+  };
 }
 
 async function setRpHouseMaxSlots(guildId, houseId, maxSlots) {
@@ -1946,6 +1981,9 @@ async function reconcileHouseCounters(guildId, sheets = []) {
 }
 
 module.exports = {
+  DEFAULT_HOUSE_MEMBER_SLOTS,
+  DEFAULT_HOUSE_SOVEREIGN_SLOTS,
+  DEFAULT_HOUSE_MAX_SLOTS,
   isDatabaseReady,
   listRpHouses,
   listPublicRpHouses,
@@ -1953,6 +1991,7 @@ module.exports = {
   getRpHouseById,
   hasAvailableSlot,
   hasLordOccupied,
+  getHouseSlotBreakdown,
   getHouseLordMember,
   setHouseMemberLordFlag,
   updateHouseMemberName,

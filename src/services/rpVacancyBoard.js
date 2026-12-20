@@ -1,5 +1,5 @@
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
-const { listPlayableHouses, hasLordOccupied } = require('./rpHouses');
+const { listPlayableHouses, hasLordOccupied, getHouseSlotBreakdown } = require('./rpHouses');
 const { getGuildRpConfig, saveGuildRpConfig } = require('./rpConfigService');
 const { withKeyLock } = require('./rpMutex');
 const { getRegionLabel } = require('../constants/rpRules');
@@ -35,18 +35,26 @@ function getHouseStatusIndicator(house) {
   if (isFull) {
     return { dot: '🔴', label: 'Sem vaga', isFull: true, lordFree: false };
   }
-  const lordOccupied = hasLordOccupied(house);
-  if (!lordOccupied) {
-    return { dot: '🟢', label: 'Lorde soberano livre', isFull: false, lordFree: true };
+  const breakdown = getHouseSlotBreakdown(house);
+  if (breakdown.onlyLordSlotLeft) {
+    return { dot: '🟢', label: 'Apenas Lorde/Lady Soberano(a) livre', isFull: false, lordFree: true };
   }
-  return { dot: '🟡', label: 'Vaga livre (Lorde preenchido)', isFull: false, lordFree: false };
+  if (!breakdown.lordOccupied) {
+    return { dot: '🟢', label: 'Lorde/Lady Soberano(a) livre', isFull: false, lordFree: true };
+  }
+  return { dot: '🟡', label: 'Vaga de membro livre (Soberano preenchido)', isFull: false, lordFree: false };
 }
 
 function formatHouseBlock(house) {
   const maxSlots = Number(house.maxSlots) || 0;
   const occupied = Number(house.occupiedCount) || 0;
   const indicator = getHouseStatusIndicator(house);
+  const breakdown = getHouseSlotBreakdown(house);
   const counter = maxSlots > 0 ? `${occupied}/${maxSlots}` : `${occupied}/∞`;
+  const slotsBreakdownLine =
+    maxSlots > 0
+      ? `• **Vagas:** ${breakdown.memberOccupied}/${breakdown.memberMax} membros • ${breakdown.sovereignOccupied}/${breakdown.sovereignMax} Lorde/Lady Soberano(a)`
+      : `• **Vagas:** ${breakdown.memberOccupied}/∞ membros • ${breakdown.sovereignOccupied}/${breakdown.sovereignMax} Lorde/Lady Soberano(a)`;
 
   const activeText = formatMemberMentions(
     house.activeMembers,
@@ -62,6 +70,7 @@ function formatHouseBlock(house) {
   return [
     `### ${indicator.dot} ${house.name} — ${indicator.label} (\`${counter}\`)${house.requiresApproval ? ' · 🔒 Indisponível' : ''}`,
     `**Região:** ${getRegionLabel(house.regionId)}${house.seat ? ` • **Sede:** ${house.seat}` : ''}${house.roleId ? ` • **Cargo:** <@&${house.roleId}>` : ''}`,
+    slotsBreakdownLine,
     `• **Membros:** ${activeText}`,
     `• **Em registro:** ${pendingText}`,
   ].join('\n');
