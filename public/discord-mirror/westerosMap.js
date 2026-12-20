@@ -48,11 +48,20 @@
 
     const regionsById = new Map(data.greatHouses.map((h) => [h.id, h]));
     const essosById = new Map((data.essosRegions || []).map((r) => [r.id, r]));
+    const vassalsById = new Map(data.vassalHouses.map((v) => [v.id, v]));
     const vassalsByRegion = new Map();
     for (const h of data.greatHouses) vassalsByRegion.set(h.id, []);
     for (const r of data.essosRegions || []) vassalsByRegion.set(r.id, []);
     for (const v of data.vassalHouses) {
       if (vassalsByRegion.has(v.regionId)) vassalsByRegion.get(v.regionId).push(v);
+    }
+
+    const isMobileViewport = () => window.innerWidth <= 768;
+    if (isMobileViewport() && legendPanel) {
+      legendPanel.classList.add('is-collapsed');
+      legendToggleBtn?.setAttribute('aria-expanded', 'false');
+    } else {
+      legendToggleBtn?.setAttribute('aria-expanded', 'true');
     }
 
     let rpHouses = [];
@@ -74,24 +83,41 @@
       return getRegionSovereignState(regionId).house;
     }
 
-    function updateCrestBesideLabel(group, labelEl, crestUrl, size, yOffset) {
+    function updateCrestBesideLabel(group, labelEl, crestUrl, size, yOffset, deferLoad = false) {
       const crestEl = group.querySelector('.map-crest-img');
       if (!crestEl || !labelEl) return;
       if (!crestUrl) {
+        delete crestEl.dataset.pendingHref;
         crestEl.classList.add('hidden');
         crestEl.removeAttribute('href');
         return;
       }
+      if (deferLoad) {
+        crestEl.dataset.pendingHref = crestUrl;
+        crestEl.dataset.crestSize = String(size);
+        crestEl.dataset.crestYOffset = String(yOffset);
+        return;
+      }
+      delete crestEl.dataset.pendingHref;
       const lx = Number(labelEl.getAttribute('x')) || 0;
       const ly = Number(labelEl.getAttribute('y')) || 0;
+      const text = labelEl.textContent || '';
       let tw = 0;
-      try {
-        tw = labelEl.getComputedTextLength();
-      } catch {
-        tw = (labelEl.textContent || '').length * size * 0.36;
+      if (labelEl.dataset.twText === text && labelEl.dataset.tw) {
+        tw = Number(labelEl.dataset.tw);
+      } else {
+        try {
+          tw = labelEl.getComputedTextLength();
+        } catch {
+          tw = text.length * size * 0.36;
+        }
+        if (!tw) tw = text.length * size * 0.36;
+        labelEl.dataset.twText = text;
+        labelEl.dataset.tw = String(tw);
       }
-      if (!tw) tw = (labelEl.textContent || '').length * size * 0.36;
-      crestEl.setAttribute('href', crestUrl);
+      if (crestEl.getAttribute('href') !== crestUrl) {
+        crestEl.setAttribute('href', crestUrl);
+      }
       crestEl.setAttribute('x', (lx - tw / 2 - size - 4).toFixed(1));
       crestEl.setAttribute('y', (ly - size + yOffset).toFixed(1));
       crestEl.setAttribute('width', String(size));
@@ -138,13 +164,18 @@
       }
       if (typeof vassalNodes !== 'undefined') {
         for (const [id, g] of vassalNodes) {
-          const base = data.vassalHouses.find((v) => v.id === id);
+          const base = vassalsById.get(id);
           const rep = rpByLocation.get(id);
           const lbl = g.querySelector('.vassal-label');
           if (lbl && base) {
-            lbl.textContent = rep?.seat || base.seat;
+            const nextText = rep?.seat || base.seat;
+            if (lbl.textContent !== nextText) {
+              lbl.textContent = nextText;
+              delete lbl.dataset.tw;
+            }
             lbl.classList.toggle('is-playable-label', Boolean(rep?.playable));
-            updateCrestBesideLabel(g, lbl, rep?.crestUrl || base.crestUrl || '', 13, 2);
+            const deferLoad = !g.classList.contains('is-visible');
+            updateCrestBesideLabel(g, lbl, rep?.crestUrl || base.crestUrl || '', 13, 2, deferLoad);
           }
         }
       }
@@ -181,25 +212,9 @@
       'aria-label': 'Mapa interativo de Westeros',
     });
 
-    // SVG Filters for antique cartographic terrain relief & coastline shadow
+    // Lightweight SVG symbols (no heavy feTurbulence / feDiffuseLighting filters)
     const defs = createSvgEl('defs');
     defs.innerHTML = `
-      <filter id="land-relief" x="-8%" y="-8%" width="116%" height="116%">
-        <feDropShadow dx="0" dy="2" stdDeviation="2.4" flood-color="#1b262e" flood-opacity="0.55" result="shadow" />
-        <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="4" seed="7" result="noise" />
-        <feDiffuseLighting in="noise" lighting-color="#fff6e0" surfaceScale="1.6" result="light">
-          <feDistantLight azimuth="315" elevation="52" />
-        </feDiffuseLighting>
-        <feComposite in="light" in2="SourceAlpha" operator="in" result="clippedLight" />
-        <feBlend in="SourceGraphic" in2="clippedLight" mode="multiply" result="textured" />
-        <feMerge>
-          <feMergeNode in="shadow" />
-          <feMergeNode in="textured" />
-        </feMerge>
-      </filter>
-      <filter id="ice-relief" x="-4%" y="-4%" width="108%" height="108%">
-        <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#22323d" flood-opacity="0.45" />
-      </filter>
       <g id="sym-mountain">
         <path d="M -16 7 L -9 -3 L -4 1 L 1 -11 L 7 -1 L 11 -5 L 17 7" class="ink-mtn-outline" />
         <path d="M 1 -11 L 4 -3 L 9 7 L 3 7 L 0 -1 L -2 7 L -4 7 Z" class="ink-mtn-shade" />
@@ -241,7 +256,7 @@
     viewport.appendChild(seasGroup);
 
     // Layer 2: Beyond the Wall (edge-to-edge ice sheet)
-    const beyondGroup = createSvgEl('g', { class: 'layer-beyond', filter: 'url(#ice-relief)' });
+    const beyondGroup = createSvgEl('g', { class: 'layer-beyond' });
     for (const d of data.beyondTheWall.paths) {
       beyondGroup.appendChild(createSvgEl('path', { d, class: 'beyond-land' }));
     }
@@ -256,7 +271,7 @@
     viewport.appendChild(beyondGroup);
 
     // Layer 2.5: Essos
-    const essosGroup = createSvgEl('g', { class: 'layer-essos', filter: 'url(#land-relief)' });
+    const essosGroup = createSvgEl('g', { class: 'layer-essos' });
     const essosGroups = new Map();
     const regionLabelsGroup = createSvgEl('g', { class: 'layer-region-labels' });
     const regionLabelGroups = new Map();
@@ -265,6 +280,7 @@
     for (const region of data.essosRegions || []) {
       const g = createSvgEl('g', {
         class: 'essos-region',
+        'data-essos-id': region.id,
         style: `--region-color: ${region.color}; --region-stroke: ${region.stroke};`,
       });
       for (const d of region.paths) {
@@ -282,23 +298,13 @@
       essosLabelGroups.set(region.id, lg);
       regionLabelsGroup.appendChild(lg);
 
-      g.addEventListener('mouseenter', (e) => {
-        const count = rpHouses.filter((h) => h.regionId === region.id && isHouseVisibleOnMap(h)).length;
-        showTooltip(e, region.name, count > 0 ? `Essos · ${count} casa(s) no RP` : 'Essos · Clique para ver detalhes');
-      });
-      g.addEventListener('mousemove', moveTooltip);
-      g.addEventListener('mouseleave', hideTooltip);
-      g.addEventListener('click', (e) => {
-        e.stopPropagation();
-        selectRegion(region.id);
-      });
       essosGroups.set(region.id, g);
       essosGroup.appendChild(g);
     }
     viewport.appendChild(essosGroup);
 
     // Layer 3: Great House Regions
-    const regionsGroup = createSvgEl('g', { class: 'layer-regions', filter: 'url(#land-relief)' });
+    const regionsGroup = createSvgEl('g', { class: 'layer-regions' });
     const regionGroups = new Map();
 
     for (const house of data.greatHouses) {
@@ -324,95 +330,66 @@
       regionLabelGroups.set(house.id, lg);
       regionLabelsGroup.appendChild(lg);
 
-      g.addEventListener('mouseenter', (e) => {
-        const sov = getRegionSovereignState(house.id);
-        const visibleSov = sov.status === 'sovereign' && isHouseVisibleOnMap(sov.house);
-        const playableCount = rpHouses.filter((h) => h.regionId === house.id && h.playable).length;
-        const houseText =
-          sov.status === 'disputed' && mapState.showNonPlayable
-            ? `Em disputa (${sov.houses.map((h) => h.name).join(' × ')})`
-            : visibleSov
-              ? sov.house.name
-              : mapState.showNonPlayable
-                ? rpLoaded
-                  ? 'Sem soberano'
-                  : house.houseName
-                : playableCount > 0
-                  ? `${playableCount} casa(s) jogável(is)`
-                  : 'Sem casas jogáveis';
-        showTooltip(e, house.regionName, `${houseText} · Sede: ${(visibleSov && sov.house?.seat) || house.seat}`);
-      });
-      g.addEventListener('mousemove', moveTooltip);
-      g.addEventListener('mouseleave', hideTooltip);
-      g.addEventListener('click', (e) => {
-        e.stopPropagation();
-        selectRegion(house.id);
-      });
-
       regionGroups.set(house.id, g);
       regionsGroup.appendChild(g);
     }
     viewport.appendChild(regionsGroup);
 
-    // Layer 3.5: Terrain Relief (Hand-drawn ink Forests, Rivers, Mountains — with tooltips)
+    // Layer 3.5: Terrain Relief (Hand-drawn ink Forests, Rivers, Mountains — delegated tooltips)
     const terrainGroup = createSvgEl('g', { class: 'layer-terrain' });
     const pineOffsets = [
-      [-18, -10, 0.85], [-4, -14, 0.95], [12, -9, 0.85],
-      [-22, 4, 0.9], [-8, 0, 1.05], [7, 3, 1.0], [20, 5, 0.85],
-      [-14, 15, 0.9], [2, 14, 0.95], [15, 16, 0.85],
+      [-16, -10, 0.88], [10, -11, 0.9],
+      [-20, 4, 0.92], [-2, 1, 1.05], [17, 5, 0.88],
+      [-9, 15, 0.92], [10, 15, 0.9],
     ];
     for (const f of data.forests || []) {
-      const fg = createSvgEl('g', { class: 'terrain-forest-cluster' });
+      const fg = createSvgEl('g', {
+        class: 'terrain-forest-cluster',
+        ...(f.name ? { 'data-tip-title': f.name, 'data-tip-sub': 'Floresta / Pântano' } : {}),
+      });
       const isPine = /assombrada|lobos|qohor/i.test(f.name || '');
       const sym = isPine ? '#sym-pine' : '#sym-canopy';
       const scaleX = (f.rx || 32) / 34;
       const scaleY = (f.ry || 24) / 24;
       for (const [ox, oy, ts] of pineOffsets) {
-        const use = createSvgEl('use', {
-          href: sym,
-          transform: `translate(${(f.cx + ox * scaleX).toFixed(1)} ${(f.cy + oy * scaleY).toFixed(1)}) scale(${ts})`,
-        });
-        fg.appendChild(use);
-      }
-      if (f.name) {
-        fg.addEventListener('mouseenter', (e) => showTooltip(e, f.name, 'Floresta / Pântano'));
-        fg.addEventListener('mousemove', moveTooltip);
-        fg.addEventListener('mouseleave', hideTooltip);
+        fg.appendChild(
+          createSvgEl('use', {
+            href: sym,
+            transform: `translate(${(f.cx + ox * scaleX).toFixed(1)} ${(f.cy + oy * scaleY).toFixed(1)}) scale(${ts})`,
+          }),
+        );
       }
       terrainGroup.appendChild(fg);
     }
     for (const r of data.rivers || []) {
       const d = typeof r === 'string' ? r : r.path;
-      const el = createSvgEl('path', { d, class: 'terrain-river' });
-      if (r.name) {
-        el.addEventListener('mouseenter', (e) => showTooltip(e, r.name, 'Rio'));
-        el.addEventListener('mousemove', moveTooltip);
-        el.addEventListener('mouseleave', hideTooltip);
-      }
-      terrainGroup.appendChild(el);
+      terrainGroup.appendChild(
+        createSvgEl('path', {
+          d,
+          class: 'terrain-river',
+          ...(r.name ? { 'data-tip-title': r.name, 'data-tip-sub': 'Rio' } : {}),
+        }),
+      );
     }
     for (const lake of data.lakes || []) {
-      const lg = createSvgEl('g', { class: 'terrain-lake-group' });
+      const lg = createSvgEl('g', {
+        class: 'terrain-lake-group',
+        ...(lake.name ? { 'data-tip-title': lake.name, 'data-tip-sub': 'Lago' } : {}),
+      });
       lg.appendChild(createSvgEl('path', { d: lake.path, class: 'terrain-lake' }));
       if (lake.island) {
         lg.appendChild(createSvgEl('path', { d: lake.island, class: 'terrain-lake-island' }));
-      }
-      if (lake.name) {
-        lg.addEventListener('mouseenter', (e) => showTooltip(e, lake.name, 'Lago'));
-        lg.addEventListener('mousemove', moveTooltip);
-        lg.addEventListener('mouseleave', hideTooltip);
       }
       terrainGroup.appendChild(lg);
     }
     for (const m of data.mountains || []) {
       const s = (m.s || 1) * 1.05;
-      const mg = createSvgEl('g', { transform: `translate(${m.x} ${m.y}) scale(${s})`, class: 'terrain-mountain' });
+      const mg = createSvgEl('g', {
+        transform: `translate(${m.x} ${m.y}) scale(${s})`,
+        class: 'terrain-mountain',
+        ...(m.name ? { 'data-tip-title': m.name, 'data-tip-sub': 'Cordilheira / Montanhas' } : {}),
+      });
       mg.appendChild(createSvgEl('use', { href: '#sym-mountain' }));
-      if (m.name) {
-        mg.addEventListener('mouseenter', (e) => showTooltip(e, m.name, 'Cordilheira / Montanhas'));
-        mg.addEventListener('mousemove', moveTooltip);
-        mg.addEventListener('mouseleave', hideTooltip);
-      }
       terrainGroup.appendChild(mg);
     }
     viewport.appendChild(terrainGroup);
@@ -420,25 +397,29 @@
     // Layer 4: Royal Roads
     const roadsGroup = createSvgEl('g', { class: 'layer-roads' });
     for (const road of data.roads) {
-      const path = createSvgEl('path', { d: road.path, class: 'road-path' });
-      path.addEventListener('mouseenter', (e) => showTooltip(e, road.name, 'Estrada Real'));
-      path.addEventListener('mousemove', moveTooltip);
-      path.addEventListener('mouseleave', hideTooltip);
-      roadsGroup.appendChild(path);
+      roadsGroup.appendChild(
+        createSvgEl('path', {
+          d: road.path,
+          class: 'road-path',
+          'data-tip-title': road.name,
+          'data-tip-sub': 'Estrada Real',
+        }),
+      );
     }
     viewport.appendChild(roadsGroup);
 
     // Layer 5: Cities & Castles
     const citiesGroup = createSvgEl('g', { class: 'layer-cities' });
     for (const city of data.cities) {
-      const g = createSvgEl('g', { class: `city-node ${city.major ? 'is-major' : ''}` });
+      const g = createSvgEl('g', {
+        class: `city-node ${city.major ? 'is-major' : ''}`,
+        'data-tip-title': city.name,
+        'data-tip-sub': city.major ? 'Cidade / Fortaleza Principal' : 'Castelo',
+      });
       g.appendChild(createSvgEl('circle', { cx: city.x, cy: city.y, r: city.major ? 3.8 : 2.6, class: 'city-dot' }));
       const label = createSvgEl('text', { x: city.x + 6, y: city.y + 3, class: 'city-label' });
       label.textContent = city.name;
       g.appendChild(label);
-      g.addEventListener('mouseenter', (e) => showTooltip(e, city.name, city.major ? 'Cidade / Fortaleza Principal' : 'Castelo'));
-      g.addEventListener('mousemove', moveTooltip);
-      g.addEventListener('mouseleave', hideTooltip);
       citiesGroup.appendChild(g);
     }
     viewport.appendChild(citiesGroup);
@@ -461,19 +442,6 @@
       label.textContent = vassal.seat;
       g.appendChild(label);
 
-      g.addEventListener('mouseenter', (e) => {
-        const rep = rpByLocation.get(vassal.id);
-        const houseTitle = rep ? rep.name : vassal.name;
-        const seatTitle = rep?.seat || vassal.seat;
-        showTooltip(e, seatTitle, `${houseTitle}${rep?.lord ? ` · Lorde: ${rep.lord}` : ''}`);
-      });
-      g.addEventListener('mousemove', moveTooltip);
-      g.addEventListener('mouseleave', hideTooltip);
-      g.addEventListener('click', (e) => {
-        e.stopPropagation();
-        selectVassal(vassal.id);
-      });
-
       vassalNodes.set(vassal.id, g);
       vassalsGroup.appendChild(g);
     }
@@ -483,40 +451,153 @@
     stage.innerHTML = '';
     stage.appendChild(svg);
 
-    // Tooltip helpers
+    // Tooltip helpers (cached dimensions + GPU translate3d, skipped on touch)
+    let tipWidth = 0;
+    let tipHeight = 0;
+    let activeTipTarget = null;
+
     function showTooltip(event, title, subtitle) {
-      if (!tooltip) return;
+      if (!tooltip || event.pointerType === 'touch') return;
       tooltip.innerHTML = `<strong>${title}</strong><span>${subtitle}</span>`;
       tooltip.classList.remove('hidden');
+      tipWidth = tooltip.offsetWidth;
+      tipHeight = tooltip.offsetHeight;
       moveTooltip(event);
     }
 
     function moveTooltip(event) {
       if (!tooltip || tooltip.classList.contains('hidden')) return;
       const offset = 14;
-      const maxX = window.innerWidth - tooltip.offsetWidth - 12;
-      const maxY = window.innerHeight - tooltip.offsetHeight - 12;
-      tooltip.style.left = `${Math.min(event.clientX + offset, maxX)}px`;
-      tooltip.style.top = `${Math.min(event.clientY + offset, maxY)}px`;
+      const x = Math.min(event.clientX + offset, window.innerWidth - tipWidth - 12);
+      const y = Math.min(event.clientY + offset, window.innerHeight - tipHeight - 12);
+      tooltip.style.transform = `translate3d(${Math.max(8, x)}px, ${Math.max(8, y)}px, 0)`;
     }
 
     function hideTooltip() {
+      activeTipTarget = null;
       tooltip?.classList.add('hidden');
     }
 
-    // Transform & Pan/Zoom (strictly clamped to the Known World viewBox bounds)
-    let animTimer = null;
-    function clampTransform() {
-      mapState.scale = Math.min(3.8, Math.max(1, mapState.scale));
-      const minTy = data.viewBox.height * (1 - mapState.scale) - 240 * mapState.scale;
-      const maxTy = 0;
-      mapState.ty = Math.min(maxTy, Math.max(minTy, mapState.ty));
-      const minTx = data.viewBox.width * (1 - mapState.scale);
-      const maxTx = 140 * mapState.scale;
-      mapState.tx = Math.min(maxTx, Math.max(minTx, mapState.tx));
+    function resolveTooltipForTarget(target) {
+      const vassalEl = target.closest?.('[data-vassal-id]');
+      if (vassalEl) {
+        const vassal = vassalsById.get(vassalEl.getAttribute('data-vassal-id'));
+        if (!vassal) return null;
+        const rep = rpByLocation.get(vassal.id);
+        const houseTitle = rep ? rep.name : vassal.name;
+        const seatTitle = rep?.seat || vassal.seat;
+        return { el: vassalEl, title: seatTitle, sub: `${houseTitle}${rep?.lord ? ` · Lorde: ${rep.lord}` : ''}` };
+      }
+
+      const tipEl = target.closest?.('[data-tip-title]');
+      if (tipEl) {
+        return { el: tipEl, title: tipEl.getAttribute('data-tip-title'), sub: tipEl.getAttribute('data-tip-sub') || '' };
+      }
+
+      const regionEl = target.closest?.('.region-group[data-region-id]');
+      if (regionEl) {
+        const house = regionsById.get(regionEl.getAttribute('data-region-id'));
+        if (!house) return null;
+        const sov = getRegionSovereignState(house.id);
+        const visibleSov = sov.status === 'sovereign' && isHouseVisibleOnMap(sov.house);
+        const playableCount = rpHouses.filter((h) => h.regionId === house.id && h.playable).length;
+        const houseText =
+          sov.status === 'disputed' && mapState.showNonPlayable
+            ? `Em disputa (${sov.houses.map((h) => h.name).join(' × ')})`
+            : visibleSov
+              ? sov.house.name
+              : mapState.showNonPlayable
+                ? rpLoaded
+                  ? 'Sem soberano'
+                  : house.houseName
+                : playableCount > 0
+                  ? `${playableCount} casa(s) jogável(is)`
+                  : 'Sem casas jogáveis';
+        return {
+          el: regionEl,
+          title: house.regionName,
+          sub: `${houseText} · Sede: ${(visibleSov && sov.house?.seat) || house.seat}`,
+        };
+      }
+
+      const essosEl = target.closest?.('[data-essos-id]');
+      if (essosEl) {
+        const region = essosById.get(essosEl.getAttribute('data-essos-id'));
+        if (!region) return null;
+        const count = rpHouses.filter((h) => h.regionId === region.id && isHouseVisibleOnMap(h)).length;
+        return {
+          el: essosEl,
+          title: region.name,
+          sub: count > 0 ? `Essos · ${count} casa(s) no RP` : 'Essos · Clique para ver detalhes',
+        };
+      }
+
+      return null;
     }
 
-    function applyTransform(animate = false) {
+    svg.addEventListener('pointerover', (e) => {
+      if (e.pointerType === 'touch' || mapState.dragging) return;
+      const info = resolveTooltipForTarget(e.target);
+      if (!info) {
+        if (activeTipTarget) hideTooltip();
+        return;
+      }
+      if (activeTipTarget !== info.el) {
+        activeTipTarget = info.el;
+        showTooltip(e, info.title, info.sub);
+      }
+    });
+
+    svg.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch' || mapState.dragging || !activeTipTarget) return;
+      moveTooltip(e);
+    });
+
+    svg.addEventListener('pointerleave', hideTooltip);
+
+    // Transform & Pan/Zoom (rAF-coalesced, aspect-aware clamping, multi-touch pinch-zoom)
+    let animTimer = null;
+    let rafTransformId = 0;
+    let pendingAnimate = false;
+
+    function getSvgMetrics() {
+      const rect = svg.getBoundingClientRect();
+      const vbW = data.viewBox.width;
+      const vbH = data.viewBox.height;
+      if (!rect.width || !rect.height) {
+        return { rect, k: 1, offsetX: 0, offsetY: 0, visibleW: vbW, visibleH: vbH };
+      }
+      const k = Math.max(rect.width / vbW, rect.height / vbH);
+      const visibleW = rect.width / k;
+      const visibleH = rect.height / k;
+      const offsetX = (vbW - visibleW) / 2;
+      return { rect, k, offsetX, offsetY: 0, visibleW, visibleH };
+    }
+
+    function clientToSvg(clientX, clientY) {
+      const { rect, k, offsetX, offsetY } = getSvgMetrics();
+      return {
+        x: offsetX + (clientX - rect.left) / k,
+        y: offsetY + (clientY - rect.top) / k,
+      };
+    }
+
+    function clampTransform() {
+      const { offsetX, visibleW, visibleH } = getSvgMetrics();
+      const vbW = data.viewBox.width;
+      const vbH = data.viewBox.height;
+      mapState.scale = Math.min(3.8, Math.max(1, mapState.scale));
+      const padX = 60;
+      const padY = 40;
+      const minTx = offsetX + visibleW - vbW * mapState.scale - padX;
+      const maxTx = offsetX + padX;
+      mapState.tx = Math.min(maxTx, Math.max(minTx, mapState.tx));
+      const minTy = Math.min(0, visibleH - vbH * mapState.scale - padY);
+      const maxTy = 0;
+      mapState.ty = Math.min(maxTy, Math.max(minTy, mapState.ty));
+    }
+
+    function commitTransform(animate = false) {
       clampTransform();
       if (animate) {
         viewport.classList.add('is-animating');
@@ -525,29 +606,52 @@
       } else {
         viewport.classList.remove('is-animating');
       }
-      viewport.setAttribute('transform', `translate(${mapState.tx} ${mapState.ty}) scale(${mapState.scale})`);
+      viewport.style.transform = `translate(${mapState.tx.toFixed(2)}px, ${mapState.ty.toFixed(2)}px) scale(${mapState.scale.toFixed(4)})`;
     }
 
-    function resetView() {
+    function applyTransform(animate = false) {
+      if (animate) {
+        if (rafTransformId) {
+          cancelAnimationFrame(rafTransformId);
+          rafTransformId = 0;
+        }
+        commitTransform(true);
+        return;
+      }
+      pendingAnimate = false;
+      if (rafTransformId) return;
+      rafTransformId = requestAnimationFrame(() => {
+        rafTransformId = 0;
+        commitTransform(pendingAnimate);
+      });
+    }
+
+    function resetView(animate = true) {
+      const { offsetX, visibleW } = getSvgMetrics();
       mapState.scale = 1;
-      mapState.tx = 0;
       mapState.ty = 0;
-      applyTransform(true);
+      // On narrow portrait viewports, center on Westeros instead of empty ocean
+      mapState.tx = visibleW < 1100 ? offsetX + visibleW / 2 - 360 : 0;
+      applyTransform(animate);
     }
 
-    function zoomBy(factor, cx = data.viewBox.width / 2, cy = data.viewBox.height / 2, animate = false) {
+    function zoomBy(factor, cx, cy, animate = false) {
+      const { offsetX, offsetY, visibleW, visibleH } = getSvgMetrics();
+      const pivotX = cx ?? offsetX + visibleW / 2;
+      const pivotY = cy ?? offsetY + visibleH / 2;
       const next = Math.min(3.8, Math.max(1, mapState.scale * factor));
       const ratio = next / mapState.scale;
-      mapState.tx = cx - (cx - mapState.tx) * ratio;
-      mapState.ty = cy - (cy - mapState.ty) * ratio;
+      mapState.tx = pivotX - (pivotX - mapState.tx) * ratio;
+      mapState.ty = pivotY - (pivotY - mapState.ty) * ratio;
       mapState.scale = next;
       applyTransform(animate);
     }
 
     function focusPoint(x, y, targetScale = 2.1) {
+      const { offsetX, offsetY, visibleW, visibleH } = getSvgMetrics();
       mapState.scale = targetScale;
-      mapState.tx = data.viewBox.width / 2 - x * targetScale;
-      mapState.ty = data.viewBox.height / 2 - y * targetScale;
+      mapState.tx = offsetX + visibleW / 2 - x * targetScale;
+      mapState.ty = offsetY + visibleH / 2 - y * targetScale;
       applyTransform(true);
     }
 
@@ -555,49 +659,130 @@
       'wheel',
       (e) => {
         e.preventDefault();
-        const rect = svg.getBoundingClientRect();
-        const svgX = ((e.clientX - rect.left) / rect.width) * data.viewBox.width;
-        const svgY = ((e.clientY - rect.top) / rect.height) * data.viewBox.height;
-        zoomBy(e.deltaY < 0 ? 1.18 : 0.85, svgX, svgY);
+        const pt = clientToSvg(e.clientX, e.clientY);
+        zoomBy(e.deltaY < 0 ? 1.18 : 0.85, pt.x, pt.y);
       },
       { passive: false },
     );
 
+    const activePointers = new Map();
+    let dragMoved = false;
+    let pinchStartDist = 0;
+    let pinchStartScale = 1;
+    let pinchWorldX = 0;
+    let pinchWorldY = 0;
+
+    function getPinchMetrics() {
+      const pts = Array.from(activePointers.values());
+      const dx = pts[1].x - pts[0].x;
+      const dy = pts[1].y - pts[0].y;
+      return {
+        dist: Math.hypot(dx, dy) || 1,
+        midX: (pts[0].x + pts[1].x) / 2,
+        midY: (pts[0].y + pts[1].y) / 2,
+      };
+    }
+
     svg.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
-      mapState.dragging = true;
-      mapState.dragStartX = e.clientX;
-      mapState.dragStartY = e.clientY;
-      mapState.dragOriginTx = mapState.tx;
-      mapState.dragOriginTy = mapState.ty;
-      svg.classList.add('is-dragging');
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      hideTooltip();
+
+      if (activePointers.size === 1) {
+        mapState.dragging = true;
+        dragMoved = false;
+        mapState.dragStartX = e.clientX;
+        mapState.dragStartY = e.clientY;
+        mapState.dragOriginTx = mapState.tx;
+        mapState.dragOriginTy = mapState.ty;
+        svg.classList.add('is-dragging');
+      } else if (activePointers.size === 2) {
+        dragMoved = true;
+        const { dist, midX, midY } = getPinchMetrics();
+        const midSvg = clientToSvg(midX, midY);
+        pinchStartDist = dist;
+        pinchStartScale = mapState.scale;
+        pinchWorldX = (midSvg.x - mapState.tx) / mapState.scale;
+        pinchWorldY = (midSvg.y - mapState.ty) / mapState.scale;
+      }
     });
 
     window.addEventListener('pointermove', (e) => {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size === 2) {
+        const { dist, midX, midY } = getPinchMetrics();
+        const midSvg = clientToSvg(midX, midY);
+        const nextScale = Math.min(3.8, Math.max(1, pinchStartScale * (dist / pinchStartDist)));
+        mapState.scale = nextScale;
+        mapState.tx = midSvg.x - pinchWorldX * nextScale;
+        mapState.ty = midSvg.y - pinchWorldY * nextScale;
+        applyTransform();
+        return;
+      }
+
       if (!mapState.dragging) return;
-      const rect = svg.getBoundingClientRect();
-      const dx = ((e.clientX - mapState.dragStartX) / rect.width) * data.viewBox.width;
-      const dy = ((e.clientY - mapState.dragStartY) / rect.height) * data.viewBox.height;
-      mapState.tx = mapState.dragOriginTx + dx;
-      mapState.ty = mapState.dragOriginTy + dy;
+      const dxPx = e.clientX - mapState.dragStartX;
+      const dyPx = e.clientY - mapState.dragStartY;
+      if (!dragMoved && Math.hypot(dxPx, dyPx) > 6) {
+        dragMoved = true;
+      }
+      const { k } = getSvgMetrics();
+      mapState.tx = mapState.dragOriginTx + dxPx / k;
+      mapState.ty = mapState.dragOriginTy + dyPx / k;
       applyTransform();
     });
 
-    window.addEventListener('pointerup', () => {
-      mapState.dragging = false;
-      svg.classList.remove('is-dragging');
-    });
+    function releasePointer(e) {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.delete(e.pointerId);
+      if (activePointers.size === 1) {
+        const [remaining] = activePointers.values();
+        mapState.dragStartX = remaining.x;
+        mapState.dragStartY = remaining.y;
+        mapState.dragOriginTx = mapState.tx;
+        mapState.dragOriginTy = mapState.ty;
+      } else if (activePointers.size === 0) {
+        mapState.dragging = false;
+        svg.classList.remove('is-dragging');
+      }
+    }
 
-    svg.addEventListener('click', () => {
+    window.addEventListener('pointerup', releasePointer);
+    window.addEventListener('pointercancel', releasePointer);
+
+    svg.addEventListener('click', (e) => {
+      if (dragMoved) {
+        dragMoved = false;
+        return;
+      }
+      const vassalEl = e.target.closest?.('[data-vassal-id]');
+      if (vassalEl) {
+        selectVassal(vassalEl.getAttribute('data-vassal-id'));
+        return;
+      }
+      const regionEl = e.target.closest?.('.region-group[data-region-id]');
+      if (regionEl) {
+        selectRegion(regionEl.getAttribute('data-region-id'));
+        return;
+      }
+      const essosEl = e.target.closest?.('[data-essos-id]');
+      if (essosEl) {
+        selectRegion(essosEl.getAttribute('data-essos-id'));
+        return;
+      }
       mapState.selectedRegionId = null;
       mapState.selectedVassalId = null;
       syncVisualState();
       renderDetailPanel();
     });
 
-    zoomInBtn?.addEventListener('click', () => zoomBy(1.25, data.viewBox.width / 2, data.viewBox.height / 2, true));
-    zoomOutBtn?.addEventListener('click', () => zoomBy(0.8, data.viewBox.width / 2, data.viewBox.height / 2, true));
-    zoomResetBtn?.addEventListener('click', resetView);
+    window.addEventListener('resize', () => applyTransform(false), { passive: true });
+
+    zoomInBtn?.addEventListener('click', () => zoomBy(1.25, undefined, undefined, true));
+    zoomOutBtn?.addEventListener('click', () => zoomBy(0.8, undefined, undefined, true));
+    zoomResetBtn?.addEventListener('click', () => resetView(true));
 
     // Visual state sync
     function syncVisualState() {
@@ -631,6 +816,20 @@
         g.classList.toggle('is-visible', Boolean(visibleInMode));
         g.classList.toggle('is-selected', isSelected);
         g.classList.toggle('is-dimmed', isDimmed);
+        if (visibleInMode) {
+          const crestEl = g.querySelector('.map-crest-img');
+          if (crestEl?.dataset.pendingHref) {
+            const lbl = g.querySelector('.vassal-label');
+            updateCrestBesideLabel(
+              g,
+              lbl,
+              crestEl.dataset.pendingHref,
+              Number(crestEl.dataset.crestSize) || 13,
+              Number(crestEl.dataset.crestYOffset) || 2,
+              false,
+            );
+          }
+        }
       }
 
       if (legendList) {
@@ -643,6 +842,10 @@
     function selectRegion(regionId, shouldFocus = false) {
       mapState.selectedRegionId = regionId;
       mapState.selectedVassalId = null;
+      if (isMobileViewport() && legendPanel && !legendPanel.classList.contains('is-collapsed')) {
+        legendPanel.classList.add('is-collapsed');
+        legendToggleBtn?.setAttribute('aria-expanded', 'false');
+      }
       syncVisualState();
       renderDetailPanel();
       if (shouldFocus) {
@@ -652,10 +855,14 @@
     }
 
     function selectVassal(vassalId, shouldFocus = false) {
-      const vassal = data.vassalHouses.find((v) => v.id === vassalId);
+      const vassal = vassalsById.get(vassalId);
       if (!vassal) return;
       mapState.selectedRegionId = vassal.regionId;
       mapState.selectedVassalId = vassal.id;
+      if (isMobileViewport() && legendPanel && !legendPanel.classList.contains('is-collapsed')) {
+        legendPanel.classList.add('is-collapsed');
+        legendToggleBtn?.setAttribute('aria-expanded', 'false');
+      }
       syncVisualState();
       renderDetailPanel();
       if (shouldFocus) focusPoint(vassal.x, vassal.y, 2.3);
@@ -897,7 +1104,15 @@
     });
 
     legendToggleBtn?.addEventListener('click', () => {
-      legendPanel?.classList.toggle('is-collapsed');
+      if (!legendPanel) return;
+      const collapsed = legendPanel.classList.toggle('is-collapsed');
+      legendToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+      if (!collapsed && isMobileViewport() && mapState.selectedRegionId) {
+        mapState.selectedRegionId = null;
+        mapState.selectedVassalId = null;
+        syncVisualState();
+        renderDetailPanel();
+      }
     });
 
     // Quick search
@@ -937,6 +1152,7 @@
     renderLegendList();
     syncVisualState();
     syncRpOverrides();
+    resetView(false);
   }
 
   window.initWesterosMap = initWesterosMap;

@@ -1880,11 +1880,10 @@ input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   padding: 10px 20px;
-  background: rgba(13, 20, 30, 0.92);
+  background: rgba(13, 20, 30, 0.96);
   border-bottom: 1px solid rgba(212, 180, 74, 0.22);
-  backdrop-filter: blur(8px);
   z-index: 10;
 }
 
@@ -1975,6 +1974,16 @@ input {
   height: 100%;
   cursor: grab;
   user-select: none;
+  touch-action: none;
+  -webkit-user-select: none;
+}
+
+.map-viewport {
+  transform-origin: 0 0;
+}
+
+.westeros-svg.is-dragging .map-viewport {
+  will-change: transform;
 }
 
 .westeros-svg.is-dragging {
@@ -2003,7 +2012,6 @@ input {
   stroke: #ffffff;
   stroke-width: 2.6;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 3px rgba(180, 220, 255, 0.85));
 }
 
 .beyond-label {
@@ -2030,7 +2038,7 @@ input {
   stroke: var(--region-stroke);
   stroke-width: 1.25;
   stroke-linejoin: round;
-  transition: filter 160ms ease, stroke-width 160ms ease, fill-opacity 160ms ease;
+  transition: stroke 140ms ease, stroke-width 140ms ease, fill-opacity 140ms ease;
   fill-opacity: 0.9;
 }
 
@@ -2040,10 +2048,9 @@ input {
 
 .region-group:hover .region-path,
 .region-group.is-selected .region-path {
-  filter: brightness(1.14);
   stroke: #f8ecd1;
-  stroke-width: 2;
-  fill-opacity: 0.96;
+  stroke-width: 2.2;
+  fill-opacity: 1;
 }
 
 .region-house-label {
@@ -2161,11 +2168,11 @@ input {
   display: flex;
   flex-direction: column;
   border-radius: 10px;
-  background: rgba(13, 20, 30, 0.9);
+  background: rgba(13, 20, 30, 0.94);
   border: 1px solid rgba(212, 180, 74, 0.25);
-  backdrop-filter: blur(8px);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
   overflow: hidden;
+  z-index: 16;
 }
 
 .map-legend-panel.is-collapsed .legend-body {
@@ -2313,13 +2320,13 @@ input {
   overflow-y: auto;
   padding: 14px 16px;
   border-radius: 10px;
-  background: rgba(13, 20, 30, 0.94);
+  background: rgba(13, 20, 30, 0.96);
   border: 1px solid rgba(212, 180, 74, 0.32);
-  backdrop-filter: blur(8px);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
   gap: 12px;
+  z-index: 20;
 }
 
 .detail-head {
@@ -2409,6 +2416,7 @@ input {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  z-index: 15;
 }
 
 .map-zoom-controls button {
@@ -2416,7 +2424,7 @@ input {
   height: 36px;
   border-radius: 8px;
   border: 1px solid rgba(212, 180, 74, 0.3);
-  background: rgba(13, 20, 30, 0.9);
+  background: rgba(13, 20, 30, 0.92);
   color: #f3e9d2;
   font-size: 16px;
   cursor: pointer;
@@ -2428,8 +2436,11 @@ input {
 
 .map-tooltip {
   position: fixed;
+  top: 0;
+  left: 0;
   z-index: 300;
   pointer-events: none;
+  will-change: transform;
   padding: 7px 10px;
   border-radius: 6px;
   background: rgba(10, 15, 24, 0.95);
@@ -2450,28 +2461,6 @@ input {
   font-family: var(--font-ui);
   font-size: 11px;
   color: #a9b4c4;
-}
-
-@media (max-width: 768px) {
-  .landing-header {
-    flex-wrap: wrap;
-    padding: 10px 12px;
-  }
-  .landing-search {
-    order: 3;
-    max-width: 100%;
-    flex-basis: 100%;
-  }
-  .map-legend-panel {
-    width: 220px;
-  }
-  .map-detail-panel {
-    width: calc(100% - 32px);
-    top: auto;
-    bottom: 64px;
-    right: 16px;
-    max-height: 42%;
-  }
 }
 
 /* Tactile Button & Map Animations */
@@ -2668,11 +2657,12 @@ button:not(:disabled):active,
   stroke-width: 1.25;
   stroke-linejoin: round;
   fill-opacity: 0.92;
-  transition: filter 160ms ease;
+  transition: stroke 140ms ease, fill-opacity 140ms ease;
 }
 
 .essos-region:hover .essos-path {
-  filter: brightness(1.06);
+  stroke: #f8ecd1;
+  fill-opacity: 1;
 }
 
 .essos-label {
@@ -2988,7 +2978,6 @@ button:not(:disabled):active,
 
 .map-crest-img {
   pointer-events: none;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75));
 }
 
 .westeros-svg.mode-vassals .region-group .map-crest-img {
@@ -4941,4 +4930,178 @@ button:not(:disabled):active,
 .btn-danger:disabled {
   opacity: 0.42;
   cursor: not-allowed;
+}
+
+/* =====================================================================
+   Responsive Overrides (Landing, Map & Modals)
+   ===================================================================== */
+@media (max-width: 1080px) {
+  .landing-header {
+    flex-wrap: wrap;
+    row-gap: 8px;
+    padding: 10px 14px;
+  }
+  .landing-nav {
+    order: 3;
+    flex-basis: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .landing-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .landing-tab-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .landing-search {
+    order: 2;
+    max-width: 260px;
+  }
+  .landing-auth {
+    order: 2;
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .landing-header {
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  .landing-brand {
+    gap: 8px;
+    min-width: 0;
+  }
+  .landing-brand-icon {
+    width: 30px;
+    height: 30px;
+  }
+  .landing-brand h1 {
+    font-size: 15px;
+    letter-spacing: 0.1em;
+  }
+  .landing-subtitle {
+    font-size: 9.5px;
+  }
+  .landing-auth {
+    gap: 6px;
+  }
+  .landing-auth .auth-btn-discord {
+    padding: 7px 11px;
+    font-size: 12px;
+  }
+  .landing-auth .auth-user-pill {
+    padding: 4px 8px 4px 4px;
+    font-size: 12px;
+    gap: 6px;
+  }
+  .landing-auth .auth-user-pill .avatar {
+    width: 22px;
+    height: 22px;
+  }
+  .landing-nav {
+    order: 3;
+    flex-basis: 100%;
+    gap: 4px;
+    padding-bottom: 2px;
+  }
+  .landing-tab-btn {
+    padding: 6px 10px;
+    font-size: 11px;
+  }
+  .landing-search {
+    order: 4;
+    max-width: 100%;
+    flex-basis: 100%;
+  }
+  .landing-search input {
+    padding: 7px 11px;
+    font-size: 12.5px;
+  }
+  .map-legend-panel {
+    top: 10px;
+    left: 10px;
+    width: min(260px, calc(100% - 70px));
+    max-height: calc(100% - 20px);
+  }
+  .map-legend-panel.is-collapsed {
+    width: auto;
+  }
+  .map-legend-panel.is-collapsed .legend-header {
+    border-bottom: 0;
+    gap: 10px;
+    padding: 8px 12px;
+  }
+  .map-zoom-controls {
+    top: 10px;
+    right: 10px;
+    bottom: auto;
+  }
+  .map-zoom-controls button {
+    width: 38px;
+    height: 38px;
+  }
+  .map-detail-panel {
+    width: auto;
+    top: auto;
+    left: 10px;
+    right: 10px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    max-height: 48%;
+    padding: 12px 14px;
+  }
+  .landing-tab-page {
+    padding: 16px 12px 32px;
+  }
+  .tab-page-header h2 {
+    font-size: 20px;
+  }
+  .playable-houses-grid {
+    grid-template-columns: 1fr;
+  }
+  .house-page-card {
+    padding: 16px;
+    gap: 16px;
+  }
+  .house-page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .house-page-title-block h2 {
+    font-size: 20px;
+  }
+  .rp-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .rp-modal-tabs {
+    flex-wrap: wrap;
+  }
+  .rp-crest-upload-row {
+    flex-wrap: wrap;
+  }
+  .rp-houses-list-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .rp-houses-list-header input[type='search'] {
+    max-width: 100%;
+  }
+  .schedule-time-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .landing-subtitle {
+    display: none;
+  }
+  .landing-auth .auth-user-pill span {
+    max-width: 84px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
