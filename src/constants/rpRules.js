@@ -292,6 +292,19 @@ const INITIAL_BLESSINGS = Object.freeze([
   { id: 'sangue-do-dragao', label: 'Sangue do Dragão', category: 'valiria' },
 ]);
 
+// Vagas padrão das bênçãos (Corvo). Ausente = ilimitada.
+const DEFAULT_BLESSING_SLOTS = Object.freeze({
+  'favorecido-pela-fe': 2,
+  'em-nome-do-povo': 1,
+  'sonhos-de-dragao': 1,
+  'vidente-verde': 1,
+  'sacerdotisa-de-rhllor': 1,
+  'a-bruxa': 1,
+  'warg': 1,
+  'predestinado': 3,
+  'sangue-do-dragao': 2,
+});
+
 const BLESSING_CATEGORY_MAP = new Map(BLESSING_CATEGORIES.map((c) => [c.id, c]));
 const BLESSINGS_BY_ID = new Map(INITIAL_BLESSINGS.map((b) => [b.id, b]));
 const BLESSINGS_BY_CATEGORY = Object.freeze(
@@ -684,6 +697,7 @@ module.exports = {
   normalizeBlessingId,
   getBlessingSpec,
   normalizeBlessingSlots,
+  DEFAULT_BLESSING_SLOTS,
   REGION_LABELS,
   getRegionLabel,
   getTitleSpec,

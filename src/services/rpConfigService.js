@@ -8,6 +8,7 @@ const { isRoleManager } = require('../utils/permissions');
 const { isDatabaseReady } = require('../config/database');
 const { RpGuildConfig } = require('../models/RpGuildConfig');
 const { RpAuditLog } = require('../models/RpAuditLog');
+const { DEFAULT_BLESSING_SLOTS } = require('../constants/rpRules');
 
 const CONFIG_FALLBACK_FILE = path.join(__dirname, '..', '..', 'data', 'rp-guild-config.json');
 const configMemory = new Map();
@@ -52,7 +53,7 @@ function defaultConfig(guildId) {
     storyMinChars: 150,
     storyMaxChars: 16000,
     titleRoles: {},
-    blessingSlots: {},
+    blessingSlots: { ...DEFAULT_BLESSING_SLOTS },
     blessingsBoardChannelId: '',
     blessingsBoardMessageIds: [],
   };
@@ -90,7 +91,9 @@ function normalizeConfig(doc, guildId) {
     storyMinChars: Number(doc.storyMinChars) || 150,
     storyMaxChars: Number(doc.storyMaxChars) || 16000,
     titleRoles: normalizeTitleRoles(doc.titleRoles),
-    blessingSlots: normalizeBlessingSlots(doc.blessingSlots),
+    blessingSlots: Object.keys(normalizeBlessingSlots(doc.blessingSlots)).length
+      ? normalizeBlessingSlots(doc.blessingSlots)
+      : { ...DEFAULT_BLESSING_SLOTS },
     blessingsBoardChannelId: doc.blessingsBoardChannelId || '',
     blessingsBoardMessageIds: Array.isArray(doc.blessingsBoardMessageIds) ? doc.blessingsBoardMessageIds : [],
   };
