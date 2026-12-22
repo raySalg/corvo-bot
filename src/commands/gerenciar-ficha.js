@@ -18,7 +18,9 @@ const {
   adminSetBlessing,
   adminSetSecrets,
   adminSetSovereign,
+  listGuildSheets,
 } = require('../services/rpSheetService');
+const { ACTIVE_STATUSES } = require('../models/CharacterSheet');
 const {
   ATTRIBUTE_GRADES,
   SKILLS_CATALOG,
@@ -70,6 +72,14 @@ module.exports = {
               { name: 'Segredos', value: 'secrets' },
               { name: 'Lorde Soberano', value: 'sovereign' },
             ),
+        ),
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName('desbloquear-sem-bencaos')
+        .setDescription('Reabre a etapa de Bênção Inicial para todos os jogadores com ficha ativa sem bênçãos.')
+        .addBooleanOption((opt) =>
+          opt.setName('confirmar').setDescription('Confirma a reabertura em lote').setRequired(true),
         ),
     )
     .addSubcommand((sub) =>
@@ -311,6 +321,39 @@ module.exports = {
       await sendEphemeral(
         interaction,
         `### Ficha Desbloqueada\n• **Jogador:** <@${targetUser.id}>\n• **Casa:** ${updated.houseName}\n• **Liberado:** ${step === 'all' ? 'Todos os campos' : step}${updated.threadId ? `\n• **Tópico:** <#${updated.threadId}>` : ''}`,
+      );
+      return;
+    }
+
+    if (sub === 'desbloquear-sem-bencaos') {
+      if (!interaction.options.getBoolean('confirmar', true)) {
+        await sendEphemeral(interaction, '### Cancelado\nNada foi alterado. Use `confirmar: True` para executar.');
+        return;
+      }
+      await interaction.deferReply({ ephemeral: true });
+      const sheets = await listGuildSheets(String(guild.id), ACTIVE_STATUSES);
+      const alvos = sheets.filter((sh) => !Array.isArray(sh.blessings) || sh.blessings.length === 0);
+      const ok = [];
+      const falhas = [];
+      for (const sh of alvos) {
+        try {
+          await adminUnlockSheet({
+            client: interaction.client,
+            guild,
+            actorId: interaction.user.id,
+            targetUserId: sh.userId,
+            step: 'blessing',
+          });
+          ok.push(sh.userId);
+        } catch (err) {
+          falhas.push(`<@${sh.userId}>: ${err.message || 'erro'}`);
+        }
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+      const lista = ok.length ? ok.map((id) => `<@${id}>`).join(', ') : 'nenhum';
+      const erros = falhas.length ? `\n• **Falhas (${falhas.length}):**\n${falhas.join('\n')}` : '';
+      await interaction.editReply(
+        `### Bênçãos reabertas\n• **Fichas ativas:** ${sheets.length}\n• **Sem bênçãos:** ${alvos.length}\n• **Reabertas:** ${ok.length}\n• **Jogadores:** ${lista}${erros}`,
       );
       return;
     }
