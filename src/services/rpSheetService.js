@@ -1908,7 +1908,7 @@ async function adminUnlockSheet({ client, guild, actorId, targetUserId, step = '
     throw Object.assign(new Error('Este jogador não possui ficha ativa para desbloquear.'), { status: 404 });
   }
 
-  const validSteps = ['attributes', 'skills', 'blessing', 'secrets', 'sovereign'];
+  const validSteps = ['identity', 'attributes', 'skills', 'blessing', 'secrets', 'sovereign'];
   const unlockedSteps =
     step === 'all' || !validSteps.includes(step) ? [...validSteps] : [step];
 

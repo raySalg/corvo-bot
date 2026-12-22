@@ -24,7 +24,7 @@ const STATUS_LABELS = Object.freeze({
   EXPIRADA: 'Expirada',
 });
 
-const WIZARD_STEPS = Object.freeze(['attributes', 'skills', 'blessing']);
+const WIZARD_STEPS = Object.freeze(['identity', 'attributes', 'skills', 'blessing']);
 
 const STEP_LABELS = Object.freeze({
   identity: 'Identidade',
@@ -554,14 +554,18 @@ function evaluateSheetCompleteness(sheet) {
   const attributes = validateAttributeGrades(sheet?.attributes);
   const skills = validateSkillsSelection(sheet?.skills, sheet?.attributes);
   const blessing = validateBlessingsSelection(sheet?.blessings);
+  const nomePersonagem = String(sheet?.identity?.name || '').trim();
+  const identityValid = nomePersonagem.length > 0;
 
   const steps = {
+    identity: identityValid,
     attributes: attributes.valid,
     skills: skills.valid,
     blessing: blessing.valid,
   };
   const missingSteps = WIZARD_STEPS.filter((step) => !steps[step]);
   const errors = [
+    ...(identityValid ? [] : ['Informe o nome do personagem.']),
     ...attributes.errors,
     ...skills.errors,
     ...blessing.errors,
