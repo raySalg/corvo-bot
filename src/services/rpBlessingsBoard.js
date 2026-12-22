@@ -9,29 +9,39 @@ const {
 
 const MAX_EMBED_CHARS = 3800;
 
-function formatBlessingLine(item, slotsMap = {}, occupancyMap = {}) {
+function formatHolders(list = []) {
+  if (!list.length) return '';
+  const parts = list.map((h) => {
+    const who = `<@${h.userId}>`;
+    return h.name ? `${who} (${h.name.slice(0, 40)})` : who;
+  });
+  return `\n    ↳ ${parts.join(', ')}`;
+}
+
+function formatBlessingLine(item, slotsMap = {}, occupancyMap = {}, holdersMap = {}) {
   const limit = slotsMap[item.id];
   const used = Number(occupancyMap[item.id] || 0);
+  const names = formatHolders(holdersMap[item.id]);
 
   if (typeof limit === 'number') {
     if (limit === 0) {
-      return `🔒 **${item.label}** — Fechada (\`0/0\`)`;
+      return `🔒 **${item.label}** — Fechada (\`0/0\`)${names}`;
     }
     if (used >= limit) {
-      return `🔴 **${item.label}** — Lotada (\`${used}/${limit}\`)`;
+      return `🔴 **${item.label}** — Lotada (\`${used}/${limit}\`)${names}`;
     }
     const free = limit - used;
-    return `🟢 **${item.label}** — \`${used}/${limit}\` (${free} livre${free === 1 ? '' : 's'})`;
+    return `🟢 **${item.label}** — \`${used}/${limit}\` (${free} livre${free === 1 ? '' : 's'})${names}`;
   }
 
-  return `🟢 **${item.label}** — \`${used}/∞\``;
+  return `🟢 **${item.label}** — \`${used}/∞\`${names}`;
 }
 
-function buildBlessingsBoardEmbeds(slotsMap = {}, occupancyMap = {}, { imageUrl = '' } = {}) {
+function buildBlessingsBoardEmbeds(slotsMap = {}, occupancyMap = {}, { imageUrl = '', holdersMap = {} } = {}) {
   const totalUsed = INITIAL_BLESSINGS.reduce((sum, item) => sum + Number(occupancyMap[item.id] || 0), 0);
   const sections = BLESSING_CATEGORIES.map((cat) => {
     const items = BLESSINGS_BY_CATEGORY[cat.id] || [];
-    const lines = items.map((item) => formatBlessingLine(item, slotsMap, occupancyMap));
+    const lines = items.map((item) => formatBlessingLine(item, slotsMap, occupancyMap, holdersMap));
     return `### ${cat.label}\n${lines.join('\n')}`;
   });
 
@@ -79,12 +89,13 @@ function buildBlessingsBoardEmbeds(slotsMap = {}, occupancyMap = {}, { imageUrl 
 }
 
 async function getBlessingBoardData(guildId, { imageUrl = '' } = {}) {
-  const { getBlessingOccupancyMap } = require('./rpSheetService');
-  const [config, occupancy] = await Promise.all([
+  const { getBlessingOccupancyMap, getBlessingHoldersMap } = require('./rpSheetService');
+  const [config, occupancy, holdersMap] = await Promise.all([
     getGuildRpConfig(guildId),
     getBlessingOccupancyMap(guildId),
+    getBlessingHoldersMap(guildId),
   ]);
-  const embeds = buildBlessingsBoardEmbeds(config.blessingSlots || {}, occupancy, { imageUrl });
+  const embeds = buildBlessingsBoardEmbeds(config.blessingSlots || {}, occupancy, { imageUrl, holdersMap });
   return { config, embeds };
 }
 

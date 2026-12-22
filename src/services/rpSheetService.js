@@ -650,6 +650,20 @@ async function notifyApproversInPrivateThread(guild, config, sheet, house) {
     });
 }
 
+async function getBlessingHoldersMap(guildId) {
+  const sheets = await listGuildSheets(guildId, ACTIVE_STATUSES);
+  const holders = {};
+  for (const s of sheets) {
+    for (const raw of s.blessings || []) {
+      const id = normalizeBlessingId(raw);
+      if (!id) continue;
+      if (!holders[id]) holders[id] = [];
+      holders[id].push({ userId: String(s.userId), name: String(s.identity?.name || '').trim() });
+    }
+  }
+  return holders;
+}
+
 async function getBlessingOccupancyMap(guildId, { excludeSheetId = '' } = {}) {
   const sheets = await listGuildSheets(guildId, ACTIVE_STATUSES);
   const counts = {};
@@ -2333,6 +2347,7 @@ module.exports = {
   listExpirableSheets,
   listPlayersInAnalysis,
   getBlessingOccupancyMap,
+  getBlessingHoldersMap,
   isNameEditable,
   isSecretsEditable,
   updateSheetRecord,
