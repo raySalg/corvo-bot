@@ -192,7 +192,7 @@ const SKILLS_CATALOG = Object.freeze([
   { id: 'pegada-de-ferro', name: 'Pegada de Ferro', attribute: 'fisico', bonus: '+25', test: 'Resistência a Desarme' },
   { id: 'veterano-de-batalha', name: 'Veterano de Batalha', attribute: 'fisico', bonus: '+25', test: 'Choque Físico' },
 
-  // Destreza (12)
+  // Destreza (13)
   { id: 'reflexos-de-duelista', name: 'Reflexos de Duelista', attribute: 'destreza', bonus: '+25', test: 'Iniciativa' },
   { id: 'maos-firmes', name: 'Mãos Firmes', attribute: 'destreza', bonus: '+25', test: 'Precisão' },
   { id: 'passos-silenciosos', name: 'Passos Silenciosos', attribute: 'destreza', bonus: '+25', test: 'Furtividade' },
@@ -205,6 +205,7 @@ const SKILLS_CATALOG = Object.freeze([
   { id: 'escalador', name: 'Escalador', attribute: 'destreza', bonus: '+25', test: 'Acrobacia / Escalada' },
   { id: 'arremesso-certeiro', name: 'Arremesso Certeiro', attribute: 'destreza', bonus: '+25', test: 'Pontaria de Arremesso' },
   { id: 'evasao', name: 'Evasão', attribute: 'destreza', bonus: '+25', test: 'Evasão' },
+  { id: 'cacador-de-dragoes', name: 'Caçador de Dragões', attribute: 'destreza', bonus: '+25', test: 'Ataque' },
 
   // Intelecto (12)
   { id: 'investigador', name: 'Investigador', attribute: 'intelecto', bonus: '+25', test: 'Investigação' },
