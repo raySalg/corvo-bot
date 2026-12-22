@@ -260,10 +260,7 @@ const INITIAL_BLESSINGS = Object.freeze([
   { id: 'fertil', label: 'Fértil', category: 'mae' },
   // Bênção dos Sete
   { id: 'adorado-pelos-sete', label: 'Adorado pelos Sete', category: 'sete' },
-  { id: 'abencoado-pelo-afogado', label: 'Abençoado pelo Afogado', category: 'sete' },
-  { id: 'protegido-pelos-antigos', label: 'Protegido pelos Antigos', category: 'sete' },
   { id: 'favorecido-pela-fe', label: 'Favorecido pela Fé', category: 'sete' },
-  { id: 'o-sacerdote', label: 'O Sacerdote', category: 'sete' },
   { id: 'em-nome-do-povo', label: 'Em Nome do Povo', category: 'sete' },
   // Bênção da Magia
   { id: 'sonhos-de-dragao', label: 'Sonhos de Dragão', category: 'magia' },
@@ -279,7 +276,6 @@ const INITIAL_BLESSINGS = Object.freeze([
   { id: 'contatos', label: 'Contatos', category: 'conhecimento' },
   { id: 'o-aranha', label: 'O Aranha', category: 'conhecimento' },
   { id: 'herbologista', label: 'Herbologista', category: 'conhecimento' },
-  { id: 'versado-em-magia', label: 'Versado em Magia', category: 'conhecimento' },
   // Bênção de Valíria
   { id: 'elo-intrinseco', label: 'Elo Intrínseco', category: 'valiria' },
   { id: 'predestinado', label: 'Predestinado', category: 'valiria' },
