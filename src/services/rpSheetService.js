@@ -612,6 +612,22 @@ async function addApproversToThread(guild, thread, approverRoleId) {
   }
 }
 
+async function removeApproversFromThread(guild, thread, approverRoleId) {
+  if (!guild || !thread || !approverRoleId) return;
+  try {
+    let role = guild.roles.cache.get(approverRoleId);
+    if (!role) role = await guild.roles.fetch(approverRoleId).catch(() => null);
+    if (!role) return;
+    const members = [...role.members.values()];
+    for (const member of members) {
+      if (member.user?.bot) continue;
+      await thread.members.remove(member.id).catch(() => {});
+    }
+  } catch (error) {
+    console.warn('[Corvo] Não foi possível remover aprovadores do tópico:', error.message ?? error);
+  }
+}
+
 async function notifyApproversInPrivateThread(guild, config, sheet, house) {
   if (!guild || !sheet?.threadId) return;
   const thread = await resolveThread(guild, sheet.threadId);
@@ -1302,6 +1318,13 @@ async function approveSheet({
   }
   if (lockThread && updated.threadId) {
     await setThreadLockState(guild, updated.threadId, true, false, 'Ficha aprovada — tópico travado para edição');
+  }
+  if (updated.threadId) {
+    const approvedThread = await resolveThread(guild, updated.threadId);
+    const approverCfg = await getGuildRpConfig(guildId);
+    if (approvedThread && approverCfg.approverRoleId) {
+      await removeApproversFromThread(guild, approvedThread, approverCfg.approverRoleId);
+    }
   }
 
   await refreshVacancyBoard(client, guildId).catch(() => {});
