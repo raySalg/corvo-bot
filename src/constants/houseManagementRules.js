@@ -1,4 +1,7 @@
+const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+
 const HOUSE_INITIAL_POINTS_BUDGET = 300;
+const WIZARD_STEPS = Object.freeze(['identificacao', 'atributos', 'exercito', 'revisao', 'semanal']);
 const MAX_WEEKLY_INVESTMENT_POINTS = 2;
 const BASE_REVENUE_PER_WEALTH = 2000;
 const TRIBUTE_RATE = 0.2;
@@ -652,8 +655,339 @@ function parseHouseManagementForm({ identificacaoText, atributosText, militarTex
   };
 }
 
+function buildHouseWizardEmbedAndComponents(
+  house,
+  record,
+  {
+    resolvedLord = '',
+    defaultSuserano = '',
+    defaultVassalos = '',
+    autoTributosRecebidos = null,
+    expectedBudget = HOUSE_INITIAL_POINTS_BUDGET,
+    readOnly = false,
+  } = {},
+) {
+  const m = computeHouseMetrics(record, house, { autoTributosRecebidos });
+  const sede = house.seat || 'Não definida';
+  const lorde = house.noLord ? 'Sem Lorde' : resolvedLord || house.lord || 'Não definido';
+  const suserano = defaultSuserano || (house.isRoyal ? 'Nenhum (Coroa)' : 'Nenhum');
+  const vassalos = defaultVassalos || 'Nenhum';
+  const step = record.initialValidated
+    ? 'semanal'
+    : WIZARD_STEPS.includes(record.wizardStep) && record.wizardStep !== 'semanal'
+      ? record.wizardStep
+      : 'identificacao';
+
+  const identFieldValue = [
+    `**Casa:** ${house.name}`,
+    `**Sede:** ${sede}`,
+    `**Lorde:** ${lorde}`,
+    `**Suserano:** ${suserano}`,
+    `**Vassalos (com jogadores):** ${vassalos}`,
+  ].join('\n');
+
+  const attrsFieldValue = [
+    `**Defesa:** ${formatAttrWithClass('defesa', record.defesa)}`,
+    `**Influência:** ${formatAttrWithClass('influencia', record.influencia)}`,
+    `**Lei:** ${formatAttrWithClass('lei', record.lei)}`,
+    `**Poder:** ${formatAttrWithClass('poder', record.poder)}`,
+    `**População:** ${formatAttrWithClass('populacao', record.populacao)}`,
+    `**Riqueza:** ${formatAttrWithClass('riqueza', record.riqueza)}`,
+    `**Terras:** ${formatAttrWithClass('terras', record.terras)}`,
+    `**Total:** ${m.totalAtributos}/${expectedBudget} pts • **Habitantes:** ${formatInt(m.habitantes)}`,
+  ].join('\n');
+
+  const armyFieldValue = [
+    `**Capacidade militar:** ${formatInt(m.capacidadeMilitar)} soldados *(Poder ${record.poder} × 1.000)*`,
+    `**Alocado:** ${formatInt(m.totalTropas)}/${formatInt(m.capacidadeMilitar)} *(Disponível: ${formatInt(Math.max(0, m.capacidadeMilitar - m.totalTropas))})*`,
+    '',
+    `**Infantaria:** Mob ${formatInt(record.infantariaMob)} • Não mob ${formatInt(record.infantariaNaoMob)}`,
+    `**Arqueiros:** Mob ${formatInt(record.arqueirosMob)} • Não mob ${formatInt(record.arqueirosNaoMob)}`,
+    `**Cavalaria:** Mob ${formatInt(record.cavalariaMob)} • Não mob ${formatInt(record.cavalariaNaoMob)}`,
+    `**Marinheiros:** Mob ${formatInt(record.marinheirosMob)} • Não mob ${formatInt(record.marinheirosNaoMob)}`,
+    '',
+    `**Total mobilizado:** ${formatInt(m.totalMobilizado)} • **Total não mobilizado:** ${formatInt(m.totalNaoMobilizado)}`,
+    `**Navios:** ${formatInt(record.navios)} *(manutenção: ${formatGold(m.manutencaoNaval)}/sem)*`,
+  ].join('\n');
+
+  const tributeNote = m.isTributeExempt ? ' *(isenta — Coroa)*' : ' *(20% da base)*';
+  const blockadeNote = record.bloqueioNaval ? ' *(bloqueio naval −20%)*' : '';
+  const economyFieldValue = [
+    `**Tesouro:** ${formatGold(record.tesouro)}`,
+    `**Arrecadação base:** ${formatGold(m.arrecadacaoBase)}${blockadeNote}`,
+    `**Modificador de Lei:** ${formatLawModifier(m.modificadorLeiRate, m.modificadorLeiValor)}`,
+    `**Tributos recebidos:** ${formatGold(m.tributosRecebidos)} *(20% dos vassalos com jogadores)*`,
+    `**Tributos pagos:** ${formatGold(m.tributosPagos)}${tributeNote}`,
+    `**Manutenção militar:** ${formatGold(m.manutencaoMilitar)}`,
+    `**Manutenção defensiva:** ${formatGold(m.manutencaoDefensiva)}`,
+    `**Manutenção naval:** ${formatGold(m.manutencaoNaval)}`,
+    `**Saldo semanal:** ${formatGold(m.saldoSemanal, { signed: true })}`,
+  ].join('\n');
+
+  const exactAttrs = m.totalAtributos === expectedBudget && record.poder <= record.populacao;
+  const rows = [];
+  let embed;
+
+  if (step === 'identificacao') {
+    embed = new EmbedBuilder()
+      .setColor(0xd4af37)
+      .setTitle(`Etapa 1/4 — 👑 Identificação · ${house.name}`)
+      .setDescription(
+        'A identificação da Casa foi preenchida automaticamente pela ficha do chefe da Casa e pelo sistema de casas. Confira abaixo e avance para distribuir os **300 pontos de atributos**.',
+      )
+      .addFields({ name: '👑 IDENTIFICAÇÃO', value: identFieldValue })
+      .setFooter({ text: 'Etapa 1 de 4 • Ficha Inicial da Casa' })
+      .setTimestamp();
+
+    if (!readOnly) {
+      rows.push(
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:step-attrs:${house.id}`)
+            .setLabel('Avançar → 📊 Atributos (300 pts)')
+            .setStyle(ButtonStyle.Primary),
+        ),
+      );
+    }
+  } else if (step === 'atributos') {
+    const missing = expectedBudget - m.totalAtributos;
+    const statusLine =
+      missing === 0
+        ? `✅ **${m.totalAtributos}/${expectedBudget} pontos distribuídos corretamente!** Você já pode avançar para o Exército.`
+        : missing > 0
+          ? `⚠️ **${m.totalAtributos}/${expectedBudget} pontos** — faltam **${missing} ponto${missing === 1 ? '' : 's'}** para concluir a distribuição inicial.`
+          : `❌ **${m.totalAtributos}/${expectedBudget} pontos** — excedeu em **+${Math.abs(missing)} pontos**. Corrija antes de avançar.`;
+
+    embed = new EmbedBuilder()
+      .setColor(exactAttrs ? 0x2e8b57 : 0xe67e22)
+      .setTitle(`Etapa 2/4 — 📊 Atributos (300 pts) · ${house.name}`)
+      .setDescription(
+        `Distribua exatamente **${expectedBudget} pontos** entre os 7 atributos (\`0–100\`, **Poder ≤ População**).\n\n${statusLine}`,
+      )
+      .addFields({ name: '📊 ATRIBUTOS', value: attrsFieldValue })
+      .setFooter({ text: 'Etapa 2 de 4 • Ficha Inicial da Casa' })
+      .setTimestamp();
+
+    if (!readOnly) {
+      rows.push(
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:attrs1:${house.id}`)
+            .setLabel('📊 Atributos 1/2 (DEF/INF/LEI/TER)')
+            .setStyle(ButtonStyle.Primary),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:attrs2:${house.id}`)
+            .setLabel('📊 Atributos 2/2 (POP/POD/RIQ)')
+            .setStyle(ButtonStyle.Primary),
+        ),
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:step-id:${house.id}`)
+            .setLabel('← Voltar')
+            .setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:step-army:${house.id}`)
+            .setLabel(exactAttrs ? 'Avançar → ⚔️ Exército e Mobilização' : `Complete ${expectedBudget} pts para avançar`)
+            .setStyle(ButtonStyle.Success)
+            .setDisabled(!exactAttrs),
+        ),
+      );
+    }
+  } else if (step === 'exercito') {
+    embed = new EmbedBuilder()
+      .setColor(0x5865f2)
+      .setTitle(`Etapa 3/4 — ⚔️ Exército e Mobilização · ${house.name}`)
+      .setDescription(
+        `Distribua suas tropas entre **mobilizadas** (100% manutenção, prontidão imediata) e **não mobilizadas** (50% manutenção, 5 dias OFF para mobilizar), respeitando **Poder (${record.poder}) × 1.000 = ${formatInt(m.capacidadeMilitar)} soldados**.`,
+      )
+      .addFields(
+        { name: '⚔️ FORÇA MILITAR', value: armyFieldValue },
+        {
+          name: '💰 Prévia de Manutenção & Tesouro',
+          value: [
+            `**Tesouro inicial:** ${formatGold(record.tesouro)}`,
+            `**Manutenção militar:** ${formatGold(m.manutencaoMilitar)}/sem`,
+            `**Manutenção defensiva:** ${formatGold(m.manutencaoDefensiva)}/sem`,
+            `**Manutenção naval:** ${formatGold(m.manutencaoNaval)}/sem`,
+          ].join('\n'),
+        },
+      )
+      .setFooter({ text: 'Etapa 3 de 4 • Ficha Inicial da Casa' })
+      .setTimestamp();
+
+    if (!readOnly) {
+      rows.push(
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:mob:${house.id}`)
+            .setLabel('⚔️ Mobilizadas & Navios')
+            .setStyle(ButtonStyle.Primary),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:naomob:${house.id}`)
+            .setLabel('🛡️ Não Mobilizadas')
+            .setStyle(ButtonStyle.Primary),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:eco:${house.id}`)
+            .setLabel('💰 Tesouro Inicial')
+            .setStyle(ButtonStyle.Secondary),
+        ),
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:step-attrs:${house.id}`)
+            .setLabel('← Voltar (Atributos)')
+            .setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:step-review:${house.id}`)
+            .setLabel('Avançar → 📋 Ficha Completa')
+            .setStyle(ButtonStyle.Success),
+        ),
+      );
+    }
+  } else if (step === 'revisao') {
+    const reviewStatus = record.initialSubmitted
+      ? '⏳ **Ficha enviada para conferência da Staff.** Você ainda pode ajustar algum campo antes da aprovação se necessário.'
+      : exactAttrs
+        ? '✅ **Tudo pronto!** Confira a ficha completa abaixo. Você pode editar qualquer seção ou clicar em **Finalizar** para marcar um aprovador.'
+        : `⚠️ Faltam **${expectedBudget - m.totalAtributos} pontos** em Atributos para poder finalizar.`;
+
+    embed = new EmbedBuilder()
+      .setColor(record.initialSubmitted ? 0xf0b232 : 0x2e8b57)
+      .setTitle(`Etapa 4/4 — 📋 Ficha Completa · ${house.name}`)
+      .setDescription(reviewStatus)
+      .addFields(
+        { name: '👑 IDENTIFICAÇÃO', value: identFieldValue },
+        { name: '📊 ATRIBUTOS', value: attrsFieldValue },
+        { name: '⚔️ FORÇA MILITAR', value: armyFieldValue },
+        { name: '💰 ECONOMIA', value: economyFieldValue },
+      )
+      .setFooter({ text: 'Etapa 4 de 4 • Revise e finalize para chamar um aprovador' })
+      .setTimestamp();
+
+    if (!readOnly) {
+      rows.push(
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:attrs1:${house.id}`)
+            .setLabel('📊 Atributos 1/2')
+            .setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:attrs2:${house.id}`)
+            .setLabel('📊 Atributos 2/2')
+            .setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:mob:${house.id}`)
+            .setLabel('⚔️ Mobilizadas & Navios')
+            .setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:naomob:${house.id}`)
+            .setLabel('🛡️ Não Mobilizadas')
+            .setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:eco:${house.id}`)
+            .setLabel('💰 Tesouro')
+            .setStyle(ButtonStyle.Secondary),
+        ),
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:step-army:${house.id}`)
+            .setLabel('← Voltar')
+            .setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:submit-initial:${house.id}`)
+            .setLabel(record.initialSubmitted ? '⏳ Reenviar p/ Aprovador' : '✅ Finalizar e Chamar Aprovador')
+            .setStyle(ButtonStyle.Success)
+            .setDisabled(!exactAttrs),
+        ),
+      );
+    }
+  } else {
+    // Etapa Final: Atualização Semanal (Economia, Tributação & Investimento de 2 pontos/semana)
+    const weeklyUsed = record.weeklyInvestedPoints || 0;
+    const weeklyRemaining = Math.max(0, MAX_WEEKLY_INVESTMENT_POINTS - weeklyUsed);
+    const blockedByFinance = record.tesouro < 0 || m.saldoSemanal < 0;
+    const canInvest = !blockedByFinance && weeklyRemaining > 0;
+
+    const nextCostPreview = ['defesa', 'lei', 'poder', 'populacao', 'riqueza']
+      .map((key) => {
+        const cur = record[key];
+        if (cur >= 100) return `${ATTRIBUTE_LABELS[key]}: MÁX`;
+        const cost = getInvestmentStepCost(key, cur + 1);
+        return `${ATTRIBUTE_LABELS[key]} (${cur}→${cur + 1}): ${formatInt(cost)}`;
+      })
+      .join('\n');
+
+    const investStatus = blockedByFinance
+      ? '🚫 **Investimentos bloqueados:** Casa com saldo semanal negativo ou endividada.'
+      : weeklyRemaining === 0
+        ? `✅ **Limite semanal utilizado (${weeklyUsed}/${MAX_WEEKLY_INVESTMENT_POINTS} pts).** Feche a semana para liberar novos investimentos.`
+        : `🟢 **Disponível:** até **${weeklyRemaining} ponto${weeklyRemaining === 1 ? '' : 's'}** nesta semana (${weeklyUsed}/${MAX_WEEKLY_INVESTMENT_POINTS} usados).`;
+
+    embed = new EmbedBuilder()
+      .setColor(blockedByFinance ? 0xe74c3c : 0xd4af37)
+      .setTitle(`🏰 ${house.name} — Atualização Semanal`)
+      .setDescription(
+        `Ficha inicial validada. Acompanhe a economia, tributos dos vassalos com jogadores e invista até **${MAX_WEEKLY_INVESTMENT_POINTS} pontos por semana**.`,
+      )
+      .addFields(
+        { name: '👑 IDENTIFICAÇÃO', value: identFieldValue },
+        { name: '📊 ATRIBUTOS', value: attrsFieldValue },
+        { name: '⚔️ FORÇA MILITAR', value: armyFieldValue },
+        { name: '💰 ECONOMIA & TRIBUTAÇÃO', value: economyFieldValue },
+        {
+          name: `📈 INVESTIMENTO SEMANAL (${weeklyUsed}/${MAX_WEEKLY_INVESTMENT_POINTS} pts)`,
+          value: `${investStatus}\n**Custo de +1 ponto (dragões de ouro):**\n${nextCostPreview}`,
+        },
+      )
+      .setFooter({
+        text: `Atualização Semanal • ${record.semanasNegativas > 0 ? `Semanas em dívida: ${record.semanasNegativas} (−5 INF a partir da 2ª)` : 'Situação fiscal regular'}`,
+      })
+      .setTimestamp();
+
+    if (!readOnly) {
+      rows.push(
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:invest:${house.id}`)
+            .setLabel(`📈 Investir Semanal (${weeklyUsed}/${MAX_WEEKLY_INVESTMENT_POINTS})`)
+            .setStyle(ButtonStyle.Success)
+            .setDisabled(!canInvest),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:ships:${house.id}`)
+            .setLabel('🚢 Comprar Navios')
+            .setStyle(ButtonStyle.Primary),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:mob:${house.id}`)
+            .setLabel('⚔️ Mobilizadas')
+            .setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:naomob:${house.id}`)
+            .setLabel('🛡️ Não Mobilizadas')
+            .setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:eco:${house.id}`)
+            .setLabel('💰 Economia')
+            .setStyle(ButtonStyle.Secondary),
+        ),
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:close-week:${house.id}`)
+            .setLabel('📅 Fechar Semana')
+            .setStyle(ButtonStyle.Success),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:staff-attrs:${house.id}`)
+            .setLabel('🛠️ Ajuste Staff (INF/TER)')
+            .setStyle(ButtonStyle.Danger),
+        ),
+      );
+    }
+  }
+
+  return { embed, components: rows, step, metrics: m };
+}
+
 module.exports = {
   HOUSE_INITIAL_POINTS_BUDGET,
+  WIZARD_STEPS,
   MAX_WEEKLY_INVESTMENT_POINTS,
   BASE_REVENUE_PER_WEALTH,
   TRIBUTE_RATE,
@@ -676,6 +1010,7 @@ module.exports = {
   formatInt,
   formatGold,
   formatHouseManagementSheet,
+  buildHouseWizardEmbedAndComponents,
   parsePtNumber,
   parsePtBoolean,
   ATTR_KEY_ALIASES,

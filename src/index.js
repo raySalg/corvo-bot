@@ -20,6 +20,7 @@ const { startBoatosScheduler } = require('./services/boatosSchedule');
 const { startMessageScheduler } = require('./services/messageSchedule');
 const { startClimateScheduler } = require('./services/climateSchedule');
 const { startRpTtlWorker } = require('./services/rpTtlWorker');
+const { startHouseWeeklyScheduler } = require('./services/rpHouseManagement');
 const { syncSlashCommands } = require('./services/commandSync');
 const {
   handleGuildMemberLeave,
@@ -92,11 +93,13 @@ client.once(Events.ClientReady, (readyClient) => {
       await startMessageScheduler(readyClient);
       await startClimateScheduler(readyClient);
       startRpTtlWorker(readyClient);
+      startHouseWeeklyScheduler(readyClient);
       setStartupPhase('ready');
     } catch (error) {
       setStartupPhase('supabase_failed');
       console.error('[Corvo] Supabase indisponível — agendamento TXT não persistirá:', error.message ?? error);
       startRpTtlWorker(readyClient);
+      startHouseWeeklyScheduler(readyClient);
     }
   })();
 });

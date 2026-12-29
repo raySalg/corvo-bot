@@ -12,6 +12,7 @@ const { RpHouseManagement } = require('../models/RpHouseManagement');
 const { CharacterSheet } = require('../models/CharacterSheet');
 const { listRpHouses } = require('./rpHouses');
 const { getGuildRpConfig, writeAuditLog } = require('./rpConfigService');
+const { getSaoPauloParts } = require('./exportSchedule');
 const { withKeyLock } = require('./rpMutex');
 const {
   HOUSE_INITIAL_POINTS_BUDGET,
@@ -26,6 +27,7 @@ const {
   formatInt,
   formatGold,
   formatHouseManagementSheet,
+  buildHouseWizardEmbedAndComponents,
 } = require('../constants/houseManagementRules');
 
 const FALLBACK_FILE = path.join(__dirname, '..', '..', 'data', 'rp-house-management.json');
@@ -94,6 +96,8 @@ function defaultManagementRecord(guildId, houseId) {
     staffBonusPoints: 0,
     initialSubmitted: false,
     initialValidated: false,
+    wizardStep: 'identificacao',
+    lastWeeklyCloseKey: '',
     boardChannelId: '',
     boardMessageId: '',
     updatedBy: '',
@@ -143,6 +147,8 @@ function normalizeRecord(raw, guildId, houseId) {
     staffBonusPoints: Math.round(Number(raw.staffBonusPoints) || 0),
     initialSubmitted: Boolean(raw.initialSubmitted),
     initialValidated: Boolean(raw.initialValidated),
+    wizardStep: String(raw.wizardStep || 'identificacao'),
+    lastWeeklyCloseKey: String(raw.lastWeeklyCloseKey ?? ''),
     boardChannelId: String(raw.boardChannelId ?? ''),
     boardMessageId: String(raw.boardMessageId ?? ''),
     updatedBy: String(raw.updatedBy ?? ''),
@@ -221,18 +227,25 @@ function checkSovereignAuthorization({ userId, memberRoleIds, house, config }) {
   return { ok: true };
 }
 
+function hasHousePlayers(house) {
+  const active = Array.isArray(house?.activeMembers) ? house.activeMembers.length : 0;
+  const pending = Array.isArray(house?.pendingMembers) ? house.pendingMembers.length : 0;
+  const occupied = Number(house?.occupiedCount) || 0;
+  return active > 0 || pending > 0 || occupied > 0;
+}
+
 function getDirectPlayableVassals(house, allHouses = []) {
   if (!house) return [];
   if (house.isRoyal) {
     return allHouses.filter((h) => {
-      if (!h.playable || h.id === house.id) return false;
+      if (!h.playable || !hasHousePlayers(h) || h.id === house.id) return false;
       if (h.sovereign && !h.isRoyal) return true;
       return house.regionId && house.regionId !== 'none' && h.regionId === house.regionId && !h.sovereign;
     });
   }
   if (house.sovereign && house.regionId && house.regionId !== 'none') {
     return allHouses.filter(
-      (h) => h.regionId === house.regionId && h.playable && !h.sovereign && h.id !== house.id,
+      (h) => h.regionId === house.regionId && h.playable && hasHousePlayers(h) && !h.sovereign && h.id !== house.id,
     );
   }
   return [];
@@ -427,7 +440,7 @@ async function resolveAutomaticIdentification(guildId, house, allHouses = [], ac
   return { ...hierarchy, resolvedLord };
 }
 
-async function getSheetContext(guildId, house, record, allHouses = null, actorId = '') {
+async function getSheetContext(guildId, house, record, allHouses = null, actorId = '', { readOnly = false } = {}) {
   const [houses, mgmtMap] = await Promise.all([
     allHouses ? Promise.resolve(allHouses) : listRpHouses(guildId),
     listGuildManagementMap(guildId),
@@ -435,9 +448,44 @@ async function getSheetContext(guildId, house, record, allHouses = null, actorId
   mgmtMap.set(String(house.id), record);
   const autoTributosRecebidos = computeAutoReceivedTributes(house, houses, mgmtMap);
   const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
-  const metrics = computeHouseMetrics(record, house, { autoTributosRecebidos });
+  const expectedBudget = getExpectedAttributeBudget(record);
+  const wizard = buildHouseWizardEmbedAndComponents(house, record, {
+    ...ident,
+    autoTributosRecebidos,
+    expectedBudget,
+    readOnly,
+  });
   const content = formatHouseManagementSheet(house, record, { ...ident, autoTributosRecebidos });
-  return { houses, mgmtMap, autoTributosRecebidos, ident, metrics, content };
+  return {
+    houses,
+    mgmtMap,
+    autoTributosRecebidos,
+    ident,
+    expectedBudget,
+    metrics: wizard.metrics,
+    embed: wizard.embed,
+    components: wizard.components,
+    step: wizard.step,
+    content,
+  };
+}
+
+async function addApproversToPrivateThread(guild, thread, approverRoleId) {
+  if (!guild || !thread || !approverRoleId) return;
+  try {
+    let role = guild.roles.cache.get(approverRoleId);
+    if (!role) role = await guild.roles.fetch(approverRoleId).catch(() => null);
+    if (!role) return;
+    if (role.members.size === 0) {
+      await guild.members.fetch().catch(() => {});
+    }
+    const members = [...role.members.values()].slice(0, 25);
+    for (const member of members) {
+      await thread.members.add(member.id).catch(() => {});
+    }
+  } catch {
+    // non-fatal
+  }
 }
 
 async function refreshOverlordBoardQuietly(client, guildId, house, allHouses) {
@@ -463,8 +511,8 @@ async function refreshHouseManagementBoard(
 ) {
   if (!client) return { updated: false, created: false };
 
-  const { content } = await getSheetContext(guildId, house, record, allHouses, actorId);
-  const trimmed = content.slice(0, 2000);
+  const ctx = await getSheetContext(guildId, house, record, allHouses, actorId, { readOnly: false });
+  const payload = { content: '', embeds: [ctx.embed], components: ctx.components };
 
   if (record?.boardChannelId && record?.boardMessageId) {
     try {
@@ -475,7 +523,7 @@ async function refreshHouseManagementBoard(
         }
         const message = await channel.messages.fetch(record.boardMessageId).catch(() => null);
         if (message) {
-          await message.edit({ content: trimmed });
+          await message.edit(payload);
           return { updated: true, created: false, channelId: channel.id, messageId: message.id };
         }
       }
@@ -517,7 +565,7 @@ async function refreshHouseManagementBoard(
       autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek,
       reason: `Tópico privado de gestão criado automaticamente para ${house.name}`,
     });
-    const posted = await thread.send({ content: trimmed });
+    const posted = await thread.send(payload);
     await posted.pin().catch(() => {});
     const messageId = posted.id;
 
@@ -549,6 +597,46 @@ async function refreshHouseManagementBoard(
   }
 }
 
+async function setHouseWizardStep({ client, guildId, house, actorId, step, allHouses = null }) {
+  const allowed = new Set(['identificacao', 'atributos', 'exercito', 'revisao']);
+  if (!allowed.has(step)) {
+    throw Object.assign(new Error('Etapa de gestão inválida.'), { status: 400 });
+  }
+
+  return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
+    const current = await getHouseManagementRecord(guildId, house.id);
+    if (current.initialValidated) {
+      throw Object.assign(new Error('Esta Casa já está na etapa de Atualização Semanal.'), { status: 400 });
+    }
+
+    if (step === 'exercito' || step === 'revisao') {
+      const expectedBudget = getExpectedAttributeBudget(current);
+      const metrics = computeHouseMetrics(current, house);
+      if (metrics.totalAtributos !== expectedBudget || current.poder > current.populacao) {
+        const diff = expectedBudget - metrics.totalAtributos;
+        throw Object.assign(
+          new Error(
+            current.poder > current.populacao
+              ? `Corrija os atributos antes de avançar: **Poder (${current.poder})** não pode ultrapassar **População (${current.populacao})**.`
+              : `Conclua os **${expectedBudget} pontos** em Atributos antes de avançar (atual: **${metrics.totalAtributos}/${expectedBudget}**${diff > 0 ? `, faltam ${diff}` : ''}).`,
+          ),
+          { status: 400 },
+        );
+      }
+    }
+
+    const saved = await saveHouseManagementRecord(guildId, house.id, {
+      ...current,
+      wizardStep: step,
+      updatedBy: String(actorId),
+    });
+
+    const ctx = await getSheetContext(guildId, house, saved, allHouses, actorId, { readOnly: false });
+    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { actorId });
+    return { record: saved, board, embed: ctx.embed, components: ctx.components, step: ctx.step };
+  });
+}
+
 async function ensureHouseManagementThread({ client, guildId, house, actorId, config = null, allHouses = null }) {
   return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
     const current = await getHouseManagementRecord(guildId, house.id);
@@ -561,12 +649,15 @@ async function ensureHouseManagementThread({ client, guildId, house, actorId, co
   });
 }
 
-async function buildFormattedSheetForHouse(guildId, house, allHouses = null, actorId = '') {
+async function buildFormattedSheetForHouse(guildId, house, allHouses = null, actorId = '', { readOnly = true } = {}) {
   const record = await getHouseManagementRecord(guildId, house.id);
-  const ctx = await getSheetContext(guildId, house, record, allHouses, actorId);
+  const ctx = await getSheetContext(guildId, house, record, allHouses, actorId, { readOnly });
   return {
     record,
     metrics: ctx.metrics,
+    embed: ctx.embed,
+    components: ctx.components,
+    step: ctx.step,
     content: ctx.content,
     autoTributosRecebidos: ctx.autoTributosRecebidos,
   };
@@ -674,6 +765,7 @@ async function submitInitialHouseSheet({ client, guildId, house, actorId, config
     const saved = await saveHouseManagementRecord(guildId, house.id, {
       ...current,
       initialSubmitted: true,
+      wizardStep: 'revisao',
       updatedBy: String(actorId),
     });
 
@@ -688,16 +780,24 @@ async function submitInitialHouseSheet({ client, guildId, house, actorId, config
     if (client && threadId) {
       const thread = await client.channels.fetch(threadId).catch(() => null);
       if (thread?.isTextBased?.()) {
+        const guildObj = thread.guild || (await client.guilds.fetch(guildId).catch(() => null));
+        if (guildObj && guildConfig?.approverRoleId) {
+          await addApproversToPrivateThread(guildObj, thread, guildConfig.approverRoleId);
+        }
         const approverMention = guildConfig?.approverRoleId ? `<@&${guildConfig.approverRoleId}>` : '**Staff**';
         const row = new ActionRowBuilder().addComponents(
           new ButtonBuilder()
             .setCustomId(`gestao-casa:btn:staff-validate:${house.id}`)
-            .setLabel('✅ Validar Ficha Inicial (Staff)')
+            .setLabel('✅ Aprovar Ficha Inicial (Staff)')
             .setStyle(ButtonStyle.Success),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:staff-reopen:${house.id}`)
+            .setLabel('🔓 Solicitar Ajuste (Staff)')
+            .setStyle(ButtonStyle.Secondary),
         );
         await thread
           .send({
-            content: `${approverMention} — <@${actorId}> enviou a **Ficha Inicial** de **${house.name}** (${metrics.totalAtributos}/${expectedBudget} pts) para validação da Staff.`,
+            content: `${approverMention} — <@${actorId}> finalizou a **Ficha Inicial** de **${house.name}** (${metrics.totalAtributos}/${expectedBudget} pts) para conferência.`,
             components: [row],
           })
           .catch(() => {});
@@ -733,6 +833,7 @@ async function validateInitialHouseSheet({ client, guildId, house, staffActorId,
       ...current,
       initialValidated: true,
       initialSubmitted: false,
+      wizardStep: 'semanal',
       updatedBy: String(staffActorId),
     });
 
@@ -766,6 +867,7 @@ async function reopenInitialHouseSheet({ client, guildId, house, staffActorId, a
       ...current,
       initialValidated: false,
       initialSubmitted: false,
+      wizardStep: 'revisao',
       updatedBy: String(staffActorId),
     });
     const ctx = await getSheetContext(guildId, house, saved, allHouses);
@@ -1073,7 +1175,15 @@ async function updateHouseEconomy({
   });
 }
 
-async function closeHouseWeek({ client, guildId, house, actorId, applyDebtPenalty = true, allHouses = null }) {
+async function closeHouseWeek({
+  client,
+  guildId,
+  house,
+  actorId,
+  applyDebtPenalty = true,
+  weeklyCloseKey = '',
+  allHouses = null,
+}) {
   return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
     const current = await getHouseManagementRecord(guildId, house.id);
     if (!current.initialValidated) {
@@ -1081,6 +1191,10 @@ async function closeHouseWeek({ client, guildId, house, actorId, applyDebtPenalt
         new Error('A **Ficha Inicial** precisa ser validada pela Staff antes de realizar fechamentos semanais.'),
         { status: 400 },
       );
+    }
+
+    if (weeklyCloseKey && current.lastWeeklyCloseKey === weeklyCloseKey) {
+      return { skipped: true, record: current };
     }
 
     const preCtx = await getSheetContext(guildId, house, current, allHouses, actorId);
@@ -1105,22 +1219,27 @@ async function closeHouseWeek({ client, guildId, house, actorId, applyDebtPenalt
       tesouro: nextTesouro,
       semanasNegativas: nextNegativeWeeks,
       weeklyInvestedPoints: 0,
+      lastWeeklyCloseKey: weeklyCloseKey || current.lastWeeklyCloseKey,
       influencia: Math.max(0, current.influencia - lostInfluence),
       debtPenaltyPoints: current.debtPenaltyPoints + lostInfluence,
       updatedBy: String(actorId),
     });
 
     const ctx = await getSheetContext(guildId, house, saved, preCtx.houses, actorId);
-    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { actorId });
+    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, {
+      actorId,
+      allowCreate: false,
+    });
 
     await writeAuditLog(client, guildId, {
       actorId,
       houseId: house.id,
       action: 'HOUSE_MGMT_CLOSE_WEEK',
-      summary: `<@${actorId}> fechou a semana de **${house.name}** (Saldo: ${formatGold(preCtx.metrics.saldoSemanal, { signed: true })}; Tesouro: ${formatGold(nextTesouro)}${lostInfluence ? `; −${lostInfluence} INF por dívida` : ''}).`,
+      summary: `${actorId === 'system' ? 'Fechamento automático (domingo 00h)' : `<@${actorId}> fechou a semana`} de **${house.name}** (Saldo: ${formatGold(preCtx.metrics.saldoSemanal, { signed: true })}; Tesouro: ${formatGold(nextTesouro)}${lostInfluence ? `; −${lostInfluence} INF por dívida` : ''}).`,
     });
 
     return {
+      skipped: false,
       record: saved,
       saldoAplicado: preCtx.metrics.saldoSemanal,
       lostInfluence,
@@ -1131,8 +1250,114 @@ async function closeHouseWeek({ client, guildId, house, actorId, applyDebtPenalt
   });
 }
 
+let weeklyTickTimer = null;
+let weeklyTickRunning = false;
+let lastSundayTickKey = '';
+
+async function runSundayHouseManagementUpdates(client, weekKey) {
+  if (!client?.isReady?.()) return { closed: 0, refreshed: 0 };
+  let closed = 0;
+  let refreshed = 0;
+
+  for (const guild of client.guilds.cache.values()) {
+    const guildId = guild.id;
+    try {
+      const [allHouses, mgmtMap] = await Promise.all([
+        listRpHouses(guildId),
+        listGuildManagementMap(guildId),
+      ]);
+      const houseById = new Map(allHouses.map((h) => [String(h.id), h]));
+
+      for (const [houseId, record] of mgmtMap.entries()) {
+        const house = houseById.get(String(houseId));
+        if (!house) continue;
+
+        if (record.initialValidated) {
+          if (record.lastWeeklyCloseKey === weekKey) continue;
+          try {
+            const res = await closeHouseWeek({
+              client,
+              guildId,
+              house,
+              actorId: 'system',
+              applyDebtPenalty: true,
+              weeklyCloseKey: weekKey,
+              allHouses,
+            });
+            if (res && !res.skipped) {
+              closed += 1;
+              if (res.record?.boardChannelId) {
+                const thread = await client.channels.fetch(res.record.boardChannelId).catch(() => null);
+                if (thread?.isTextBased?.()) {
+                  if (thread.isThread?.() && thread.archived) {
+                    await thread.setArchived(false).catch(() => {});
+                  }
+                  const lines = [
+                    `📅 **Atualização Semanal Automática (Domingo 00h — ${house.name})**`,
+                    `• **Saldo aplicado:** ${formatGold(res.saldoAplicado, { signed: true })}`,
+                    `• **Tesouro atualizado:** ${formatGold(res.record.tesouro)}`,
+                    `• **Investimentos semanais:** liberados (**0/${MAX_WEEKLY_INVESTMENT_POINTS} pts**)`,
+                  ];
+                  if (res.lostInfluence > 0) {
+                    lines.push(
+                      `• ⚠️ **Endividamento (${res.semanasNegativas}ª semana):** −${res.lostInfluence} Influência.`,
+                    );
+                  }
+                  await thread.send({ content: lines.join('\n') }).catch(() => {});
+                }
+              }
+            }
+          } catch (error) {
+            console.error(`[Corvo] Falha no fechamento semanal de ${house.name}:`, error.message ?? error);
+          }
+        } else if (record.boardChannelId && record.boardMessageId) {
+          const r = await refreshHouseManagementBoard(client, guildId, house, record, allHouses, {
+            allowCreate: false,
+          }).catch(() => null);
+          if (r?.updated) refreshed += 1;
+        }
+      }
+    } catch (error) {
+      console.error(`[Corvo] Falha no ciclo semanal de casas (guild ${guildId}):`, error.message ?? error);
+    }
+  }
+
+  if (closed > 0 || refreshed > 0) {
+    console.log(`[Corvo] Atualização semanal de Casas (${weekKey}): ${closed} fechada(s), ${refreshed} atualizada(s).`);
+  }
+  return { closed, refreshed };
+}
+
+async function tickHouseWeeklySchedule(client) {
+  if (!client?.isReady?.() || weeklyTickRunning) return;
+  const now = getSaoPauloParts();
+  // Todo domingo às 00h (janela 00:00–00:10 America/Sao_Paulo para tolerar restart/cold start)
+  if (now.weekday !== 0 || now.hour !== 0 || now.minute > 10) return;
+
+  const weekKey = `${now.year}-${now.month}-${now.day}`;
+  if (lastSundayTickKey === weekKey) return;
+
+  weeklyTickRunning = true;
+  try {
+    await runSundayHouseManagementUpdates(client, weekKey);
+    lastSundayTickKey = weekKey;
+  } finally {
+    weeklyTickRunning = false;
+  }
+}
+
+function startHouseWeeklyScheduler(client) {
+  if (weeklyTickTimer) clearInterval(weeklyTickTimer);
+  weeklyTickTimer = setInterval(() => {
+    void tickHouseWeeklySchedule(client);
+  }, 30_000);
+  void tickHouseWeeklySchedule(client);
+  console.log('[Corvo] Agendador semanal de Gestão de Casas ativo (Todo domingo às 00:00 America/Sao_Paulo).');
+}
+
 module.exports = {
   checkSovereignAuthorization,
+  hasHousePlayers,
   getDirectPlayableVassals,
   getDirectOverlordHouse,
   getDefaultHierarchyLabels,
@@ -1144,6 +1369,7 @@ module.exports = {
   buildFormattedSheetForHouse,
   ensureHouseManagementThread,
   refreshHouseManagementBoard,
+  setHouseWizardStep,
   updateHouseAttributes,
   submitInitialHouseSheet,
   validateInitialHouseSheet,
@@ -1154,4 +1380,6 @@ module.exports = {
   updateHouseTroops,
   updateHouseEconomy,
   closeHouseWeek,
+  runSundayHouseManagementUpdates,
+  startHouseWeeklyScheduler,
 };

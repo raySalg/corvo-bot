@@ -12,11 +12,11 @@ const { listRpHouses } = require('../services/rpHouses');
 const { hasSheetApproverPermission } = require('../services/rpConfigService');
 const {
   checkSovereignAuthorization,
-  getExpectedAttributeBudget,
   resolveHouseForMember,
   getHouseManagementRecord,
   buildFormattedSheetForHouse,
   ensureHouseManagementThread,
+  setHouseWizardStep,
   updateHouseAttributes,
   submitInitialHouseSheet,
   validateInitialHouseSheet,
@@ -39,146 +39,12 @@ const {
   formatInt,
 } = require('../constants/houseManagementRules');
 
-function buildFooterNote({ board, guildId = '', extraNotes = [] }) {
-  const notes = [...extraNotes.filter(Boolean)];
-  if (board?.created && board?.channelId) {
-    notes.push(
-      `Tópico privado da gestão criado automaticamente em <#${board.channelId}>${guildId ? ` (https://discord.com/channels/${guildId}/${board.channelId})` : ''}.`,
-    );
-  } else if (board?.updated && board?.channelId) {
-    notes.push(`Tópico privado de gestão atualizado automaticamente em <#${board.channelId}>.`);
-  } else if (board?.error) {
-    notes.push(board.error);
-  } else if (board?.missingChannel) {
-    notes.push(
-      'Canal de tópicos de gestão não definido ainda (peça à Staff para configurar `chat_gestao_casas` em `/configurar-fichas sistema`).',
-    );
-  }
-  return notes.length ? `\n\n> ${notes.join('\n> ')}` : '';
-}
-
-function buildPanelActionRows(house, record, metrics, { isSovereign = false, isStaff = false } = {}) {
-  const rows = [];
-  const expectedBudget = getExpectedAttributeBudget(record);
-  const exactBudget = metrics.totalAtributos === expectedBudget;
-
-  if (isSovereign) {
-    if (!record.initialValidated) {
-      // Fase 1: Ficha Inicial da Casa
-      rows.push(
-        new ActionRowBuilder().addComponents(
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:attrs1:${house.id}`)
-            .setLabel('📊 Atributos (1/2)')
-            .setStyle(ButtonStyle.Primary),
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:attrs2:${house.id}`)
-            .setLabel('📊 Atributos (2/2)')
-            .setStyle(ButtonStyle.Primary),
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:mob:${house.id}`)
-            .setLabel('⚔️ Mobilizadas & Navios')
-            .setStyle(ButtonStyle.Secondary),
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:naomob:${house.id}`)
-            .setLabel('🛡️ Não Mobilizadas')
-            .setStyle(ButtonStyle.Secondary),
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:eco:${house.id}`)
-            .setLabel('💰 Tesouro Inicial')
-            .setStyle(ButtonStyle.Secondary),
-        ),
-      );
-
-      const submitLabel = exactBudget
-        ? record.initialSubmitted
-          ? '⏳ Reenviar Ficha Inicial p/ Staff'
-          : '✅ Enviar Ficha Inicial p/ Staff'
-        : `Complete ${expectedBudget} pts (${metrics.totalAtributos}/${expectedBudget})`;
-
-      rows.push(
-        new ActionRowBuilder().addComponents(
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:submit-initial:${house.id}`)
-            .setLabel(submitLabel.slice(0, 80))
-            .setStyle(ButtonStyle.Success)
-            .setDisabled(!exactBudget),
-        ),
-      );
-    } else {
-      // Fase 2: Atualização Semanal
-      const weeklyUsed = record.weeklyInvestedPoints || 0;
-      const canInvest =
-        weeklyUsed < MAX_WEEKLY_INVESTMENT_POINTS &&
-        record.tesouro >= 0 &&
-        metrics.saldoSemanal >= 0;
-
-      rows.push(
-        new ActionRowBuilder().addComponents(
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:invest:${house.id}`)
-            .setLabel(`📈 Investir (${weeklyUsed}/${MAX_WEEKLY_INVESTMENT_POINTS})`)
-            .setStyle(ButtonStyle.Success)
-            .setDisabled(!canInvest),
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:ships:${house.id}`)
-            .setLabel('🚢 Comprar Navios')
-            .setStyle(ButtonStyle.Primary),
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:mob:${house.id}`)
-            .setLabel('⚔️ Mobilizadas')
-            .setStyle(ButtonStyle.Secondary),
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:naomob:${house.id}`)
-            .setLabel('🛡️ Não Mobilizadas')
-            .setStyle(ButtonStyle.Secondary),
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:eco:${house.id}`)
-            .setLabel('💰 Economia Semanal')
-            .setStyle(ButtonStyle.Secondary),
-        ),
-      );
-
-      rows.push(
-        new ActionRowBuilder().addComponents(
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:close-week:${house.id}`)
-            .setLabel('📅 Fechar Semana')
-            .setStyle(ButtonStyle.Success),
-        ),
-      );
-    }
-  }
-
-  if (isStaff) {
-    const staffButtons = [];
-    if (!record.initialValidated) {
-      staffButtons.push(
-        new ButtonBuilder()
-          .setCustomId(`gestao-casa:btn:staff-validate:${house.id}`)
-          .setLabel('✅ Validar Ficha Inicial (Staff)')
-          .setStyle(ButtonStyle.Success)
-          .setDisabled(!exactBudget),
-      );
-    } else {
-      staffButtons.push(
-        new ButtonBuilder()
-          .setCustomId(`gestao-casa:btn:staff-reopen:${house.id}`)
-          .setLabel('🔓 Reabrir Ficha Inicial (Staff)')
-          .setStyle(ButtonStyle.Secondary),
-      );
-    }
-    staffButtons.push(
-      new ButtonBuilder()
-        .setCustomId(`gestao-casa:btn:staff-attrs:${house.id}`)
-        .setLabel('🛠️ Ajustar INF/TER/Atributos (Staff)')
-        .setStyle(ButtonStyle.Danger),
-    );
-    rows.push(new ActionRowBuilder().addComponents(...staffButtons));
-  }
-
-  return rows;
-}
+const STEP_BUTTON_MAP = Object.freeze({
+  'step-id': 'identificacao',
+  'step-attrs': 'atributos',
+  'step-army': 'exercito',
+  'step-review': 'revisao',
+});
 
 function shortInput(customId, label, value, { required = true, maxLength = 20, placeholder = '' } = {}) {
   const input = new TextInputBuilder()
@@ -200,7 +66,7 @@ function buildSectionModal(section, house, record) {
   if (section === 'attrs1') {
     return new ModalBuilder()
       .setCustomId(`gestao-casa:modal:attrs1:${house.id}`)
-      .setTitle(`Ficha Inicial 1/2 — ${titlePrefix}`.slice(0, 45))
+      .setTitle(`Atributos 1/2 — ${titlePrefix}`.slice(0, 45))
       .addComponents(
         shortInput('defesa', 'Defesa (0 a 100)', record.defesa, { maxLength: 5 }),
         shortInput('influencia', 'Influência (0 a 100)', record.influencia, { maxLength: 5 }),
@@ -212,7 +78,7 @@ function buildSectionModal(section, house, record) {
   if (section === 'attrs2') {
     return new ModalBuilder()
       .setCustomId(`gestao-casa:modal:attrs2:${house.id}`)
-      .setTitle(`Ficha Inicial 2/2 — ${titlePrefix}`.slice(0, 45))
+      .setTitle(`Atributos 2/2 — ${titlePrefix}`.slice(0, 45))
       .addComponents(
         shortInput('populacao', 'População (0 a 100)', record.populacao, { maxLength: 5 }),
         shortInput('poder', 'Poder (0 a 100 | máximo = População)', record.poder, { maxLength: 5 }),
@@ -308,7 +174,9 @@ function parseIntField(raw, label, { min = 0, max = Number.MAX_SAFE_INTEGER, all
   const num = parsePtNumber(raw, { allowNegative });
   if (num === null || num < min || num > max) {
     throw Object.assign(
-      new Error(`Valor inválido em **${label}**: \`${raw}\`${max < Number.MAX_SAFE_INTEGER ? ` (use entre ${min} e ${max})` : ''}.`),
+      new Error(
+        `Valor inválido em **${label}**: \`${raw}\`${max < Number.MAX_SAFE_INTEGER ? ` (use entre ${min} e ${max})` : ''}.`,
+      ),
       { status: 400 },
     );
   }
@@ -321,36 +189,22 @@ function getMemberRoleIdSet(member) {
   );
 }
 
-function buildPhaseHint(record, metrics, isSovereign) {
-  const expectedBudget = getExpectedAttributeBudget(record);
-  const notes = [];
-  if (metrics.totalAtributos < expectedBudget) {
-    notes.push(
-      `⚠️ Cálculo de atributos incompleto: **${metrics.totalAtributos}/${expectedBudget} pontos** (faltam **${expectedBudget - metrics.totalAtributos}**).`,
-    );
-  } else if (metrics.totalAtributos > expectedBudget) {
-    notes.push(
-      `⚠️ Cálculo de atributos excedido: **${metrics.totalAtributos}/${expectedBudget} pontos** (+${metrics.totalAtributos - expectedBudget}).`,
-    );
-  }
-  if (isSovereign) {
-    if (!record.initialValidated) {
-      notes.push('**Modo Ficha Inicial:** distribua 300 pontos, defina forças/tesouro inicial e envie para validação da Staff.');
-    } else if (record.tesouro < 0 || metrics.saldoSemanal < 0) {
-      notes.push('**Modo Atualização Semanal:** investimentos bloqueados enquanto o saldo semanal ou tesouro estiver negativo.');
-    } else {
-      notes.push(
-        `**Modo Atualização Semanal:** investimentos disponíveis (${record.weeklyInvestedPoints || 0}/${MAX_WEEKLY_INVESTMENT_POINTS} pts usados na semana).`,
-      );
-    }
-  }
-  return notes;
+function buildThreadLinkRow(guildId, channelId) {
+  if (!channelId) return [];
+  return [
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setStyle(ButtonStyle.Link)
+        .setLabel('Abrir tópico privado da gestão')
+        .setURL(`https://discord.com/channels/${guildId}/${channelId}`),
+    ),
+  ];
 }
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('gestao-casa')
-    .setDescription('Gestão de Casas: Ficha Inicial e Atualização Semanal (restrito ao Soberano/Rei da Casa).')
+    .setDescription('Abre o tópico privado de gestão da sua Casa em etapas (ou visualiza a ficha de uma Casa).')
     .addStringOption((opt) =>
       opt
         .setName('casa')
@@ -411,9 +265,16 @@ module.exports = {
       house,
       config,
     }).ok;
-    const isStaff = hasSheetApproverPermission(interaction, config);
 
-    let board = null;
+    if (publico && interaction.channel?.isTextBased?.()) {
+      const built = await buildFormattedSheetForHouse(guild.id, house, allHouses, interaction.user.id, {
+        readOnly: true,
+      });
+      await interaction.channel.send({ embeds: [built.embed] });
+      await sendEphemeral(interaction, `Ficha de gestão de **${house.name}** exibida no chat.`);
+      return;
+    }
+
     if (isSovereign) {
       const ensured = await ensureHouseManagementThread({
         client: interaction.client,
@@ -423,36 +284,51 @@ module.exports = {
         config,
         allHouses,
       });
-      board = ensured.board;
-    }
 
-    const { record, metrics, content } = await buildFormattedSheetForHouse(
-      guild.id,
-      house,
-      allHouses,
-      interaction.user.id,
-    );
-    const components = buildPanelActionRows(house, record, metrics, { isSovereign, isStaff });
-    const extraNotes = buildPhaseHint(record, metrics, isSovereign);
+      const threadId = ensured.board?.channelId || ensured.record?.boardChannelId;
+      if (threadId) {
+        const heading = ensured.board?.created
+          ? `### Tópico Privado de Gestão Criado — ${house.name}`
+          : `### Gestão da Casa — ${house.name}`;
+        const desc = ensured.board?.created
+          ? `Seu tópico privado foi aberto em <#${threadId}> já preenchido com a identificação da Casa. Siga as etapas diretamente no painel fixado lá.`
+          : `O painel interativo da sua Casa está ativo em <#${threadId}>.`;
 
-    if (publico && interaction.channel?.isTextBased?.()) {
-      await interaction.channel.send({ content: content.slice(0, 2000) });
+        await sendEphemeral(interaction, {
+          content: `${heading}\n${desc}`,
+          components: buildThreadLinkRow(guild.id, threadId),
+        });
+        return;
+      }
+
+      // Fallback when chat_gestao_casas isn't configured yet: show interactive embed ephemerally
+      const built = await buildFormattedSheetForHouse(guild.id, house, allHouses, interaction.user.id, {
+        readOnly: false,
+      });
+      const warn = ensured.board?.error
+        ? `> ⚠️ ${ensured.board.error}`
+        : '> ⚠️ Canal `chat_gestao_casas` ainda não configurado em `/configurar-fichas sistema`. Você pode usar o painel abaixo enquanto a Staff configura o canal de tópicos privados.';
       await sendEphemeral(interaction, {
-        content: `Ficha de gestão de **${house.name}** exibida no chat.${buildFooterNote({ board, guildId: guild.id, extraNotes })}`.slice(0, 2000),
-        components,
+        content: warn,
+        embeds: [built.embed],
+        components: built.components,
       });
       return;
     }
 
-    await sendEphemeral(interaction, {
-      content: `${content}${buildFooterNote({ board: board?.created || board?.missingChannel || board?.error ? board : null, guildId: guild.id, extraNotes })}`.slice(0, 2000),
-      components,
+    // Non-sovereign read-only view
+    const built = await buildFormattedSheetForHouse(guild.id, house, allHouses, interaction.user.id, {
+      readOnly: true,
     });
+    await sendEphemeral(interaction, { embeds: [built.embed] });
   },
 
   async handleButton(interaction) {
     const [, kind, section, houseId] = interaction.customId.split(':');
-    if (kind !== 'btn' || !section || !houseId) return;
+    if (kind !== 'btn' || !section || !houseId) {
+      await sendEphemeral(interaction, '### Botão desatualizado\nRode `/gestao-casa` para abrir o painel atualizado.');
+      return;
+    }
 
     const guild =
       interaction.guild ||
@@ -472,18 +348,31 @@ module.exports = {
     });
 
     const isStaff = hasSheetApproverPermission(interaction, config);
-    const isSovereign = checkSovereignAuthorization({
-      userId: interaction.user.id,
-      memberRoleIds: getMemberRoleIdSet(interaction.member),
-      house,
-      config,
-    }).ok;
-
     if (isStaffAction && !isStaff) {
       await sendEphemeral(
         interaction,
         '### Acesso negado\nApenas aprovadores configurados ou membros da Staff podem usar esta ação.',
       );
+      return;
+    }
+
+    // Wizard step navigation buttons
+    if (STEP_BUTTON_MAP[section]) {
+      const targetStep = STEP_BUTTON_MAP[section];
+      const result = await setHouseWizardStep({
+        client: interaction.client,
+        guildId: guild.id,
+        house,
+        actorId: interaction.user.id,
+        step: targetStep,
+        allHouses,
+      });
+
+      await interaction.editReply({
+        content: '',
+        embeds: [result.embed],
+        components: result.components,
+      });
       return;
     }
 
@@ -496,50 +385,47 @@ module.exports = {
         config,
         allHouses,
       });
-      const built = await buildFormattedSheetForHouse(guild.id, house, allHouses, interaction.user.id);
-      await interaction.editReply({
-        content: `${built.content}${buildFooterNote({ board: result.board, guildId: guild.id, extraNotes: ['Ficha Inicial enviada para validação da Staff no tópico privado da Casa!'] })}`.slice(0, 2000),
-        components: buildPanelActionRows(house, built.record, built.metrics, { isSovereign, isStaff }),
+      const built = await buildFormattedSheetForHouse(guild.id, house, allHouses, interaction.user.id, {
+        readOnly: false,
       });
+      await interaction.editReply({
+        content: '',
+        embeds: [built.embed],
+        components: built.components,
+      });
+      await sendEphemeral(
+        interaction,
+        `✅ **Ficha Inicial de ${house.name} finalizada!** O cargo aprovador foi marcado${result.board?.channelId ? ` em <#${result.board.channelId}>` : ''} para conferir tudo.`,
+      );
       return;
     }
 
     if (section === 'staff-validate') {
-      const result = await validateInitialHouseSheet({
+      await validateInitialHouseSheet({
         client: interaction.client,
         guildId: guild.id,
         house,
         staffActorId: interaction.user.id,
         allHouses,
       });
-      const built = await buildFormattedSheetForHouse(guild.id, house, allHouses);
-      const isPublicThreadNotice = Boolean(interaction.message && !interaction.message.flags?.has?.(64));
-      if (isPublicThreadNotice) {
-        await interaction.editReply({
-          content: `✅ **Ficha Inicial de ${house.name} validada por <@${interaction.user.id}>!** A Casa já pode usar o modo **Atualização Semanal** via \`/gestao-casa\`.`,
-          components: [],
-        });
-        return;
-      }
       await interaction.editReply({
-        content: `${built.content}${buildFooterNote({ board: result.board, guildId: guild.id, extraNotes: ['Ficha Inicial validada! Modo Atualização Semanal liberado para o Lorde.'] })}`.slice(0, 2000),
-        components: buildPanelActionRows(house, built.record, built.metrics, { isSovereign, isStaff }),
+        content: `✅ **Ficha Inicial de ${house.name} aprovada por <@${interaction.user.id}>!** O painel fixado foi atualizado para **Atualização Semanal**.`,
+        components: [],
       });
       return;
     }
 
     if (section === 'staff-reopen') {
-      const result = await reopenInitialHouseSheet({
+      await reopenInitialHouseSheet({
         client: interaction.client,
         guildId: guild.id,
         house,
         staffActorId: interaction.user.id,
         allHouses,
       });
-      const built = await buildFormattedSheetForHouse(guild.id, house, allHouses);
       await interaction.editReply({
-        content: `${built.content}${buildFooterNote({ board: result.board, guildId: guild.id, extraNotes: ['Ficha Inicial reaberta para edição pelo Lorde.'] })}`.slice(0, 2000),
-        components: buildPanelActionRows(house, built.record, built.metrics, { isSovereign, isStaff }),
+        content: `🔓 **Ajuste solicitado por <@${interaction.user.id}>.** A Ficha Inicial de **${house.name}** foi reaberta para edição no painel fixado.`,
+        components: [],
       });
       return;
     }
@@ -553,22 +439,26 @@ module.exports = {
         applyDebtPenalty: true,
         allHouses,
       });
-      const built = await buildFormattedSheetForHouse(guild.id, house, allHouses, interaction.user.id);
+      const built = await buildFormattedSheetForHouse(guild.id, house, allHouses, interaction.user.id, {
+        readOnly: false,
+      });
+      await interaction.editReply({
+        content: '',
+        embeds: [built.embed],
+        components: built.components,
+      });
+
       const notes = [
-        `Fechamento semanal aplicado: ${formatGold(result.saldoAplicado, { signed: true })} ao Tesouro. Investimentos semanais zerados (0/${MAX_WEEKLY_INVESTMENT_POINTS}).`,
+        `✅ **Semana fechada!** Saldo aplicado: **${formatGold(result.saldoAplicado, { signed: true })}** • Novo Tesouro: **${formatGold(result.record.tesouro)}** • Investimentos liberados (**0/${MAX_WEEKLY_INVESTMENT_POINTS} pts**).`,
       ];
       if (result.lostInfluence > 0) {
         notes.push(
-          `Penalidade de endividamento (${result.semanasNegativas}ª semana negativa): **−${result.lostInfluence} Influência**.`,
+          `⚠️ Penalidade de endividamento (${result.semanasNegativas}ª semana negativa): **−${result.lostInfluence} Influência**.`,
         );
       } else if (result.semanasNegativas === 1) {
-        notes.push('Atenção: 1ª semana com tesouro negativo (2 semanas negativas causam −5 INF/semana).');
+        notes.push('⚠️ 1ª semana com tesouro negativo (2 semanas negativas consecutivas causam −5 INF/semana).');
       }
-
-      await interaction.editReply({
-        content: `${built.content}${buildFooterNote({ board: result.board, guildId: guild.id, extraNotes: notes })}`.slice(0, 2000),
-        components: buildPanelActionRows(house, built.record, built.metrics, { isSovereign, isStaff }),
-      });
+      await sendEphemeral(interaction, notes.join('\n'));
       return;
     }
 
@@ -609,13 +499,6 @@ module.exports = {
     });
 
     const isStaff = hasSheetApproverPermission(interaction, config);
-    const isSovereign = checkSovereignAuthorization({
-      userId: interaction.user.id,
-      memberRoleIds: getMemberRoleIdSet(interaction.member),
-      house,
-      config,
-    }).ok;
-
     if (isStaffAction && !isStaff) {
       await sendEphemeral(interaction, '### Acesso negado\nApenas a Staff pode enviar este ajuste.');
       return;
@@ -641,8 +524,8 @@ module.exports = {
       });
       notes.push(
         result.missingPoints > 0
-          ? `⚠️ Cálculo incompleto: **${result.metrics.totalAtributos}/${result.expectedBudget} pontos** — faltam **${result.missingPoints} ponto${result.missingPoints === 1 ? '' : 's'}** (preencha também **Atributos 2/2**).`
-          : `✅ Distribuição validada: **${result.metrics.totalAtributos}/${result.expectedBudget} pontos**. Clique em **✅ Enviar Ficha Inicial p/ Staff** quando terminar.`,
+          ? `✅ Atributos 1/2 salvos (**${result.metrics.totalAtributos}/${result.expectedBudget} pts** — faltam **${result.missingPoints}**; preencha também **Atributos 2/2**).`
+          : `✅ **${result.metrics.totalAtributos}/${result.expectedBudget} pontos validados!** Você já pode avançar para **⚔️ Exército e Mobilização**.`,
       );
     } else if (section === 'attrs2') {
       const patch = {
@@ -660,8 +543,8 @@ module.exports = {
       });
       notes.push(
         result.missingPoints > 0
-          ? `⚠️ Cálculo incompleto: **${result.metrics.totalAtributos}/${result.expectedBudget} pontos** — faltam **${result.missingPoints} ponto${result.missingPoints === 1 ? '' : 's'}** (verifique **Atributos 1/2** e **2/2**).`
-          : `✅ Distribuição validada: **${result.metrics.totalAtributos}/${result.expectedBudget} pontos**. Clique em **✅ Enviar Ficha Inicial p/ Staff** quando terminar.`,
+          ? `✅ Atributos 2/2 salvos (**${result.metrics.totalAtributos}/${result.expectedBudget} pts** — faltam **${result.missingPoints}**).`
+          : `✅ **${result.metrics.totalAtributos}/${result.expectedBudget} pontos validados!** Você já pode avançar para **⚔️ Exército e Mobilização**.`,
       );
     } else if (section === 'mob') {
       const patch = {
@@ -681,11 +564,14 @@ module.exports = {
         patch,
         allHouses,
       });
+      notes.push(
+        `✅ Tropas mobilizadas atualizadas (**${formatInt(result.metrics.totalTropas)}/${formatInt(result.metrics.capacidadeMilitar)}** soldados alocados).`,
+      );
       const totalSailors = result.record.marinheirosMob + result.record.marinheirosNaoMob;
       const minCrew = result.record.navios * 50;
       if (result.record.navios > 0 && totalSailors < minCrew) {
         notes.push(
-          `Aviso de tripulação: ${formatInt(result.record.navios)} navio(s) exigem ao menos ${formatInt(minCrew)} marinheiros não mobilizados (ou ${formatInt(result.record.navios * 100)} mobilizados).`,
+          `⚠️ Aviso de tripulação: ${formatInt(result.record.navios)} navio(s) exigem ao menos ${formatInt(minCrew)} marinheiros não mobilizados (ou ${formatInt(result.record.navios * 100)} mobilizados).`,
         );
       }
     } else if (section === 'naomob') {
@@ -703,6 +589,9 @@ module.exports = {
         patch,
         allHouses,
       });
+      notes.push(
+        `✅ Tropas não mobilizadas atualizadas (**${formatInt(result.metrics.totalTropas)}/${formatInt(result.metrics.capacidadeMilitar)}** soldados alocados).`,
+      );
     } else if (section === 'eco') {
       const tesouro = parseIntField(interaction.fields.getTextInputValue('tesouro'), 'Tesouro', {
         min: -1_000_000_000,
@@ -722,6 +611,7 @@ module.exports = {
         bloqueioNaval,
         allHouses,
       });
+      notes.push(`✅ Economia atualizada! Tesouro: **${formatGold(result.record.tesouro)}**.`);
     } else if (section === 'invest') {
       const rawAttr = interaction.fields.getTextInputValue('atributo').trim();
       const normAttr = rawAttr
@@ -748,7 +638,7 @@ module.exports = {
         allHouses,
       });
       notes.push(
-        `Investido +${points} em **${ATTRIBUTE_LABELS[attributeKey]}** (${result.investment.start} → ${result.investment.end}) • Custo: **${formatGold(result.investment.totalCost)}** (${result.record.weeklyInvestedPoints}/${MAX_WEEKLY_INVESTMENT_POINTS} pts usados na semana).`,
+        `✅ Investido +${points} em **${ATTRIBUTE_LABELS[attributeKey]}** (${result.investment.start} → ${result.investment.end}) • Custo: **${formatGold(result.investment.totalCost)}** (${result.record.weeklyInvestedPoints}/${MAX_WEEKLY_INVESTMENT_POINTS} pts usados na semana).`,
       );
     } else if (section === 'ships') {
       const quantity = parseIntField(interaction.fields.getTextInputValue('quantidade'), 'Quantidade de navios', {
@@ -764,7 +654,7 @@ module.exports = {
         allHouses,
       });
       notes.push(
-        `Adquirido(s) **${formatInt(result.quantity)} navio(s)** por **${formatGold(result.totalCost)}** (${formatGold(SHIP_ACQUISITION_COST)} cada). Frota atual: **${formatInt(result.record.navios)}**.`,
+        `✅ Adquirido(s) **${formatInt(result.quantity)} navio(s)** por **${formatGold(result.totalCost)}** (${formatGold(SHIP_ACQUISITION_COST)} cada). Frota atual: **${formatInt(result.record.navios)}**.`,
       );
     } else if (section === 'staff-attrs') {
       const patch = {
@@ -782,19 +672,28 @@ module.exports = {
         patch,
         allHouses,
       });
-      notes.push(`Ajuste narrativo da Staff salvo (variação líquida: ${result.delta >= 0 ? `+${result.delta}` : result.delta} pts).`);
+      notes.push(`✅ Ajuste da Staff salvo (variação líquida: ${result.delta >= 0 ? `+${result.delta}` : result.delta} pts).`);
     } else {
       await sendEphemeral(interaction, '### Erro\nFormulário desconhecido.');
       return;
     }
 
-    const built = await buildFormattedSheetForHouse(guild.id, house, allHouses, interaction.user.id);
+    if (result.board?.channelId) {
+      notes.push(`Painel atualizado em <#${result.board.channelId}>.`);
+      await sendEphemeral(interaction, notes.join('\n'));
+      return;
+    }
+
+    // Fallback if thread isn't configured: show updated embed ephemerally
+    const built = await buildFormattedSheetForHouse(guild.id, house, allHouses, interaction.user.id, {
+      readOnly: false,
+    });
     await sendEphemeral(interaction, {
-      content: `${built.content}${buildFooterNote({ board: result.board, guildId: guild.id, extraNotes: notes })}`.slice(0, 2000),
-      components: buildPanelActionRows(house, built.record, built.metrics, { isSovereign, isStaff }),
+      content: notes.join('\n'),
+      embeds: [built.embed],
+      components: built.components,
     });
   },
 
   buildSectionModal,
-  buildPanelActionRows,
 };
