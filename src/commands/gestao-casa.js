@@ -583,7 +583,13 @@ module.exports = {
 
   async handleModalSubmit(interaction) {
     const [, kind, section, houseId] = interaction.customId.split(':');
-    if (kind !== 'modal' || !section || !houseId) return;
+    if (kind !== 'modal' || !section || !houseId) {
+      await sendEphemeral(
+        interaction,
+        '### Formulário desatualizado\nRode `/gestao-casa` novamente para abrir o painel atualizado.',
+      );
+      return;
+    }
 
     const guild =
       interaction.guild ||

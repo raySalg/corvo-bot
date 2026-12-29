@@ -62,9 +62,9 @@ async function routeInteraction(interaction, commands, { skipAcknowledge = false
       }
     } catch (error) {
       console.error(`Erro ao processar botão de /${commandName}:`, error);
-      await sendEphemeral(
+      await safeSendEphemeral(
         interaction,
-        '### Erro\nNão foi possível processar este botão. Tente novamente.',
+        `### Erro\n${error.message || 'Não foi possível processar este botão. Tente novamente.'}`,
       );
     }
     return;
@@ -94,7 +94,10 @@ async function routeInteraction(interaction, commands, { skipAcknowledge = false
       await command.handleSelectMenu(interaction);
     } catch (error) {
       console.error(`Erro ao processar menu de /${prefix}:`, error);
-      await sendEphemeral(interaction, '### Erro\nNão foi possível processar sua seleção.');
+      await safeSendEphemeral(
+        interaction,
+        `### Erro\n${error.message || 'Não foi possível processar sua seleção.'}`,
+      );
     }
     return;
   }
@@ -137,9 +140,9 @@ async function routeInteraction(interaction, commands, { skipAcknowledge = false
       }
     } catch (error) {
       console.error(`Erro ao processar modal de /${modalCommandName}:`, error);
-      await sendEphemeral(
+      await safeSendEphemeral(
         interaction,
-        '### Erro\nNão foi possível processar o formulário. Tente novamente.',
+        `### Erro\n${error.message || 'Não foi possível processar o formulário. Tente novamente.'}`,
       );
     }
     return;
