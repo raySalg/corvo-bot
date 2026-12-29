@@ -18,6 +18,9 @@ const { withKeyLock } = require('./rpMutex');
 const {
   HOUSE_INITIAL_POINTS_BUDGET,
   INITIAL_TREASURY_WEEKS,
+  MIN_TREASURY_LIMIT,
+  LOW_TREASURY_WARNING_THRESHOLD,
+  LOW_TREASURY_WARNING_TEXT,
   MAX_WEEKLY_INVESTMENT_POINTS,
   TRIBUTE_RATE,
   SHIP_ACQUISITION_COST,
@@ -458,6 +461,28 @@ function getExpectedAttributeBudget(record) {
   return Math.max(0, HOUSE_INITIAL_POINTS_BUDGET + invested + staffBonus - debtPenalty);
 }
 
+function assertTreasuryAboveFloor({ record, metrics, house, isInitialPhase = !record.initialValidated }) {
+  const directBalance = metrics.arrecadacaoBase - metrics.manutencaoMilitar;
+  const projectedTreasury = isInitialPhase
+    ? metrics.saldoSemanal * INITIAL_TREASURY_WEEKS
+    : record.tesouro + metrics.saldoSemanal;
+
+  if (directBalance < MIN_TREASURY_LIMIT || metrics.saldoSemanal < MIN_TREASURY_LIMIT || projectedTreasury < MIN_TREASURY_LIMIT) {
+    const worst = Math.min(directBalance, metrics.saldoSemanal, projectedTreasury);
+    throw Object.assign(
+      new Error(
+        `Operação vetada para **${house.name}**: o balanço/tesouro projetado (**${formatGold(worst)}**) ficaria abaixo do limite mínimo permitido de **${formatGold(MIN_TREASURY_LIMIT)}**. Reduza tropas/navios ou aumente Riqueza.`,
+      ),
+      { status: 400 },
+    );
+  }
+
+  return {
+    projectedTreasury,
+    lowTreasuryWarning: projectedTreasury <= LOW_TREASURY_WARNING_THRESHOLD,
+  };
+}
+
 function formatAttributeBreakdownLine(rec) {
   return `DEF ${rec.defesa} + INF ${rec.influencia} + LEI ${rec.lei} + POD ${rec.poder} + POP ${rec.populacao} + RIQ ${rec.riqueza} + TER ${rec.terras}`;
 }
@@ -794,10 +819,13 @@ async function updateHouseAttributes({ client, guildId, house, actorId, patch, a
       );
     }
 
+    assertTreasuryAboveFloor({ record: candidate, metrics: candidateMetrics, house, isInitialPhase: true });
+
     const saved = await saveHouseManagementRecord(guildId, house.id, candidate);
     const ctx = await getSheetContext(guildId, house, saved, allHouses, actorId);
     const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { actorId });
     const missingPoints = Math.max(0, expectedBudget - ctx.metrics.totalAtributos);
+    const projectedInitialTreasury = ctx.metrics.saldoSemanal * INITIAL_TREASURY_WEEKS;
 
     if (patch.riqueza !== undefined && patch.riqueza !== current.riqueza) {
       void refreshOverlordBoardQuietly(client, guildId, house, ctx.houses);
@@ -815,6 +843,8 @@ async function updateHouseAttributes({ client, guildId, house, actorId, patch, a
       metrics: ctx.metrics,
       expectedBudget,
       missingPoints,
+      projectedTreasury: projectedInitialTreasury,
+      lowTreasuryWarning: projectedInitialTreasury <= LOW_TREASURY_WARNING_THRESHOLD,
       board,
       content: ctx.content,
     };
@@ -844,6 +874,9 @@ async function submitInitialHouseSheet({ client, guildId, house, actorId, config
         { status: 400 },
       );
     }
+
+    const preSubmitCtx = await getSheetContext(guildId, house, current, allHouses, actorId);
+    assertTreasuryAboveFloor({ record: current, metrics: preSubmitCtx.metrics, house, isInitialPhase: true });
 
     const saved = await saveHouseManagementRecord(guildId, house.id, {
       ...current,
@@ -1208,6 +1241,15 @@ async function updateHouseTroops({
       );
     }
 
+    if (!isStaffOverride) {
+      assertTreasuryAboveFloor({
+        record: candidate,
+        metrics: candidateMetrics,
+        house,
+        isInitialPhase: !current.initialValidated,
+      });
+    }
+
     const saved = await saveHouseManagementRecord(guildId, house.id, candidate);
     const boardActorId = isStaffOverride ? '' : actorId;
     const ctx = await getSheetContext(guildId, house, saved, allHouses, boardActorId);
@@ -1215,6 +1257,10 @@ async function updateHouseTroops({
       actorId: boardActorId,
       allowCreate: !isStaffOverride,
     });
+
+    const projectedTreasury = current.initialValidated
+      ? saved.tesouro + ctx.metrics.saldoSemanal
+      : ctx.metrics.saldoSemanal * INITIAL_TREASURY_WEEKS;
 
     await writeAuditLog(client, guildId, {
       actorId,
@@ -1226,6 +1272,8 @@ async function updateHouseTroops({
     return {
       record: saved,
       metrics: ctx.metrics,
+      projectedTreasury,
+      lowTreasuryWarning: projectedTreasury <= LOW_TREASURY_WARNING_THRESHOLD,
       board,
       content: ctx.content,
     };
@@ -1248,6 +1296,15 @@ async function updateHouseEconomy({
     let nextTesouro = current.tesouro;
     if (tesouro !== undefined) nextTesouro = Math.round(Number(tesouro));
     if (somarTesouro !== undefined) nextTesouro += Math.round(Number(somarTesouro));
+
+    if (!isStaffOverride && nextTesouro < MIN_TREASURY_LIMIT) {
+      throw Object.assign(
+        new Error(
+          `Tesouro vetado: o valor (**${formatGold(nextTesouro)}**) está abaixo do limite mínimo permitido de **${formatGold(MIN_TREASURY_LIMIT)}**.`,
+        ),
+        { status: 400 },
+      );
+    }
 
     const saved = await saveHouseManagementRecord(guildId, house.id, {
       ...current,
@@ -1331,7 +1388,16 @@ async function closeHouseWeek({
       closedBy: String(actorId),
     };
 
-    const nextTesouro = current.tesouro + preCtx.metrics.saldoSemanal;
+    const rawNextTesouro = current.tesouro + preCtx.metrics.saldoSemanal;
+    if (actorId !== 'system' && rawNextTesouro < MIN_TREASURY_LIMIT) {
+      throw Object.assign(
+        new Error(
+          `Fechamento vetado: o tesouro atingiria **${formatGold(rawNextTesouro)}**, abaixo do limite mínimo permitido de **${formatGold(MIN_TREASURY_LIMIT)}**. Reduza tropas/despesas ou regularize as finanças da Casa.`,
+        ),
+        { status: 400 },
+      );
+    }
+    const nextTesouro = Math.max(MIN_TREASURY_LIMIT, rawNextTesouro);
     const nextNegativeWeeks = nextTesouro < 0 ? current.semanasNegativas + 1 : 0;
     const lostInfluence =
       applyDebtPenalty && nextNegativeWeeks >= 2 ? Math.min(current.influencia, DEBT_INFLUENCE_PENALTY) : 0;

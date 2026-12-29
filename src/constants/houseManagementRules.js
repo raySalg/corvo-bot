@@ -2,6 +2,9 @@ const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('
 
 const HOUSE_INITIAL_POINTS_BUDGET = 300;
 const INITIAL_TREASURY_WEEKS = 4;
+const MIN_TREASURY_LIMIT = -2_000_000;
+const LOW_TREASURY_WARNING_THRESHOLD = 100_000;
+const LOW_TREASURY_WARNING_TEXT = 'Haverão consequências negativas à sua casa.';
 const WIZARD_STEPS = Object.freeze(['identificacao', 'atributos', 'exercito', 'revisao', 'semanal']);
 const MAX_WEEKLY_INVESTMENT_POINTS = 2;
 const BASE_REVENUE_PER_WEALTH = 2000;
@@ -714,10 +717,13 @@ function buildHouseWizardEmbedAndComponents(
   const tributeNote = m.isTributeExempt ? ' *(isenta — Coroa)*' : ' *(20% da base)*';
   const blockadeNote = record.bloqueioNaval ? ' *(bloqueio naval −20%)*' : '';
   const initialTreasuryPreview = m.saldoSemanal * INITIAL_TREASURY_WEEKS;
+  const lowTreasuryAlert = record.initialValidated
+    ? record.tesouro <= LOW_TREASURY_WARNING_THRESHOLD || record.tesouro + m.saldoSemanal <= LOW_TREASURY_WARNING_THRESHOLD
+    : initialTreasuryPreview <= LOW_TREASURY_WARNING_THRESHOLD;
   const tesouroLine = record.initialValidated
     ? `**Tesouro:** ${formatGold(record.tesouro)}`
     : `**Tesouro inicial (1º mês — automático na aprovação):** ${formatGold(initialTreasuryPreview)} *(Saldo semanal × ${INITIAL_TREASURY_WEEKS})*`;
-  const economyFieldValue = [
+  const economyLines = [
     tesouroLine,
     `**Arrecadação base:** ${formatGold(m.arrecadacaoBase)}${blockadeNote}`,
     `**Modificador de Lei:** ${formatLawModifier(m.modificadorLeiRate, m.modificadorLeiValor)}`,
@@ -727,7 +733,11 @@ function buildHouseWizardEmbedAndComponents(
     `**Manutenção defensiva:** ${formatGold(m.manutencaoDefensiva)}`,
     `**Manutenção naval:** ${formatGold(m.manutencaoNaval)}`,
     `**Saldo semanal:** ${formatGold(m.saldoSemanal, { signed: true })}`,
-  ].join('\n');
+  ];
+  if (lowTreasuryAlert) {
+    economyLines.push(`⚠️ **AVISO:** Tesouro próximo de zero ou negativo (≤ ${formatGold(LOW_TREASURY_WARNING_THRESHOLD)}). **${LOW_TREASURY_WARNING_TEXT}**`);
+  }
+  const economyFieldValue = economyLines.join('\n');
 
   const exactAttrs = m.totalAtributos === expectedBudget && record.poder <= record.populacao;
   const rows = [];
@@ -799,8 +809,21 @@ function buildHouseWizardEmbedAndComponents(
       );
     }
   } else if (step === 'exercito') {
+    const previewLines = [
+      `**Tesouro inicial (calculado na aprovação):** ${formatGold(initialTreasuryPreview)} *(Saldo semanal × ${INITIAL_TREASURY_WEEKS})*`,
+      `**Saldo semanal estimado:** ${formatGold(m.saldoSemanal, { signed: true })}`,
+      `**Manutenção militar:** ${formatGold(m.manutencaoMilitar)}/sem`,
+      `**Manutenção defensiva:** ${formatGold(m.manutencaoDefensiva)}/sem`,
+      `**Manutenção naval:** ${formatGold(m.manutencaoNaval)}/sem`,
+    ];
+    if (lowTreasuryAlert) {
+      previewLines.push(
+        `⚠️ **AVISO:** Tesouro inicial próximo de zero ou negativo (≤ ${formatGold(LOW_TREASURY_WARNING_THRESHOLD)}). **${LOW_TREASURY_WARNING_TEXT}**`,
+      );
+    }
+
     embed = new EmbedBuilder()
-      .setColor(0x5865f2)
+      .setColor(initialTreasuryPreview < 0 ? 0xe74c3c : lowTreasuryAlert ? 0xf39c12 : 0x5865f2)
       .setTitle(`Etapa 3/4 — ⚔️ Exército e Mobilização · ${house.name}`)
       .setDescription(
         `Distribua suas tropas entre **mobilizadas** (100% manutenção, prontidão imediata) e **não mobilizadas** (50% manutenção, 5 dias OFF para mobilizar), respeitando **Poder (${record.poder}) × 1.000 = ${formatInt(m.capacidadeMilitar)} soldados**.`,
@@ -809,13 +832,7 @@ function buildHouseWizardEmbedAndComponents(
         { name: '⚔️ FORÇA MILITAR', value: armyFieldValue },
         {
           name: '💰 Prévia de Manutenção & Tesouro (1º Mês)',
-          value: [
-            `**Tesouro inicial (calculado na aprovação):** ${formatGold(initialTreasuryPreview)} *(Saldo semanal × ${INITIAL_TREASURY_WEEKS})*`,
-            `**Saldo semanal estimado:** ${formatGold(m.saldoSemanal, { signed: true })}`,
-            `**Manutenção militar:** ${formatGold(m.manutencaoMilitar)}/sem`,
-            `**Manutenção defensiva:** ${formatGold(m.manutencaoDefensiva)}/sem`,
-            `**Manutenção naval:** ${formatGold(m.manutencaoNaval)}/sem`,
-          ].join('\n'),
+          value: previewLines.join('\n'),
         },
       )
       .setFooter({ text: 'Etapa 3 de 4 • Ficha Inicial da Casa' })
@@ -851,11 +868,14 @@ function buildHouseWizardEmbedAndComponents(
       : exactAttrs
         ? '✅ **Tudo pronto!** Confira a ficha completa abaixo. Você pode editar qualquer seção ou clicar em **Finalizar** para marcar um aprovador.'
         : `⚠️ Faltam **${expectedBudget - m.totalAtributos} pontos** em Atributos para poder finalizar.`;
+    const reviewDescription = lowTreasuryAlert
+      ? `${reviewStatus}\n\n⚠️ **ATENÇÃO:** Seu tesouro inicial projetado está em **${formatGold(initialTreasuryPreview)}** (≤ ${formatGold(LOW_TREASURY_WARNING_THRESHOLD)}). **${LOW_TREASURY_WARNING_TEXT}**`
+      : reviewStatus;
 
     embed = new EmbedBuilder()
-      .setColor(record.initialSubmitted ? 0xf0b232 : 0x2e8b57)
+      .setColor(initialTreasuryPreview < 0 ? 0xe74c3c : record.initialSubmitted ? 0xf0b232 : lowTreasuryAlert ? 0xf39c12 : 0x2e8b57)
       .setTitle(`Etapa 4/4 — 📋 Ficha Completa · ${house.name}`)
-      .setDescription(reviewStatus)
+      .setDescription(reviewDescription)
       .addFields(
         { name: '👑 IDENTIFICAÇÃO', value: identFieldValue },
         { name: '📊 ATRIBUTOS', value: attrsFieldValue },
@@ -997,6 +1017,9 @@ function buildHouseWizardEmbedAndComponents(
 module.exports = {
   HOUSE_INITIAL_POINTS_BUDGET,
   INITIAL_TREASURY_WEEKS,
+  MIN_TREASURY_LIMIT,
+  LOW_TREASURY_WARNING_THRESHOLD,
+  LOW_TREASURY_WARNING_TEXT,
   WIZARD_STEPS,
   MAX_WEEKLY_INVESTMENT_POINTS,
   BASE_REVENUE_PER_WEALTH,

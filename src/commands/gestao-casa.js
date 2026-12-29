@@ -31,6 +31,9 @@ const {
 } = require('../services/rpHouseManagement');
 const {
   MAX_WEEKLY_INVESTMENT_POINTS,
+  MIN_TREASURY_LIMIT,
+  LOW_TREASURY_WARNING_THRESHOLD,
+  LOW_TREASURY_WARNING_TEXT,
   SHIP_ACQUISITION_COST,
   ATTRIBUTE_LABELS,
   ATTR_KEY_ALIASES,
@@ -487,6 +490,13 @@ module.exports = {
       const curWeek = Math.max(1, Number(built.record.weekNumber) || 1);
       const nextWeek = curWeek + 1;
       const nextTesouro = built.record.tesouro + built.metrics.saldoSemanal;
+      if (nextTesouro < MIN_TREASURY_LIMIT) {
+        await sendEphemeral(
+          interaction,
+          `### ❌ Fechamento Vetado\nO tesouro atingiria **${formatGold(nextTesouro)}**, abaixo do limite mínimo permitido de **${formatGold(MIN_TREASURY_LIMIT)}**. Reduza tropas/despesas antes de fechar a semana.`,
+        );
+        return;
+      }
       const nextNeg = nextTesouro < 0 ? (built.record.semanasNegativas || 0) + 1 : 0;
 
       const row = new ActionRowBuilder().addComponents(
@@ -509,6 +519,9 @@ module.exports = {
         `• **Tesouro após fechamento:** ${formatGold(nextTesouro)}`,
         `• **Investimentos semanais:** serão liberados (**0/${MAX_WEEKLY_INVESTMENT_POINTS} pts**)`,
       ];
+      if (nextTesouro <= LOW_TREASURY_WARNING_THRESHOLD) {
+        lines.push(`• ⚠️ **AVISO:** Tesouro próximo de zero ou negativo (≤ ${formatGold(LOW_TREASURY_WARNING_THRESHOLD)}). **${LOW_TREASURY_WARNING_TEXT}**`);
+      }
       if (nextNeg >= 2) {
         lines.push(`• ⚠️ **Atenção:** ${nextNeg}ª semana negativa consecutiva — aplicará **−5 Influência**.`);
       } else if (nextNeg === 1) {
@@ -662,6 +675,11 @@ module.exports = {
           ? `✅ Atributos 1/2 salvos (**${result.metrics.totalAtributos}/${result.expectedBudget} pts** — faltam **${result.missingPoints}**; preencha também **Atributos 2/2**).`
           : `✅ **${result.metrics.totalAtributos}/${result.expectedBudget} pontos validados!** Você já pode avançar para **⚔️ Exército e Mobilização**.`,
       );
+      if (result.lowTreasuryWarning) {
+        notes.push(
+          `⚠️ **AVISO:** Tesouro inicial projetado em **${formatGold(result.projectedTreasury)}** (≤ ${formatGold(LOW_TREASURY_WARNING_THRESHOLD)}). **${LOW_TREASURY_WARNING_TEXT}**`,
+        );
+      }
     } else if (section === 'attrs2') {
       const patch = {
         populacao: parseIntField(interaction.fields.getTextInputValue('populacao'), 'População', { min: 0, max: 100 }),
@@ -681,6 +699,11 @@ module.exports = {
           ? `✅ Atributos 2/2 salvos (**${result.metrics.totalAtributos}/${result.expectedBudget} pts** — faltam **${result.missingPoints}**).`
           : `✅ **${result.metrics.totalAtributos}/${result.expectedBudget} pontos validados!** Você já pode avançar para **⚔️ Exército e Mobilização**.`,
       );
+      if (result.lowTreasuryWarning) {
+        notes.push(
+          `⚠️ **AVISO:** Tesouro inicial projetado em **${formatGold(result.projectedTreasury)}** (≤ ${formatGold(LOW_TREASURY_WARNING_THRESHOLD)}). **${LOW_TREASURY_WARNING_TEXT}**`,
+        );
+      }
     } else if (section === 'mob') {
       const patch = {
         infantariaMob: parseIntField(interaction.fields.getTextInputValue('infantariaMob'), 'Infantaria mobilizada', { min: 0, max: 100000 }),
@@ -709,6 +732,11 @@ module.exports = {
           `⚠️ Aviso de tripulação: ${formatInt(result.record.navios)} navio(s) exigem ao menos ${formatInt(minCrew)} marinheiros não mobilizados (ou ${formatInt(result.record.navios * 100)} mobilizados).`,
         );
       }
+      if (result.lowTreasuryWarning) {
+        notes.push(
+          `⚠️ **AVISO:** Tesouro projetado em **${formatGold(result.projectedTreasury)}** (≤ ${formatGold(LOW_TREASURY_WARNING_THRESHOLD)}). **${LOW_TREASURY_WARNING_TEXT}**`,
+        );
+      }
     } else if (section === 'naomob') {
       const patch = {
         infantariaNaoMob: parseIntField(interaction.fields.getTextInputValue('infantariaNaoMob'), 'Infantaria não mobilizada', { min: 0, max: 100000 }),
@@ -727,6 +755,11 @@ module.exports = {
       notes.push(
         `✅ Tropas não mobilizadas atualizadas (**${formatInt(result.metrics.totalTropas)}/${formatInt(result.metrics.capacidadeMilitar)}** soldados alocados).`,
       );
+      if (result.lowTreasuryWarning) {
+        notes.push(
+          `⚠️ **AVISO:** Tesouro projetado em **${formatGold(result.projectedTreasury)}** (≤ ${formatGold(LOW_TREASURY_WARNING_THRESHOLD)}). **${LOW_TREASURY_WARNING_TEXT}**`,
+        );
+      }
     } else if (section === 'staff-eco') {
       const tesouro = parseIntField(interaction.fields.getTextInputValue('tesouro'), 'Tesouro', {
         min: -1_000_000_000,
