@@ -45,6 +45,12 @@ module.exports = {
             .setDescription('Canal de texto onde o bot abre os tópicos privados das fichas')
             .addChannelTypes(ChannelType.GuildText),
         )
+        .addChannelOption((opt) =>
+          opt
+            .setName('chat_gestao_casas')
+            .setDescription('Canal (texto ou fórum) onde o bot cria automaticamente o tópico de gestão de cada Casa')
+            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildForum),
+        )
         .addRoleOption((opt) =>
           opt
             .setName('cargo_aprovador')
@@ -66,6 +72,11 @@ module.exports = {
             .setDescription('Prazo de expiração da reserva em horas (1 a 720)')
             .setMinValue(1)
             .setMaxValue(720),
+        )
+        .addBooleanOption((opt) =>
+          opt
+            .setName('remover_vaga_ao_sair')
+            .setDescription('Remover automaticamente a vaga (casa e bênção) quando um membro sair do servidor? (padrão: Sim)'),
         ),
     )
     .addSubcommand((sub) =>
@@ -210,20 +221,24 @@ module.exports = {
 
       const chPeticao = interaction.options.getChannel('chat_peticao');
       const chRegistro = interaction.options.getChannel('chat_registro');
+      const chGestaoCasas = interaction.options.getChannel('chat_gestao_casas');
       const roleApprover = interaction.options.getRole('cargo_aprovador');
       const roleAwaiting = interaction.options.getRole('cargo_aguardando');
       const roleActive = interaction.options.getRole('cargo_ativo');
       const ttlHours = interaction.options.getInteger('ttl_horas');
+      const removeSlotOnLeave = interaction.options.getBoolean('remover_vaga_ao_sair');
 
       if (chPeticao) {
         patch.vacanciesChannelId = chPeticao.id;
         if (chPeticao.id !== current.vacanciesChannelId) patch.vacanciesMessageIds = [];
       }
       if (chRegistro) patch.registrationChannelId = chRegistro.id;
+      if (chGestaoCasas) patch.houseManagementChannelId = chGestaoCasas.id;
       if (roleApprover) patch.approverRoleId = roleApprover.id;
       if (roleAwaiting) patch.awaitingSheetRoleId = roleAwaiting.id;
       if (roleActive) patch.activeCharacterRoleId = roleActive.id;
       if (ttlHours !== null) patch.reservationTtlHours = ttlHours;
+      if (removeSlotOnLeave !== null) patch.removeSlotOnLeave = removeSlotOnLeave;
 
       const saved = await saveGuildRpConfig(guild.id, patch);
       const warnings = inspectBotPermissions(guild);
@@ -239,10 +254,12 @@ module.exports = {
         '### Sistema de Fichas Atualizado',
         `• **chat-peticao (vagas e botões):** ${saved.vacanciesChannelId ? `<#${saved.vacanciesChannelId}>` : 'Não definido'}`,
         `• **chat_registro (tópicos e aprovação):** ${saved.registrationChannelId ? `<#${saved.registrationChannelId}>` : 'Não definido'}`,
+        `• **chat_gestao_casas (tópicos de gestão):** ${saved.houseManagementChannelId ? `<#${saved.houseManagementChannelId}>` : 'Não definido'}`,
         `• **Cargo Aprovador:** ${saved.approverRoleId ? `<@&${saved.approverRoleId}>` : 'Não definido'}`,
         `• **Cargo Aguardando (opcional):** ${saved.awaitingSheetRoleId ? `<@&${saved.awaitingSheetRoleId}>` : 'Não definido'}`,
         `• **Cargo Ativo (opcional):** ${saved.activeCharacterRoleId ? `<@&${saved.activeCharacterRoleId}>` : 'Não definido'}`,
         `• **Prazo (TTL):** ${saved.reservationTtlHours}h`,
+        `• **Remover vaga ao sair do servidor:** ${saved.removeSlotOnLeave ? 'Sim (ativo)' : 'Não (desativado)'}`,
         '',
         'Use `/configurar-fichas cargo-casa` para vincular o cargo de cada Casa jogável.',
       ];
@@ -353,11 +370,13 @@ module.exports = {
         '### Configuração Atual — Sistema de Fichas',
         `• **chat-peticao:** ${config.vacanciesChannelId ? `<#${config.vacanciesChannelId}>` : 'Não definido'}`,
         `• **chat_registro:** ${config.registrationChannelId ? `<#${config.registrationChannelId}>` : 'Não definido'}`,
+        `• **chat_gestao_casas:** ${config.houseManagementChannelId ? `<#${config.houseManagementChannelId}>` : 'Não definido'}`,
         `• **Vagas de Bênçãos:** ${config.blessingsBoardChannelId ? `<#${config.blessingsBoardChannelId}> (${blessingsBoard.updated ? 'atualizado' : blessingsBoard.reason || 'erro'})` : 'Não configurado (use `/vagas-bencaos`)'}`,
         `• **Cargo Aprovador:** ${config.approverRoleId ? `<@&${config.approverRoleId}>` : 'Não definido'}`,
         `• **Cargo Aguardando:** ${config.awaitingSheetRoleId ? `<@&${config.awaitingSheetRoleId}>` : 'Não definido'}`,
         `• **Cargo Ativo:** ${config.activeCharacterRoleId ? `<@&${config.activeCharacterRoleId}>` : 'Não definido'}`,
         `• **TTL de Reserva:** ${config.reservationTtlHours}h`,
+        `• **Remover vaga ao sair do servidor:** ${config.removeSlotOnLeave ? 'Sim (ativo)' : 'Não (desativado)'}`,
         `• **Quadro atualizado:** ${board.updated ? `Sim (${board.pages} página(s))` : board.reason || 'Não configurado'}`,
         '',
         '**Casas Jogáveis e Cargos:**',

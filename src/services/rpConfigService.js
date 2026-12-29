@@ -56,6 +56,8 @@ function defaultConfig(guildId) {
     blessingSlots: { ...DEFAULT_BLESSING_SLOTS },
     blessingsBoardChannelId: '',
     blessingsBoardMessageIds: [],
+    houseManagementChannelId: '',
+    removeSlotOnLeave: true,
   };
 }
 
@@ -96,6 +98,8 @@ function normalizeConfig(doc, guildId) {
       : { ...DEFAULT_BLESSING_SLOTS },
     blessingsBoardChannelId: doc.blessingsBoardChannelId || '',
     blessingsBoardMessageIds: Array.isArray(doc.blessingsBoardMessageIds) ? doc.blessingsBoardMessageIds : [],
+    houseManagementChannelId: doc.houseManagementChannelId || '',
+    removeSlotOnLeave: doc.removeSlotOnLeave === undefined ? true : Boolean(doc.removeSlotOnLeave),
   };
 }
 

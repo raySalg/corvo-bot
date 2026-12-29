@@ -1687,7 +1687,32 @@ async function repairGuildRpSystem(client, guild) {
   const guildId = String(guild.id);
   const warnings = inspectBotPermissions(guild);
   const config = await getGuildRpConfig(guildId);
-  const activeSheets = await listGuildSheets(guildId, ACTIVE_STATUSES);
+  let activeSheets = await listGuildSheets(guildId, ACTIVE_STATUSES);
+
+  let removedDeparted = 0;
+  if (config.removeSlotOnLeave) {
+    const remaining = [];
+    for (const sheet of activeSheets) {
+      let departed = false;
+      try {
+        await guild.members.fetch(sheet.userId);
+      } catch (err) {
+        if (Number(err?.code) === 10007) {
+          departed = true;
+        }
+      }
+      if (departed) {
+        await handleGuildMemberLeave(client, { guild, id: sheet.userId });
+        removedDeparted += 1;
+      } else {
+        remaining.push(sheet);
+      }
+    }
+    activeSheets = remaining;
+    if (removedDeparted > 0) {
+      warnings.push(`${removedDeparted} vaga(s) liberada(s) de membros que saíram do servidor.`);
+    }
+  }
 
   const reconciledHouses = await reconcileHouseCounters(guildId, activeSheets);
   const boardResult = await refreshVacancyBoard(client, guildId);
@@ -1795,38 +1820,95 @@ async function syncTitleFromRoles(client, member) {
 
 async function handleGuildMemberLeave(client, member) {
   const guild = member?.guild;
-  const userId = member?.id;
-  if (!guild || !userId) return;
+  const userId = String(member?.id || member?.user?.id || '');
+  if (!guild || !userId) return { released: false };
 
-  const sheet = await getActiveSheetByUser(guild.id, userId);
-  if (!sheet) return;
+  const config = await getGuildRpConfig(guild.id);
+  if (!config.removeSlotOnLeave) {
+    return { released: false, skippedByConfig: true };
+  }
 
-  if (
-    sheet.status === SHEET_STATUSES.PETICAO_PENDENTE ||
-    sheet.status === SHEET_STATUSES.RASCUNHO ||
-    sheet.status === SHEET_STATUSES.EM_ANALISE ||
-    sheet.status === SHEET_STATUSES.AJUSTES_SOLICITADOS
-  ) {
-    await updateSheetRecord(guild.id, sheet.id, {
-      status: SHEET_STATUSES.EXPIRADA,
-      archiveReason: 'saida_servidor',
-      archivedAt: new Date(),
-      unlockedSteps: [],
-    });
-    await releaseHouseSlot({
-      guildId: guild.id,
-      houseId: sheet.houseId,
-      userId,
-      characterName: sheet.identity?.name || '',
-      reason: 'saiu do servidor',
-      archiveToPast: true,
-    });
-    if (sheet.threadId) {
-      await setThreadLockState(guild, sheet.threadId, true, true, 'Jogador saiu do servidor');
+  return withKeyLock(`user:${guild.id}:${userId}`, async () => {
+    const releasedHouseIds = new Set();
+    let releasedSheet = null;
+
+    const sheet = await getActiveSheetByUser(guild.id, userId);
+    if (sheet) {
+      const wasApproved =
+        sheet.status === SHEET_STATUSES.ATIVA || sheet.status === SHEET_STATUSES.EM_REVISAO;
+      await updateSheetRecord(guild.id, sheet.id, {
+        status: wasApproved ? SHEET_STATUSES.ARQUIVADA : SHEET_STATUSES.EXPIRADA,
+        archiveReason: 'saida_servidor',
+        archivedAt: new Date(),
+        unlockedSteps: [],
+        pendingRevision: null,
+        reservationExpiresAt: null,
+        ttlWarnedAt: null,
+      });
+
+      if (sheet.houseId) {
+        await releaseHouseSlot({
+          guildId: guild.id,
+          houseId: sheet.houseId,
+          userId,
+          characterName: sheet.identity?.name || '',
+          reason: 'saiu do servidor',
+          archiveToPast: true,
+        });
+        releasedHouseIds.add(String(sheet.houseId));
+      }
+
+      if (sheet.threadId) {
+        const thread = await resolveThread(guild, sheet.threadId);
+        if (thread) {
+          await thread
+            .send(`Jogador <@${userId}> saiu do servidor. A vaga em **${sheet.houseName}** foi liberada automaticamente.`)
+            .catch(() => {});
+        }
+        await setThreadLockState(guild, sheet.threadId, true, true, 'Jogador saiu do servidor');
+      }
+
+      releasedSheet = sheet;
     }
+
+    // Defensive sweep: remove any remaining slot reference for this user across all houses
+    const allHouses = await listRpHouses(guild.id);
+    for (const house of allHouses) {
+      if (releasedHouseIds.has(String(house.id))) continue;
+      const inHouse =
+        (house.activeMembers || []).some((m) => String(m.userId) === userId) ||
+        (house.pendingMembers || []).some((m) => String(m.userId) === userId);
+      if (inHouse) {
+        await releaseHouseSlot({
+          guildId: guild.id,
+          houseId: house.id,
+          userId,
+          characterName: '',
+          reason: 'saiu do servidor',
+          archiveToPast: true,
+        });
+        releasedHouseIds.add(String(house.id));
+      }
+    }
+
+    if (!releasedSheet && releasedHouseIds.size === 0) {
+      return { released: false };
+    }
+
     await refreshVacancyBoard(client, guild.id).catch(() => {});
     void refreshBlessingsBoard(client, guild.id).catch(() => {});
-  }
+
+    await writeAuditLog(client, guild.id, {
+      actorId: 'system',
+      targetUserId: userId,
+      sheetId: releasedSheet?.id || '',
+      houseId: releasedSheet?.houseId || [...releasedHouseIds][0] || '',
+      action: 'MEMBER_LEFT_SLOT_RELEASED',
+      summary: `<@${userId}> saiu do servidor e teve sua vaga removida automaticamente${releasedSheet?.houseName ? ` (**${releasedSheet.houseName}**)` : ''}.`,
+    });
+
+    return { released: true, sheetId: releasedSheet?.id || '', releasedHouseIds: [...releasedHouseIds] };
+  });
 }
 
 const PENDING_CREATION_STATUSES = [

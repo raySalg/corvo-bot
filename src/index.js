@@ -1,6 +1,6 @@
 require('dotenv').config();
 
-const { Client, Events, GatewayIntentBits } = require('discord.js');
+const { Client, Events, GatewayIntentBits, Partials } = require('discord.js');
 const { loadCommands } = require('./handlers/commandHandler');
 const { routeInteraction } = require('./handlers/interactionRouter');
 const { startKeepAliveServer } = require('./server/keepAlive');
@@ -48,6 +48,7 @@ const client = new Client({
     GatewayIntentBits.MessageContent,
     GatewayIntentBits.GuildMembers,
   ],
+  partials: [Partials.GuildMember],
 });
 
 attachDiscordClient(client);

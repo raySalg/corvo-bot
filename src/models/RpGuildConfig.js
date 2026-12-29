@@ -23,6 +23,8 @@ function fromRow(row) {
     blessingSlots: row.blessing_slots && typeof row.blessing_slots === 'object' ? row.blessing_slots : {},
     blessingsBoardChannelId: row.blessings_board_channel_id ?? '',
     blessingsBoardMessageIds: Array.isArray(row.blessings_board_message_ids) ? row.blessings_board_message_ids : [],
+    houseManagementChannelId: row.house_management_channel_id ?? '',
+    removeSlotOnLeave: row.remove_slot_on_leave === undefined || row.remove_slot_on_leave === null ? true : Boolean(row.remove_slot_on_leave),
     createdAt: row.created_at ?? null,
     updatedAt: row.updated_at ?? null,
   };
@@ -48,6 +50,8 @@ function toRow(guildId, data) {
     blessing_slots: data.blessingSlots && typeof data.blessingSlots === 'object' ? data.blessingSlots : {},
     blessings_board_channel_id: data.blessingsBoardChannelId ?? '',
     blessings_board_message_ids: Array.isArray(data.blessingsBoardMessageIds) ? data.blessingsBoardMessageIds : [],
+    house_management_channel_id: data.houseManagementChannelId ?? '',
+    remove_slot_on_leave: data.removeSlotOnLeave === undefined ? true : Boolean(data.removeSlotOnLeave),
   };
 }
 
