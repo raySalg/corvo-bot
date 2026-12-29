@@ -1,22 +1,31 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { ChannelType, ThreadAutoArchiveDuration } = require('discord.js');
+const {
+  ChannelType,
+  ThreadAutoArchiveDuration,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+} = require('discord.js');
 const { isDatabaseReady } = require('../config/database');
 const { RpHouseManagement } = require('../models/RpHouseManagement');
 const { CharacterSheet } = require('../models/CharacterSheet');
-const { listRpHouses, getRpHouseById, updateRpHouse } = require('./rpHouses');
+const { listRpHouses } = require('./rpHouses');
 const { getGuildRpConfig, writeAuditLog } = require('./rpConfigService');
 const { withKeyLock } = require('./rpMutex');
 const {
   HOUSE_INITIAL_POINTS_BUDGET,
+  MAX_WEEKLY_INVESTMENT_POINTS,
+  TRIBUTE_RATE,
+  SHIP_ACQUISITION_COST,
   DEBT_INFLUENCE_PENALTY,
   ATTRIBUTE_LABELS,
+  computeBaseRevenue,
   calculateInvestmentCost,
   computeHouseMetrics,
   formatInt,
   formatGold,
   formatHouseManagementSheet,
-  parseHouseManagementForm,
 } = require('../constants/houseManagementRules');
 
 const FALLBACK_FILE = path.join(__dirname, '..', '..', 'data', 'rp-house-management.json');
@@ -79,6 +88,12 @@ function defaultManagementRecord(guildId, houseId) {
     isentoTributo: false,
     bloqueioNaval: false,
     semanasNegativas: 0,
+    investedPoints: 0,
+    debtPenaltyPoints: 0,
+    weeklyInvestedPoints: 0,
+    staffBonusPoints: 0,
+    initialSubmitted: false,
+    initialValidated: false,
     boardChannelId: '',
     boardMessageId: '',
     updatedBy: '',
@@ -122,6 +137,12 @@ function normalizeRecord(raw, guildId, houseId) {
     isentoTributo: Boolean(raw.isentoTributo),
     bloqueioNaval: Boolean(raw.bloqueioNaval),
     semanasNegativas: Math.max(0, Math.round(Number(raw.semanasNegativas) || 0)),
+    investedPoints: Math.max(0, Math.round(Number(raw.investedPoints) || 0)),
+    debtPenaltyPoints: Math.max(0, Math.round(Number(raw.debtPenaltyPoints) || 0)),
+    weeklyInvestedPoints: Math.max(0, Math.min(MAX_WEEKLY_INVESTMENT_POINTS, Math.round(Number(raw.weeklyInvestedPoints) || 0))),
+    staffBonusPoints: Math.round(Number(raw.staffBonusPoints) || 0),
+    initialSubmitted: Boolean(raw.initialSubmitted),
+    initialValidated: Boolean(raw.initialValidated),
     boardChannelId: String(raw.boardChannelId ?? ''),
     boardMessageId: String(raw.boardMessageId ?? ''),
     updatedBy: String(raw.updatedBy ?? ''),
@@ -200,30 +221,47 @@ function checkSovereignAuthorization({ userId, memberRoleIds, house, config }) {
   return { ok: true };
 }
 
-function getDefaultHierarchyLabels(house, allHouses = []) {
-  let defaultSuserano = '';
-  let defaultVassalos = '';
+function getDirectPlayableVassals(house, allHouses = []) {
+  if (!house) return [];
+  if (house.isRoyal) {
+    return allHouses.filter((h) => {
+      if (!h.playable || h.id === house.id) return false;
+      if (h.sovereign && !h.isRoyal) return true;
+      return house.regionId && house.regionId !== 'none' && h.regionId === house.regionId && !h.sovereign;
+    });
+  }
+  if (house.sovereign && house.regionId && house.regionId !== 'none') {
+    return allHouses.filter(
+      (h) => h.regionId === house.regionId && h.playable && !h.sovereign && h.id !== house.id,
+    );
+  }
+  return [];
+}
 
+function getDirectOverlordHouse(house, allHouses = []) {
+  if (!house || house.isRoyal) return null;
+  if (house.sovereign) {
+    return allHouses.find((h) => h.isRoyal && h.id !== house.id) || null;
+  }
+  if (house.regionId && house.regionId !== 'none') {
+    return allHouses.find((h) => h.regionId === house.regionId && h.sovereign && h.id !== house.id) || null;
+  }
+  return null;
+}
+
+function getDefaultHierarchyLabels(house, allHouses = []) {
+  const overlord = getDirectOverlordHouse(house, allHouses);
+  let defaultSuserano = '';
   if (house.isRoyal) {
     defaultSuserano = 'Nenhum (Coroa)';
   } else if (house.sovereign) {
-    const royal = allHouses.find((h) => h.isRoyal && h.id !== house.id);
-    defaultSuserano = royal ? `${royal.name} (Coroa)` : 'Coroa';
-  } else if (house.regionId && house.regionId !== 'none') {
-    const regionSov = allHouses.find(
-      (h) => h.regionId === house.regionId && h.sovereign && h.id !== house.id,
-    );
-    if (regionSov) defaultSuserano = regionSov.name;
+    defaultSuserano = overlord ? `${overlord.name} (Coroa)` : 'Coroa';
+  } else if (overlord) {
+    defaultSuserano = overlord.name;
   }
 
-  if (house.sovereign && house.regionId && house.regionId !== 'none') {
-    const playableVassals = allHouses
-      .filter((h) => h.regionId === house.regionId && h.playable && !h.sovereign && h.id !== house.id)
-      .map((h) => h.name);
-    if (playableVassals.length > 0) {
-      defaultVassalos = playableVassals.join(', ');
-    }
-  }
+  const directVassals = getDirectPlayableVassals(house, allHouses);
+  const defaultVassalos = directVassals.length > 0 ? directVassals.map((h) => h.name).join(', ') : '';
 
   return { defaultSuserano, defaultVassalos };
 }
@@ -291,6 +329,37 @@ async function resolveHouseForMember({ guildId, userId, member, requestedHouseId
   return { house, allHouses, config };
 }
 
+async function listGuildManagementMap(guildId) {
+  const map = new Map();
+  if (!isDatabaseReady()) {
+    const prefix = `${String(guildId)}:`;
+    for (const [k, val] of memoryStore.entries()) {
+      if (k.startsWith(prefix) && val?.houseId) {
+        map.set(String(val.houseId), normalizeRecord(val, guildId, val.houseId));
+      }
+    }
+    return map;
+  }
+  const rows = await RpHouseManagement.listByGuild(guildId);
+  for (const row of rows) {
+    map.set(String(row.houseId), normalizeRecord(row, guildId, row.houseId));
+  }
+  return map;
+}
+
+function computeAutoReceivedTributes(house, allHouses, mgmtByHouseId) {
+  const directVassals = getDirectPlayableVassals(house, allHouses);
+  let total = 0;
+  for (const vassal of directVassals) {
+    const rec = mgmtByHouseId.get(String(vassal.id));
+    if (!rec) continue;
+    if (vassal.isRoyal || rec.isentoTributo) continue;
+    const base = computeBaseRevenue(rec.riqueza, rec.bloqueioNaval);
+    total += Math.round(base * TRIBUTE_RATE);
+  }
+  return total;
+}
+
 async function getHouseManagementRecord(guildId, houseId) {
   if (!isDatabaseReady()) {
     return normalizeRecord(memoryStore.get(fallbackKey(guildId, houseId)), guildId, houseId);
@@ -311,6 +380,17 @@ async function saveHouseManagementRecord(guildId, houseId, nextRecord) {
   }
   const saved = await RpHouseManagement.upsert(guildId, houseId, normalized);
   return normalizeRecord(saved, guildId, houseId);
+}
+
+function getExpectedAttributeBudget(record) {
+  const invested = Math.max(0, Math.round(Number(record?.investedPoints) || 0));
+  const debtPenalty = Math.max(0, Math.round(Number(record?.debtPenaltyPoints) || 0));
+  const staffBonus = Math.round(Number(record?.staffBonusPoints) || 0);
+  return Math.max(0, HOUSE_INITIAL_POINTS_BUDGET + invested + staffBonus - debtPenalty);
+}
+
+function formatAttributeBreakdownLine(rec) {
+  return `DEF ${rec.defesa} + INF ${rec.influencia} + LEI ${rec.lei} + POD ${rec.poder} + POP ${rec.populacao} + RIQ ${rec.riqueza} + TER ${rec.terras}`;
 }
 
 async function resolveAutomaticIdentification(guildId, house, allHouses = [], actorId = '') {
@@ -336,7 +416,7 @@ async function resolveAutomaticIdentification(guildId, house, allHouses = [], ac
         resolvedLord = sheet.identity.name.trim();
       }
     } catch {
-      // ignore sheet lookup failure and fallback to house.lord
+      // ignore sheet lookup failure
     }
   }
 
@@ -347,12 +427,44 @@ async function resolveAutomaticIdentification(guildId, house, allHouses = [], ac
   return { ...hierarchy, resolvedLord };
 }
 
-async function refreshHouseManagementBoard(client, guildId, house, record, allHouses = null, { actorId = '', config = null } = {}) {
+async function getSheetContext(guildId, house, record, allHouses = null, actorId = '') {
+  const [houses, mgmtMap] = await Promise.all([
+    allHouses ? Promise.resolve(allHouses) : listRpHouses(guildId),
+    listGuildManagementMap(guildId),
+  ]);
+  mgmtMap.set(String(house.id), record);
+  const autoTributosRecebidos = computeAutoReceivedTributes(house, houses, mgmtMap);
+  const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
+  const metrics = computeHouseMetrics(record, house, { autoTributosRecebidos });
+  const content = formatHouseManagementSheet(house, record, { ...ident, autoTributosRecebidos });
+  return { houses, mgmtMap, autoTributosRecebidos, ident, metrics, content };
+}
+
+async function refreshOverlordBoardQuietly(client, guildId, house, allHouses) {
+  if (!client) return;
+  const overlord = getDirectOverlordHouse(house, allHouses);
+  if (!overlord) return;
+  try {
+    const overlordRecord = await getHouseManagementRecord(guildId, overlord.id);
+    if (!overlordRecord.boardChannelId || !overlordRecord.boardMessageId) return;
+    await refreshHouseManagementBoard(client, guildId, overlord, overlordRecord, allHouses);
+  } catch {
+    // non-fatal
+  }
+}
+
+async function refreshHouseManagementBoard(
+  client,
+  guildId,
+  house,
+  record,
+  allHouses = null,
+  { actorId = '', config = null, allowCreate = true } = {},
+) {
   if (!client) return { updated: false, created: false };
 
-  const houses = allHouses || (await listRpHouses(guildId));
-  const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
-  const content = formatHouseManagementSheet(house, record, ident).slice(0, 2000);
+  const { content } = await getSheetContext(guildId, house, record, allHouses, actorId);
+  const trimmed = content.slice(0, 2000);
 
   if (record?.boardChannelId && record?.boardMessageId) {
     try {
@@ -363,14 +475,16 @@ async function refreshHouseManagementBoard(client, guildId, house, record, allHo
         }
         const message = await channel.messages.fetch(record.boardMessageId).catch(() => null);
         if (message) {
-          await message.edit({ content });
+          await message.edit({ content: trimmed });
           return { updated: true, created: false, channelId: channel.id, messageId: message.id };
         }
       }
     } catch {
-      // Fallback to auto-creating a thread if configured
+      // Fallback to creating private thread if allowed
     }
   }
+
+  if (!allowCreate) return { updated: false, created: false };
 
   const guildConfig = config || (await getGuildRpConfig(guildId));
   if (!guildConfig?.houseManagementChannelId) {
@@ -387,30 +501,25 @@ async function refreshHouseManagementBoard(client, guildId, house, record, allHo
       };
     }
 
-    const threadName = `${house.name}${house.seat ? ` — ${house.seat}` : ''}`.slice(0, 100);
-    let thread;
-    let messageId = '';
-
     if (parent.type === ChannelType.GuildForum || parent.type === ChannelType.GuildMedia) {
-      thread = await parent.threads.create({
-        name: threadName,
-        autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek,
-        message: { content },
-        reason: `Tópico de gestão criado automaticamente para ${house.name}`,
-      });
-      const starter = await thread.fetchStarterMessage().catch(() => null);
-      messageId = starter?.id || thread.id;
-    } else {
-      thread = await parent.threads.create({
-        name: threadName,
-        type: ChannelType.PublicThread,
-        autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek,
-        reason: `Tópico de gestão criado automaticamente para ${house.name}`,
-      });
-      const posted = await thread.send({ content });
-      await posted.pin().catch(() => {});
-      messageId = posted.id;
+      return {
+        updated: false,
+        created: false,
+        error: `O canal <#${guildConfig.houseManagementChannelId}> é um Fórum e não suporta **tópicos privados**. Configure um canal de texto em \`/configurar-fichas sistema chat_gestao_casas\`.`,
+      };
     }
+
+    const threadName = `${house.name}${house.seat ? ` — ${house.seat}` : ''}`.slice(0, 100);
+    const thread = await parent.threads.create({
+      name: threadName,
+      type: ChannelType.PrivateThread,
+      invitable: false,
+      autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek,
+      reason: `Tópico privado de gestão criado automaticamente para ${house.name}`,
+    });
+    const posted = await thread.send({ content: trimmed });
+    await posted.pin().catch(() => {});
+    const messageId = posted.id;
 
     if (actorId) {
       await thread.members.add(String(actorId)).catch(() => {});
@@ -427,7 +536,7 @@ async function refreshHouseManagementBoard(client, guildId, house, record, allHo
       actorId: actorId || 'system',
       houseId: house.id,
       action: 'HOUSE_MGMT_THREAD_CREATED',
-      summary: `Tópico de gestão de **${house.name}** criado automaticamente em <#${thread.id}>${actorId ? ` por <@${actorId}>` : ''}.`,
+      summary: `Tópico privado de gestão de **${house.name}** criado automaticamente em <#${thread.id}>${actorId ? ` por <@${actorId}>` : ''}.`,
     });
 
     return { updated: true, created: true, channelId: thread.id, messageId };
@@ -435,7 +544,7 @@ async function refreshHouseManagementBoard(client, guildId, house, record, allHo
     return {
       updated: false,
       created: false,
-      error: `Não foi possível criar o tópico em <#${guildConfig.houseManagementChannelId}>: ${error.message || error}`,
+      error: `Não foi possível criar o tópico privado em <#${guildConfig.houseManagementChannelId}>: ${error.message || error}`,
     };
   }
 }
@@ -453,155 +562,270 @@ async function ensureHouseManagementThread({ client, guildId, house, actorId, co
 }
 
 async function buildFormattedSheetForHouse(guildId, house, allHouses = null, actorId = '') {
-  const [record, houses] = await Promise.all([
-    getHouseManagementRecord(guildId, house.id),
-    allHouses ? Promise.resolve(allHouses) : listRpHouses(guildId),
-  ]);
-  const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
+  const record = await getHouseManagementRecord(guildId, house.id);
+  const ctx = await getSheetContext(guildId, house, record, allHouses, actorId);
   return {
     record,
-    metrics: computeHouseMetrics(record, house),
-    content: formatHouseManagementSheet(house, record, ident),
+    metrics: ctx.metrics,
+    content: ctx.content,
+    autoTributosRecebidos: ctx.autoTributosRecebidos,
   };
-}
-
-async function publishHouseManagementBoard({ client, guildId, house, channel, actorId, allHouses = null }) {
-  return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
-    const houses = allHouses || (await listRpHouses(guildId));
-    const current = await getHouseManagementRecord(guildId, house.id);
-    const hierarchy = getDefaultHierarchyLabels(house, houses);
-    const content = formatHouseManagementSheet(house, current, hierarchy).slice(0, 2000);
-
-    const posted = await channel.send({ content });
-    const saved = await saveHouseManagementRecord(guildId, house.id, {
-      ...current,
-      boardChannelId: channel.id,
-      boardMessageId: posted.id,
-      updatedBy: String(actorId),
-    });
-
-    await writeAuditLog(client, guildId, {
-      actorId,
-      houseId: house.id,
-      action: 'HOUSE_MGMT_PUBLISH',
-      summary: `<@${actorId}> publicou a ficha de gestão de **${house.name}** em <#${channel.id}>.`,
-    });
-
-    return { record: saved, message: posted, content };
-  });
-}
-
-async function updateHouseIdentification({
-  client,
-  guildId,
-  house,
-  actorId,
-  sede,
-  lorde,
-  suserano,
-  vassalos,
-  isentoTributo,
-  allHouses = null,
-}) {
-  return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
-    let nextHouse = house;
-    if (sede !== undefined || lorde !== undefined) {
-      nextHouse = await updateRpHouse(
-        house.id,
-        {
-          name: house.name,
-          lord: lorde !== undefined ? String(lorde).trim().slice(0, 80) : house.lord,
-          motto: house.motto,
-          seat: sede !== undefined ? String(sede).trim().slice(0, 80) : house.seat,
-          regionId: house.regionId,
-          locationId: house.locationId,
-          crestUrl: house.crestUrl,
-          playable: house.playable,
-          sovereign: house.sovereign,
-          isRoyal: house.isRoyal,
-          noLord: house.noLord,
-          requiresApproval: house.requiresApproval,
-          roleId: house.roleId,
-          maxSlots: house.maxSlots,
-          description: house.description,
-          previousLords: house.previousLords,
-          familyTree: house.familyTree,
-        },
-        guildId,
-      );
-    }
-
-    const current = await getHouseManagementRecord(guildId, house.id);
-    const next = await saveHouseManagementRecord(guildId, house.id, {
-      ...current,
-      suserano: suserano !== undefined ? String(suserano).trim().slice(0, 120) : current.suserano,
-      vassalos: vassalos !== undefined ? String(vassalos).trim().slice(0, 400) : current.vassalos,
-      isentoTributo: isentoTributo !== undefined ? Boolean(isentoTributo) : current.isentoTributo,
-      updatedBy: String(actorId),
-    });
-
-    const houses = allHouses || (await listRpHouses(guildId));
-    const board = await refreshHouseManagementBoard(client, guildId, nextHouse, next, houses, { actorId });
-    const hierarchy = getDefaultHierarchyLabels(nextHouse, houses);
-
-    await writeAuditLog(client, guildId, {
-      actorId,
-      houseId: house.id,
-      action: 'HOUSE_MGMT_ID',
-      summary: `<@${actorId}> atualizou a identificação de **${nextHouse.name}**.`,
-    });
-
-    return {
-      house: nextHouse,
-      record: next,
-      board,
-      content: formatHouseManagementSheet(nextHouse, next, hierarchy),
-    };
-  });
 }
 
 async function updateHouseAttributes({ client, guildId, house, actorId, patch, allHouses = null }) {
   return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
     const current = await getHouseManagementRecord(guildId, house.id);
+    if (current.initialValidated) {
+      throw Object.assign(
+        new Error(
+          'A **Ficha Inicial** já foi validada pela Staff.\nPara evoluir atributos use **📈 Investir Semanal** (até 2 pontos/semana em DEF, LEI, POD, POP ou RIQ). Alterações narrativas (como Influência e Terras) são realizadas pela Staff.',
+        ),
+        { status: 403 },
+      );
+    }
+
     const candidate = normalizeRecord({ ...current, ...patch, updatedBy: String(actorId) }, guildId, house.id);
 
     if (candidate.poder > candidate.populacao) {
       throw Object.assign(
         new Error(
-          `Regra de Sistemas → Casas: **Poder (${candidate.poder})** não pode ultrapassar **População (${candidate.populacao})**.`,
+          `Distribuição inválida: **Poder (${candidate.poder})** não pode ultrapassar **População (${candidate.populacao})**.\nAjuste **População** primeiro ou reduza **Poder** para no máximo **${candidate.populacao}**.`,
         ),
         { status: 400 },
       );
     }
 
-    const metrics = computeHouseMetrics(candidate, house);
-    if (metrics.totalTropas > metrics.capacidadeMilitar) {
+    const expectedBudget = getExpectedAttributeBudget(candidate);
+    const candidateMetrics = computeHouseMetrics(candidate, house);
+    if (candidateMetrics.totalAtributos > expectedBudget) {
+      const excess = candidateMetrics.totalAtributos - expectedBudget;
       throw Object.assign(
         new Error(
-          `O efetivo atual (**${formatInt(metrics.totalTropas)}** soldados) excede a nova capacidade militar (**${formatInt(metrics.capacidadeMilitar)}** soldados). Reduza as tropas antes de diminuir Poder/População.`,
+          [
+            `Cálculo de atributos inválido: a soma deu **${candidateMetrics.totalAtributos}/${expectedBudget} pontos** (**+${excess} ponto${excess === 1 ? '' : 's'} acima do limite**).`,
+            `• Conta atual: \`${formatAttributeBreakdownLine(candidate)} = ${candidateMetrics.totalAtributos}\``,
+            `Reduza **${excess} ponto${excess === 1 ? '' : 's'}** para fechar exatamente em **${expectedBudget} pontos**.`,
+          ].join('\n'),
+        ),
+        { status: 400 },
+      );
+    }
+
+    if (candidateMetrics.totalTropas > candidateMetrics.capacidadeMilitar) {
+      throw Object.assign(
+        new Error(
+          `O efetivo atual (**${formatInt(candidateMetrics.totalTropas)}** soldados) excede a nova capacidade militar (**${formatInt(candidateMetrics.capacidadeMilitar)}** soldados). Reduza as tropas antes de diminuir Poder/População.`,
         ),
         { status: 400 },
       );
     }
 
     const saved = await saveHouseManagementRecord(guildId, house.id, candidate);
-    const houses = allHouses || (await listRpHouses(guildId));
-    const board = await refreshHouseManagementBoard(client, guildId, house, saved, houses, { actorId });
-    const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
+    const ctx = await getSheetContext(guildId, house, saved, allHouses, actorId);
+    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { actorId });
+    const missingPoints = Math.max(0, expectedBudget - ctx.metrics.totalAtributos);
+
+    if (patch.riqueza !== undefined && patch.riqueza !== current.riqueza) {
+      void refreshOverlordBoardQuietly(client, guildId, house, ctx.houses);
+    }
 
     await writeAuditLog(client, guildId, {
       actorId,
       houseId: house.id,
       action: 'HOUSE_MGMT_ATTRS',
-      summary: `<@${actorId}> atualizou atributos de **${house.name}** (Total: ${metrics.totalAtributos}/${HOUSE_INITIAL_POINTS_BUDGET}).`,
+      summary: `<@${actorId}> atualizou atributos iniciais de **${house.name}** (Total: ${ctx.metrics.totalAtributos}/${expectedBudget}).`,
     });
 
     return {
       record: saved,
-      metrics,
+      metrics: ctx.metrics,
+      expectedBudget,
+      missingPoints,
       board,
-      content: formatHouseManagementSheet(house, saved, ident),
+      content: ctx.content,
     };
+  });
+}
+
+async function submitInitialHouseSheet({ client, guildId, house, actorId, config = null, allHouses = null }) {
+  return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
+    const current = await getHouseManagementRecord(guildId, house.id);
+    if (current.initialValidated) {
+      throw Object.assign(new Error('A Ficha Inicial desta Casa já foi validada pela Staff.'), { status: 400 });
+    }
+    const expectedBudget = getExpectedAttributeBudget(current);
+    const metrics = computeHouseMetrics(current, house);
+    if (metrics.totalAtributos !== expectedBudget) {
+      const diff = expectedBudget - metrics.totalAtributos;
+      throw Object.assign(
+        new Error(
+          `Não é possível enviar para validação: a soma dos atributos está em **${metrics.totalAtributos}/${expectedBudget} pontos** (${diff > 0 ? `faltam ${diff}` : `excede em +${Math.abs(diff)}`}).`,
+        ),
+        { status: 400 },
+      );
+    }
+    if (current.poder > current.populacao) {
+      throw Object.assign(
+        new Error(`Poder (${current.poder}) não pode ultrapassar População (${current.populacao}).`),
+        { status: 400 },
+      );
+    }
+
+    const saved = await saveHouseManagementRecord(guildId, house.id, {
+      ...current,
+      initialSubmitted: true,
+      updatedBy: String(actorId),
+    });
+
+    const ctx = await getSheetContext(guildId, house, saved, allHouses, actorId);
+    const guildConfig = config || (await getGuildRpConfig(guildId));
+    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, {
+      actorId,
+      config: guildConfig,
+    });
+
+    const threadId = board?.channelId || saved.boardChannelId;
+    if (client && threadId) {
+      const thread = await client.channels.fetch(threadId).catch(() => null);
+      if (thread?.isTextBased?.()) {
+        const approverMention = guildConfig?.approverRoleId ? `<@&${guildConfig.approverRoleId}>` : '**Staff**';
+        const row = new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:staff-validate:${house.id}`)
+            .setLabel('✅ Validar Ficha Inicial (Staff)')
+            .setStyle(ButtonStyle.Success),
+        );
+        await thread
+          .send({
+            content: `${approverMention} — <@${actorId}> enviou a **Ficha Inicial** de **${house.name}** (${metrics.totalAtributos}/${expectedBudget} pts) para validação da Staff.`,
+            components: [row],
+          })
+          .catch(() => {});
+      }
+    }
+
+    await writeAuditLog(client, guildId, {
+      actorId,
+      houseId: house.id,
+      action: 'HOUSE_MGMT_INITIAL_SUBMITTED',
+      summary: `<@${actorId}> enviou a Ficha Inicial de **${house.name}** para validação da Staff.`,
+    });
+
+    return { record: saved, board, content: ctx.content };
+  });
+}
+
+async function validateInitialHouseSheet({ client, guildId, house, staffActorId, allHouses = null }) {
+  return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
+    const current = await getHouseManagementRecord(guildId, house.id);
+    const expectedBudget = getExpectedAttributeBudget(current);
+    const metrics = computeHouseMetrics(current, house);
+    if (metrics.totalAtributos !== expectedBudget) {
+      throw Object.assign(
+        new Error(
+          `A Ficha Inicial precisa fechar exatamente em **${expectedBudget} pontos** antes de validar (atual: **${metrics.totalAtributos}/${expectedBudget}**).`,
+        ),
+        { status: 400 },
+      );
+    }
+
+    const saved = await saveHouseManagementRecord(guildId, house.id, {
+      ...current,
+      initialValidated: true,
+      initialSubmitted: false,
+      updatedBy: String(staffActorId),
+    });
+
+    const ctx = await getSheetContext(guildId, house, saved, allHouses);
+    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { allowCreate: false });
+
+    if (client && saved.boardChannelId) {
+      const thread = await client.channels.fetch(saved.boardChannelId).catch(() => null);
+      if (thread?.isTextBased?.()) {
+        await thread
+          .send(`✅ **Ficha Inicial validada** por <@${staffActorId}>! A Casa agora está na fase de **Atualização Semanal**.`)
+          .catch(() => {});
+      }
+    }
+
+    await writeAuditLog(client, guildId, {
+      actorId: staffActorId,
+      houseId: house.id,
+      action: 'HOUSE_MGMT_VALIDATED',
+      summary: `<@${staffActorId}> validou a Ficha Inicial de **${house.name}**.`,
+    });
+
+    return { record: saved, board, content: ctx.content };
+  });
+}
+
+async function reopenInitialHouseSheet({ client, guildId, house, staffActorId, allHouses = null }) {
+  return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
+    const current = await getHouseManagementRecord(guildId, house.id);
+    const saved = await saveHouseManagementRecord(guildId, house.id, {
+      ...current,
+      initialValidated: false,
+      initialSubmitted: false,
+      updatedBy: String(staffActorId),
+    });
+    const ctx = await getSheetContext(guildId, house, saved, allHouses);
+    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { allowCreate: false });
+
+    await writeAuditLog(client, guildId, {
+      actorId: staffActorId,
+      houseId: house.id,
+      action: 'HOUSE_MGMT_REOPENED',
+      summary: `<@${staffActorId}> reabriu a Ficha Inicial de **${house.name}** para edição.`,
+    });
+
+    return { record: saved, board, content: ctx.content };
+  });
+}
+
+async function staffAdjustHouseAttributes({ client, guildId, house, staffActorId, patch, allHouses = null }) {
+  return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
+    const current = await getHouseManagementRecord(guildId, house.id);
+    const beforeTotal = computeHouseMetrics(current, house).totalAtributos;
+    const candidate = normalizeRecord({ ...current, ...patch, updatedBy: String(staffActorId) }, guildId, house.id);
+
+    if (candidate.poder > candidate.populacao) {
+      throw Object.assign(
+        new Error(`Poder (${candidate.poder}) não pode ultrapassar População (${candidate.populacao}).`),
+        { status: 400 },
+      );
+    }
+
+    const afterMetrics = computeHouseMetrics(candidate, house);
+    if (afterMetrics.totalTropas > afterMetrics.capacidadeMilitar) {
+      throw Object.assign(
+        new Error(
+          `O efetivo atual (${formatInt(afterMetrics.totalTropas)}) excede a nova capacidade militar (${formatInt(afterMetrics.capacidadeMilitar)}).`,
+        ),
+        { status: 400 },
+      );
+    }
+
+    const delta = afterMetrics.totalAtributos - beforeTotal;
+    const saved = await saveHouseManagementRecord(guildId, house.id, {
+      ...candidate,
+      staffBonusPoints: current.initialValidated ? current.staffBonusPoints + delta : current.staffBonusPoints,
+    });
+
+    const ctx = await getSheetContext(guildId, house, saved, allHouses);
+    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { allowCreate: false });
+
+    if (patch.riqueza !== undefined && patch.riqueza !== current.riqueza) {
+      void refreshOverlordBoardQuietly(client, guildId, house, ctx.houses);
+    }
+
+    await writeAuditLog(client, guildId, {
+      actorId: staffActorId,
+      houseId: house.id,
+      action: 'HOUSE_MGMT_STAFF_ADJUST',
+      summary: `Staff <@${staffActorId}> ajustou atributos de **${house.name}** (delta: ${delta >= 0 ? `+${delta}` : delta}).`,
+    });
+
+    return { record: saved, metrics: ctx.metrics, delta, board, content: ctx.content };
   });
 }
 
@@ -612,11 +836,48 @@ async function investHouseAttribute({
   actorId,
   attributeKey,
   points,
-  deductTreasury = true,
   allHouses = null,
 }) {
   return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
     const current = await getHouseManagementRecord(guildId, house.id);
+    if (!current.initialValidated) {
+      throw Object.assign(
+        new Error('A **Ficha Inicial** precisa ser validada pela Staff antes de realizar investimentos semanais.'),
+        { status: 400 },
+      );
+    }
+
+    const preCtx = await getSheetContext(guildId, house, current, allHouses, actorId);
+    const expectedBudget = getExpectedAttributeBudget(current);
+    if (preCtx.metrics.totalAtributos !== expectedBudget) {
+      const diff = expectedBudget - preCtx.metrics.totalAtributos;
+      throw Object.assign(
+        new Error(
+          `Distribuição de atributos inconsistente: **${preCtx.metrics.totalAtributos}/${expectedBudget} pontos** (${diff > 0 ? `faltam ${diff}` : `+${Math.abs(diff)}`} pts).`,
+        ),
+        { status: 400 },
+      );
+    }
+
+    if (current.tesouro < 0 || preCtx.metrics.saldoSemanal < 0) {
+      throw Object.assign(
+        new Error(
+          `Regra de Sistemas → Casas: **Casas com saldo semanal negativo (${formatGold(preCtx.metrics.saldoSemanal, { signed: true })}) ou endividadas (${formatGold(current.tesouro)}) não podem realizar investimentos.**`,
+        ),
+        { status: 400 },
+      );
+    }
+
+    if (current.weeklyInvestedPoints + points > MAX_WEEKLY_INVESTMENT_POINTS) {
+      const remaining = Math.max(0, MAX_WEEKLY_INVESTMENT_POINTS - current.weeklyInvestedPoints);
+      throw Object.assign(
+        new Error(
+          `Limite semanal de investimentos atingido: você já investiu **${current.weeklyInvestedPoints}/${MAX_WEEKLY_INVESTMENT_POINTS} pontos** nesta semana (${remaining === 0 ? 'feche a semana para liberar novos investimentos' : `restam apenas ${remaining} ponto`}).`,
+        ),
+        { status: 400 },
+      );
+    }
+
     const calc = calculateInvestmentCost(attributeKey, current[attributeKey], points);
     const nextAttrs = { ...current, [attributeKey]: calc.end };
 
@@ -629,7 +890,7 @@ async function investHouseAttribute({
       );
     }
 
-    if (deductTreasury && current.tesouro < calc.totalCost) {
+    if (current.tesouro < calc.totalCost) {
       throw Object.assign(
         new Error(
           `Tesouro insuficiente para investir +${points} em **${ATTRIBUTE_LABELS[attributeKey]}**: custo de **${formatGold(calc.totalCost)}**, saldo atual de **${formatGold(current.tesouro)}**.`,
@@ -640,129 +901,127 @@ async function investHouseAttribute({
 
     const saved = await saveHouseManagementRecord(guildId, house.id, {
       ...nextAttrs,
-      tesouro: deductTreasury ? current.tesouro - calc.totalCost : current.tesouro,
+      investedPoints: current.investedPoints + points,
+      weeklyInvestedPoints: current.weeklyInvestedPoints + points,
+      tesouro: current.tesouro - calc.totalCost,
       updatedBy: String(actorId),
     });
 
-    const houses = allHouses || (await listRpHouses(guildId));
-    const board = await refreshHouseManagementBoard(client, guildId, house, saved, houses, { actorId });
-    const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
+    const ctx = await getSheetContext(guildId, house, saved, preCtx.houses, actorId);
+    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { actorId });
+
+    if (attributeKey === 'riqueza') {
+      void refreshOverlordBoardQuietly(client, guildId, house, ctx.houses);
+    }
 
     await writeAuditLog(client, guildId, {
       actorId,
       houseId: house.id,
       action: 'HOUSE_MGMT_INVEST',
-      summary: `<@${actorId}> investiu +${points} em **${ATTRIBUTE_LABELS[attributeKey]}** (${calc.start} → ${calc.end}) de **${house.name}** por ${formatGold(calc.totalCost)}.`,
+      summary: `<@${actorId}> investiu +${points} em **${ATTRIBUTE_LABELS[attributeKey]}** (${calc.start} → ${calc.end}) de **${house.name}** por ${formatGold(calc.totalCost)} (${saved.weeklyInvestedPoints}/${MAX_WEEKLY_INVESTMENT_POINTS} na semana).`,
     });
 
     return {
       record: saved,
       investment: calc,
       board,
-      content: formatHouseManagementSheet(house, saved, ident),
+      content: ctx.content,
     };
+  });
+}
+
+async function buyHouseShips({ client, guildId, house, actorId, quantity, allHouses = null }) {
+  const qty = Math.floor(Number(quantity));
+  if (!Number.isFinite(qty) || qty < 1 || qty > 500) {
+    throw Object.assign(new Error('Informe uma quantidade válida de navios (1 a 500).'), { status: 400 });
+  }
+
+  return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
+    const current = await getHouseManagementRecord(guildId, house.id);
+    if (!current.initialValidated) {
+      throw Object.assign(
+        new Error('Na Ficha Inicial, defina a frota inicial pelo botão **⚔️ Mobilizadas & Navios**.'),
+        { status: 400 },
+      );
+    }
+
+    const totalCost = qty * SHIP_ACQUISITION_COST;
+    if (current.tesouro < 0) {
+      throw Object.assign(
+        new Error(`Casa endividada (${formatGold(current.tesouro)}) não pode adquirir novos navios.`),
+        { status: 400 },
+      );
+    }
+    if (current.tesouro < totalCost) {
+      throw Object.assign(
+        new Error(
+          `Tesouro insuficiente para comprar **${formatInt(qty)} navio(s)**: custo de **${formatGold(totalCost)}** (${formatGold(SHIP_ACQUISITION_COST)} cada), saldo atual **${formatGold(current.tesouro)}**.`,
+        ),
+        { status: 400 },
+      );
+    }
+
+    const saved = await saveHouseManagementRecord(guildId, house.id, {
+      ...current,
+      navios: current.navios + qty,
+      tesouro: current.tesouro - totalCost,
+      updatedBy: String(actorId),
+    });
+
+    const ctx = await getSheetContext(guildId, house, saved, allHouses, actorId);
+    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { actorId });
+
+    await writeAuditLog(client, guildId, {
+      actorId,
+      houseId: house.id,
+      action: 'HOUSE_MGMT_BUY_SHIPS',
+      summary: `<@${actorId}> comprou **${qty} navio(s)** para **${house.name}** por ${formatGold(totalCost)} (frota total: ${saved.navios}).`,
+    });
+
+    return { record: saved, quantity: qty, totalCost, board, content: ctx.content };
   });
 }
 
 async function updateHouseTroops({ client, guildId, house, actorId, patch, allHouses = null }) {
   return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
     const current = await getHouseManagementRecord(guildId, house.id);
-    const candidate = normalizeRecord({ ...current, ...patch, updatedBy: String(actorId) }, guildId, house.id);
-    const metrics = computeHouseMetrics(candidate, house);
-
-    if (metrics.totalTropas > metrics.capacidadeMilitar) {
+    if (current.initialValidated && patch.navios !== undefined && patch.navios > current.navios) {
       throw Object.assign(
         new Error(
-          `O efetivo total (**${formatInt(metrics.totalTropas)}** soldados) ultrapassa a capacidade militar da Casa (**${formatInt(metrics.capacidadeMilitar)}** soldados, definida por \`min(POD, POP) × 1.000\`).`,
+          `Para adquirir novos navios após a Ficha Inicial, use **🚢 Comprar Navios** (${formatGold(SHIP_ACQUISITION_COST)} por embarcação).`,
+        ),
+        { status: 400 },
+      );
+    }
+
+    const candidate = normalizeRecord({ ...current, ...patch, updatedBy: String(actorId) }, guildId, house.id);
+    const candidateMetrics = computeHouseMetrics(candidate, house);
+
+    if (candidateMetrics.totalTropas > candidateMetrics.capacidadeMilitar) {
+      throw Object.assign(
+        new Error(
+          `O efetivo total (**${formatInt(candidateMetrics.totalTropas)}** soldados) ultrapassa a capacidade militar da Casa (**${formatInt(candidateMetrics.capacidadeMilitar)}** soldados, definida por \`min(POD, POP) × 1.000\`).`,
         ),
         { status: 400 },
       );
     }
 
     const saved = await saveHouseManagementRecord(guildId, house.id, candidate);
-    const houses = allHouses || (await listRpHouses(guildId));
-    const board = await refreshHouseManagementBoard(client, guildId, house, saved, houses, { actorId });
-    const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
+    const ctx = await getSheetContext(guildId, house, saved, allHouses, actorId);
+    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { actorId });
 
     await writeAuditLog(client, guildId, {
       actorId,
       houseId: house.id,
       action: 'HOUSE_MGMT_TROOPS',
-      summary: `<@${actorId}> atualizou forças militares de **${house.name}** (Mob: ${formatInt(metrics.totalMobilizado)} / Não mob: ${formatInt(metrics.totalNaoMobilizado)} / Navios: ${formatInt(saved.navios)}).`,
+      summary: `<@${actorId}> atualizou forças militares de **${house.name}** (Mob: ${formatInt(ctx.metrics.totalMobilizado)} / Não mob: ${formatInt(ctx.metrics.totalNaoMobilizado)} / Navios: ${formatInt(saved.navios)}).`,
     });
 
     return {
       record: saved,
-      metrics,
+      metrics: ctx.metrics,
       board,
-      content: formatHouseManagementSheet(house, saved, ident),
-    };
-  });
-}
-
-async function mobilizeHouseTroops({ client, guildId, house, actorId, troopType, action, quantity, allHouses = null }) {
-  const TROOP_FIELD_MAP = {
-    infantaria: ['infantariaMob', 'infantariaNaoMob', 'Infantaria'],
-    arqueiros: ['arqueirosMob', 'arqueirosNaoMob', 'Arqueiros'],
-    cavalaria: ['cavalariaMob', 'cavalariaNaoMob', 'Cavalaria'],
-    marinheiros: ['marinheirosMob', 'marinheirosNaoMob', 'Marinheiros'],
-  };
-  const spec = TROOP_FIELD_MAP[troopType];
-  if (!spec) {
-    throw Object.assign(new Error('Tipo de tropa inválido.'), { status: 400 });
-  }
-  const qty = Math.floor(Number(quantity));
-  if (!Number.isFinite(qty) || qty <= 0) {
-    throw Object.assign(new Error('Informe uma quantidade positiva de soldados.'), { status: 400 });
-  }
-  const [mobKey, naoMobKey, label] = spec;
-
-  return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
-    const current = await getHouseManagementRecord(guildId, house.id);
-    const next = { ...current, updatedBy: String(actorId) };
-
-    if (action === 'mobilizar') {
-      if (current[naoMobKey] < qty) {
-        throw Object.assign(
-          new Error(
-            `**${label}** não mobilizada insuficiente: disponível **${formatInt(current[naoMobKey])}**, solicitado **${formatInt(qty)}**.`,
-          ),
-          { status: 400 },
-        );
-      }
-      next[naoMobKey] = current[naoMobKey] - qty;
-      next[mobKey] = current[mobKey] + qty;
-    } else if (action === 'desmobilizar') {
-      if (current[mobKey] < qty) {
-        throw Object.assign(
-          new Error(
-            `**${label}** mobilizada insuficiente: disponível **${formatInt(current[mobKey])}**, solicitado **${formatInt(qty)}**.`,
-          ),
-          { status: 400 },
-        );
-      }
-      next[mobKey] = current[mobKey] - qty;
-      next[naoMobKey] = current[naoMobKey] + qty;
-    } else {
-      throw Object.assign(new Error('Ação inválida (use mobilizar ou desmobilizar).'), { status: 400 });
-    }
-
-    const saved = await saveHouseManagementRecord(guildId, house.id, next);
-    const houses = allHouses || (await listRpHouses(guildId));
-    const board = await refreshHouseManagementBoard(client, guildId, house, saved, houses, { actorId });
-    const hierarchy = getDefaultHierarchyLabels(house, houses);
-
-    await writeAuditLog(client, guildId, {
-      actorId,
-      houseId: house.id,
-      action: 'HOUSE_MGMT_MOBILIZE',
-      summary: `<@${actorId}> executou **${action}** em ${formatInt(qty)} de ${label} em **${house.name}**.`,
-    });
-
-    return {
-      record: saved,
-      board,
-      content: formatHouseManagementSheet(house, saved, hierarchy),
+      content: ctx.content,
     };
   });
 }
@@ -774,8 +1033,6 @@ async function updateHouseEconomy({
   actorId,
   tesouro,
   somarTesouro,
-  tributosRecebidos,
-  tributosPagosManual,
   bloqueioNaval,
   allHouses = null,
 }) {
@@ -785,24 +1042,20 @@ async function updateHouseEconomy({
     if (tesouro !== undefined) nextTesouro = Math.round(Number(tesouro));
     if (somarTesouro !== undefined) nextTesouro += Math.round(Number(somarTesouro));
 
-    let nextTributosPagosManual = current.tributosPagosManual;
-    if (tributosPagosManual !== undefined) {
-      nextTributosPagosManual = tributosPagosManual < 0 ? null : Math.round(Number(tributosPagosManual));
-    }
-
     const saved = await saveHouseManagementRecord(guildId, house.id, {
       ...current,
       tesouro: nextTesouro,
-      tributosRecebidos:
-        tributosRecebidos !== undefined ? Math.max(0, Math.round(Number(tributosRecebidos))) : current.tributosRecebidos,
-      tributosPagosManual: nextTributosPagosManual,
+      tributosPagosManual: null,
       bloqueioNaval: bloqueioNaval !== undefined ? Boolean(bloqueioNaval) : current.bloqueioNaval,
       updatedBy: String(actorId),
     });
 
-    const houses = allHouses || (await listRpHouses(guildId));
-    const board = await refreshHouseManagementBoard(client, guildId, house, saved, houses, { actorId });
-    const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
+    const ctx = await getSheetContext(guildId, house, saved, allHouses, actorId);
+    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { actorId });
+
+    if (bloqueioNaval !== undefined && Boolean(bloqueioNaval) !== Boolean(current.bloqueioNaval)) {
+      void refreshOverlordBoardQuietly(client, guildId, house, ctx.houses);
+    }
 
     await writeAuditLog(client, guildId, {
       actorId,
@@ -813,9 +1066,9 @@ async function updateHouseEconomy({
 
     return {
       record: saved,
-      metrics: computeHouseMetrics(saved, house),
+      metrics: ctx.metrics,
       board,
-      content: formatHouseManagementSheet(house, saved, ident),
+      content: ctx.content,
     };
   });
 }
@@ -823,8 +1076,26 @@ async function updateHouseEconomy({
 async function closeHouseWeek({ client, guildId, house, actorId, applyDebtPenalty = true, allHouses = null }) {
   return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
     const current = await getHouseManagementRecord(guildId, house.id);
-    const metrics = computeHouseMetrics(current, house);
-    const nextTesouro = current.tesouro + metrics.saldoSemanal;
+    if (!current.initialValidated) {
+      throw Object.assign(
+        new Error('A **Ficha Inicial** precisa ser validada pela Staff antes de realizar fechamentos semanais.'),
+        { status: 400 },
+      );
+    }
+
+    const preCtx = await getSheetContext(guildId, house, current, allHouses, actorId);
+    const expectedBudget = getExpectedAttributeBudget(current);
+    if (preCtx.metrics.totalAtributos !== expectedBudget) {
+      const diff = expectedBudget - preCtx.metrics.totalAtributos;
+      throw Object.assign(
+        new Error(
+          `Não é possível fechar a semana com atributos inconsistentes: **${preCtx.metrics.totalAtributos}/${expectedBudget} pontos** (${diff > 0 ? `faltam ${diff}` : `+${Math.abs(diff)}`} pts).`,
+        ),
+        { status: 400 },
+      );
+    }
+
+    const nextTesouro = current.tesouro + preCtx.metrics.saldoSemanal;
     const nextNegativeWeeks = nextTesouro < 0 ? current.semanasNegativas + 1 : 0;
     const lostInfluence =
       applyDebtPenalty && nextNegativeWeeks >= 2 ? Math.min(current.influencia, DEBT_INFLUENCE_PENALTY) : 0;
@@ -833,174 +1104,54 @@ async function closeHouseWeek({ client, guildId, house, actorId, applyDebtPenalt
       ...current,
       tesouro: nextTesouro,
       semanasNegativas: nextNegativeWeeks,
+      weeklyInvestedPoints: 0,
       influencia: Math.max(0, current.influencia - lostInfluence),
+      debtPenaltyPoints: current.debtPenaltyPoints + lostInfluence,
       updatedBy: String(actorId),
     });
 
-    const houses = allHouses || (await listRpHouses(guildId));
-    const board = await refreshHouseManagementBoard(client, guildId, house, saved, houses, { actorId });
-    const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
+    const ctx = await getSheetContext(guildId, house, saved, preCtx.houses, actorId);
+    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { actorId });
 
     await writeAuditLog(client, guildId, {
       actorId,
       houseId: house.id,
       action: 'HOUSE_MGMT_CLOSE_WEEK',
-      summary: `<@${actorId}> fechou a semana de **${house.name}** (Saldo: ${formatGold(metrics.saldoSemanal, { signed: true })}; Tesouro: ${formatGold(nextTesouro)}${lostInfluence ? `; −${lostInfluence} INF por dívida` : ''}).`,
+      summary: `<@${actorId}> fechou a semana de **${house.name}** (Saldo: ${formatGold(preCtx.metrics.saldoSemanal, { signed: true })}; Tesouro: ${formatGold(nextTesouro)}${lostInfluence ? `; −${lostInfluence} INF por dívida` : ''}).`,
     });
 
     return {
       record: saved,
-      saldoAplicado: metrics.saldoSemanal,
+      saldoAplicado: preCtx.metrics.saldoSemanal,
       lostInfluence,
       semanasNegativas: nextNegativeWeeks,
       board,
-      content: formatHouseManagementSheet(house, saved, ident),
-    };
-  });
-}
-
-async function applyHouseManagementForm({
-  client,
-  guildId,
-  house,
-  actorId,
-  formFields,
-  config = null,
-  allHouses = null,
-}) {
-  return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
-    const current = await getHouseManagementRecord(guildId, house.id);
-    const parsed = parseHouseManagementForm(formFields, current, house);
-
-    const nextAttrs = { ...parsed.attrs };
-    let nextTesouro = parsed.economia.tesouro;
-    const investmentSummary = [];
-
-    for (const inv of parsed.investments) {
-      const calc = calculateInvestmentCost(inv.attributeKey, nextAttrs[inv.attributeKey], inv.points);
-      nextAttrs[inv.attributeKey] = calc.end;
-      if (nextTesouro < calc.totalCost) {
-        throw Object.assign(
-          new Error(
-            `Tesouro insuficiente para investir +${inv.points} em **${ATTRIBUTE_LABELS[inv.attributeKey]}**: custo de **${formatGold(calc.totalCost)}**, saldo disponível **${formatGold(nextTesouro)}**.`,
-          ),
-          { status: 400 },
-        );
-      }
-      nextTesouro -= calc.totalCost;
-      investmentSummary.push(
-        `+${inv.points} ${ATTRIBUTE_LABELS[inv.attributeKey]} (${calc.start}→${calc.end}, ${formatGold(calc.totalCost)})`,
-      );
-    }
-
-    if (nextAttrs.poder > nextAttrs.populacao) {
-      throw Object.assign(
-        new Error(
-          `Regra de Sistemas → Casas: **Poder (${nextAttrs.poder})** não pode ultrapassar **População (${nextAttrs.populacao})**.`,
-        ),
-        { status: 400 },
-      );
-    }
-
-    const candidate = normalizeRecord(
-      {
-        ...current,
-        suserano: parsed.identificacao.suserano,
-        vassalos: parsed.identificacao.vassalos,
-        isentoTributo: parsed.identificacao.isentoTributo,
-        ...nextAttrs,
-        ...parsed.troops,
-        tesouro: nextTesouro,
-        tributosRecebidos: parsed.economia.tributosRecebidos,
-        tributosPagosManual: parsed.economia.tributosPagosManual,
-        bloqueioNaval: parsed.economia.bloqueioNaval,
-        updatedBy: String(actorId),
-      },
-      guildId,
-      house.id,
-    );
-
-    const metrics = computeHouseMetrics(candidate, house);
-    if (metrics.totalTropas > metrics.capacidadeMilitar) {
-      throw Object.assign(
-        new Error(
-          `O efetivo total (**${formatInt(metrics.totalTropas)}** soldados) ultrapassa a capacidade militar da Casa (**${formatInt(metrics.capacidadeMilitar)}** soldados, definida por \`min(POD, POP) × 1.000\`).`,
-        ),
-        { status: 400 },
-      );
-    }
-
-    let nextHouse = house;
-    const seatChanged = parsed.identificacao.sede !== (house.seat || '');
-    const lordChanged = !house.noLord && parsed.identificacao.lorde !== (house.lord || '');
-    if (seatChanged || lordChanged) {
-      nextHouse = await updateRpHouse(
-        house.id,
-        {
-          name: house.name,
-          lord: lordChanged ? parsed.identificacao.lorde : house.lord,
-          motto: house.motto,
-          seat: seatChanged ? parsed.identificacao.sede : house.seat,
-          regionId: house.regionId,
-          locationId: house.locationId,
-          crestUrl: house.crestUrl,
-          playable: house.playable,
-          sovereign: house.sovereign,
-          isRoyal: house.isRoyal,
-          noLord: house.noLord,
-          requiresApproval: house.requiresApproval,
-          roleId: house.roleId,
-          maxSlots: house.maxSlots,
-          description: house.description,
-          previousLords: house.previousLords,
-          familyTree: house.familyTree,
-        },
-        guildId,
-      );
-    }
-
-    const saved = await saveHouseManagementRecord(guildId, house.id, candidate);
-    const houses = allHouses || (await listRpHouses(guildId));
-    const board = await refreshHouseManagementBoard(client, guildId, nextHouse, saved, houses, {
-      actorId,
-      config,
-    });
-    const hierarchy = getDefaultHierarchyLabels(nextHouse, houses);
-
-    await writeAuditLog(client, guildId, {
-      actorId,
-      houseId: house.id,
-      action: 'HOUSE_MGMT_FORM',
-      summary: `<@${actorId}> atualizou a gestão de **${nextHouse.name}** via formulário (Atributos: ${metrics.totalAtributos}/${HOUSE_INITIAL_POINTS_BUDGET}; Tesouro: ${formatGold(saved.tesouro)}${investmentSummary.length ? `; Investimento: ${investmentSummary.join(', ')}` : ''}).`,
-    });
-
-    return {
-      house: nextHouse,
-      record: saved,
-      metrics,
-      investmentSummary,
-      board,
-      content: formatHouseManagementSheet(nextHouse, saved, hierarchy),
+      content: ctx.content,
     };
   });
 }
 
 module.exports = {
   checkSovereignAuthorization,
+  getDirectPlayableVassals,
+  getDirectOverlordHouse,
   getDefaultHierarchyLabels,
+  getExpectedAttributeBudget,
+  computeAutoReceivedTributes,
   resolveAutomaticIdentification,
   resolveHouseForMember,
   getHouseManagementRecord,
   buildFormattedSheetForHouse,
   ensureHouseManagementThread,
-  publishHouseManagementBoard,
   refreshHouseManagementBoard,
-  applyHouseManagementForm,
-  updateHouseIdentification,
   updateHouseAttributes,
+  submitInitialHouseSheet,
+  validateInitialHouseSheet,
+  reopenInitialHouseSheet,
+  staffAdjustHouseAttributes,
   investHouseAttribute,
+  buyHouseShips,
   updateHouseTroops,
-  mobilizeHouseTroops,
   updateHouseEconomy,
   closeHouseWeek,
 };

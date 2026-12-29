@@ -30,12 +30,96 @@ const ATTRIBUTE_LABELS = Object.freeze({
 });
 
 const TIER_RANGES = Object.freeze([
-  { max: 10, defUpkeep: 150, lawMod: -0.3, investCost: { defesa: 2000, lei: 1000, poder: 2000, populacao: 1000, riqueza: 5000 } },
-  { max: 30, defUpkeep: 400, lawMod: -0.15, investCost: { defesa: 4000, lei: 2000, poder: 4000, populacao: 2000, riqueza: 10000 } },
-  { max: 50, defUpkeep: 1000, lawMod: 0, investCost: { defesa: 7000, lei: 4000, poder: 6000, populacao: 4000, riqueza: 15000 } },
-  { max: 70, defUpkeep: 2500, lawMod: 0.05, investCost: { defesa: 10000, lei: 6000, poder: 8000, populacao: 6000, riqueza: 20000 } },
-  { max: 90, defUpkeep: 6000, lawMod: 0.1, investCost: { defesa: 13000, lei: 8000, poder: 10000, populacao: 8000, riqueza: 25000 } },
-  { max: 100, defUpkeep: 12000, lawMod: 0.15, investCost: { defesa: 15000, lei: 10000, poder: 15000, populacao: 10000, riqueza: 30000 } },
+  {
+    max: 10,
+    defUpkeep: 150,
+    lawMod: -0.3,
+    investCost: { defesa: 2000, lei: 1000, poder: 2000, populacao: 1000, riqueza: 5000 },
+    labels: {
+      defesa: 'Precária',
+      influencia: 'Insignificante',
+      lei: 'Caótica',
+      poder: 'Fraca',
+      populacao: 'Escassa',
+      riqueza: 'Precária',
+      terras: 'Minúsculas',
+    },
+  },
+  {
+    max: 30,
+    defUpkeep: 400,
+    lawMod: -0.15,
+    investCost: { defesa: 4000, lei: 2000, poder: 4000, populacao: 2000, riqueza: 10000 },
+    labels: {
+      defesa: 'Limitada',
+      influencia: 'Limitada',
+      lei: 'Instável',
+      poder: 'Limitada',
+      populacao: 'Pequena',
+      riqueza: 'Escassa',
+      terras: 'Reduzidas',
+    },
+  },
+  {
+    max: 50,
+    defUpkeep: 1000,
+    lawMod: 0,
+    investCost: { defesa: 7000, lei: 4000, poder: 6000, populacao: 4000, riqueza: 15000 },
+    labels: {
+      defesa: 'Mediana',
+      influencia: 'Moderada',
+      lei: 'Regular',
+      poder: 'Moderada',
+      populacao: 'Moderada',
+      riqueza: 'Moderada',
+      terras: 'Moderadas',
+    },
+  },
+  {
+    max: 70,
+    defUpkeep: 2500,
+    lawMod: 0.05,
+    investCost: { defesa: 10000, lei: 6000, poder: 8000, populacao: 6000, riqueza: 20000 },
+    labels: {
+      defesa: 'Sólida',
+      influencia: 'Respeitável',
+      lei: 'Estável',
+      poder: 'Forte',
+      populacao: 'Elevada',
+      riqueza: 'Próspera',
+      terras: 'Grandes',
+    },
+  },
+  {
+    max: 90,
+    defUpkeep: 6000,
+    lawMod: 0.1,
+    investCost: { defesa: 13000, lei: 8000, poder: 10000, populacao: 8000, riqueza: 25000 },
+    labels: {
+      defesa: 'Robusta',
+      influencia: 'Elevada',
+      lei: 'Consolidada',
+      poder: 'Elevada',
+      populacao: 'Abundante',
+      riqueza: 'Abundante',
+      terras: 'Extensas',
+    },
+  },
+  {
+    max: 100,
+    defUpkeep: 12000,
+    lawMod: 0.15,
+    investCost: { defesa: 15000, lei: 10000, poder: 15000, populacao: 10000, riqueza: 30000 },
+    labels: {
+      defesa: 'Excepcional',
+      influencia: 'Excepcional',
+      lei: 'Exemplar',
+      poder: 'Excepcional',
+      populacao: 'Excepcional',
+      riqueza: 'Excepcional',
+      terras: 'Vastíssimas',
+    },
+  },
 ]);
 
 const TROOP_UPKEEP_PER_100 = Object.freeze({
@@ -52,6 +136,17 @@ function getTierForValue(value) {
 
 function getDefenseUpkeep(defesa) {
   return getTierForValue(defesa).defUpkeep;
+}
+
+function getAttributeClassification(attributeKey, value) {
+  const tier = getTierForValue(value);
+  return tier.labels?.[attributeKey] || '';
+}
+
+function computeBaseRevenue(riqueza, bloqueioNaval = false) {
+  const cleanRiq = Math.max(0, Math.min(100, Number(riqueza) || 0));
+  const gross = cleanRiq * BASE_REVENUE_PER_WEALTH;
+  return bloqueioNaval ? Math.round(gross * (1 - NAVAL_BLOCKADE_REVENUE_PENALTY)) : gross;
 }
 
 function getLawModifierRate(lei) {
@@ -98,7 +193,7 @@ function calculateInvestmentCost(attributeKey, currentValue, points) {
   return { start, end: start + count, totalCost, steps };
 }
 
-function computeHouseMetrics(record, house = {}) {
+function computeHouseMetrics(record, house = {}, { autoTributosRecebidos = null } = {}) {
   const defesa = Math.max(0, Math.min(100, Number(record.defesa) || 0));
   const influencia = Math.max(0, Math.min(100, Number(record.influencia) || 0));
   const lei = Math.max(0, Math.min(100, Number(record.lei) || 0));
@@ -108,6 +203,7 @@ function computeHouseMetrics(record, house = {}) {
   const terras = Math.max(0, Math.min(100, Number(record.terras) || 0));
 
   const totalAtributos = defesa + influencia + lei + poder + populacao + riqueza + terras;
+  const habitantes = populacao * 10000;
   const capacidadeMilitar = Math.min(poder, populacao) * 1000;
 
   const infantariaMob = Math.max(0, Number(record.infantariaMob) || 0);
@@ -124,15 +220,15 @@ function computeHouseMetrics(record, house = {}) {
   const totalNaoMobilizado = infantariaNaoMob + arqueirosNaoMob + cavalariaNaoMob + marinheirosNaoMob;
   const totalTropas = totalMobilizado + totalNaoMobilizado;
 
-  const arrecadacaoBruta = riqueza * BASE_REVENUE_PER_WEALTH;
-  const arrecadacaoBase = record.bloqueioNaval
-    ? Math.round(arrecadacaoBruta * (1 - NAVAL_BLOCKADE_REVENUE_PENALTY))
-    : arrecadacaoBruta;
+  const arrecadacaoBase = computeBaseRevenue(riqueza, Boolean(record.bloqueioNaval));
 
   const modificadorLeiRate = getLawModifierRate(lei);
   const modificadorLeiValor = Math.round(arrecadacaoBase * modificadorLeiRate);
 
-  const tributosRecebidos = Math.max(0, Number(record.tributosRecebidos) || 0);
+  const tributosRecebidos =
+    autoTributosRecebidos !== null && autoTributosRecebidos !== undefined
+      ? Math.max(0, Math.round(Number(autoTributosRecebidos) || 0))
+      : Math.max(0, Number(record.tributosRecebidos) || 0);
   const isTributeExempt = Boolean(house.isRoyal) || Boolean(record.isentoTributo);
   const hasManualTribute =
     record.tributosPagosManual !== null &&
@@ -166,6 +262,7 @@ function computeHouseMetrics(record, house = {}) {
 
   return {
     totalAtributos,
+    habitantes,
     capacidadeMilitar,
     totalMobilizado,
     totalNaoMobilizado,
@@ -206,12 +303,17 @@ function formatLawModifier(rate, value) {
   return `${pctSign}${pct}% (${valSign}${formatInt(value)} dragões de ouro)`;
 }
 
+function formatAttrWithClass(key, value) {
+  const label = getAttributeClassification(key, value);
+  return `${formatAttr(value)}${label ? ` — ${label}` : ''}`;
+}
+
 function formatHouseManagementSheet(
   house,
   record,
-  { resolvedLord = '', defaultSuserano = '', defaultVassalos = '' } = {},
+  { resolvedLord = '', defaultSuserano = '', defaultVassalos = '', autoTributosRecebidos = null } = {},
 ) {
-  const m = computeHouseMetrics(record, house);
+  const m = computeHouseMetrics(record, house, { autoTributosRecebidos });
   const sede = house.seat || 'Não definida';
   const lorde = house.noLord ? 'Sem Lorde' : resolvedLord || house.lord || 'Não definido';
   const suserano = defaultSuserano || (house.isRoyal ? 'Nenhum (Coroa)' : 'Nenhum');
@@ -223,6 +325,11 @@ function formatHouseManagementSheet(
       ? ' *(isenta)*'
       : ' *(20% da base)*';
   const blockadeNote = record.bloqueioNaval ? ' *(bloqueio naval −20%)*' : '';
+  const phaseBadge = record.initialValidated
+    ? `✅ Validada • Investimentos da semana: ${record.weeklyInvestedPoints || 0}/${MAX_WEEKLY_INVESTMENT_POINTS}`
+    : record.initialSubmitted
+      ? '⏳ Ficha inicial enviada — aguardando validação da Staff'
+      : '📝 Ficha inicial em preenchimento';
 
   return [
     '### 👑 IDENTIFICAÇÃO',
@@ -231,15 +338,17 @@ function formatHouseManagementSheet(
     `**Lorde:** ${lorde}`,
     `**Suserano:** ${suserano}`,
     `**Vassalos:** ${vassalos}`,
+    `**Situação:** ${phaseBadge}`,
     '',
     '### 📊 ATRIBUTOS',
-    `**Defesa:** ${formatAttr(record.defesa)}`,
-    `**Influência:** ${formatAttr(record.influencia)}`,
-    `**Lei:** ${formatAttr(record.lei)}`,
-    `**Poder:** ${formatAttr(record.poder)}`,
-    `**População:** ${formatAttr(record.populacao)}`,
-    `**Riqueza:** ${formatAttr(record.riqueza)}`,
-    `**Terras:** ${formatAttr(record.terras)}`,
+    `**Defesa:** ${formatAttrWithClass('defesa', record.defesa)}`,
+    `**Influência:** ${formatAttrWithClass('influencia', record.influencia)}`,
+    `**Lei:** ${formatAttrWithClass('lei', record.lei)}`,
+    `**Poder:** ${formatAttrWithClass('poder', record.poder)}`,
+    `**População:** ${formatAttrWithClass('populacao', record.populacao)}`,
+    `**Riqueza:** ${formatAttrWithClass('riqueza', record.riqueza)}`,
+    `**Terras:** ${formatAttrWithClass('terras', record.terras)}`,
+    `**Total:** ${m.totalAtributos} pontos • **Habitantes:** ${formatInt(m.habitantes)}`,
     '',
     '### ⚔️ FORÇA MILITAR',
     `**Capacidade militar:** ${formatInt(m.capacidadeMilitar)} soldados`,
@@ -268,7 +377,7 @@ function formatHouseManagementSheet(
     `**Tesouro:** ${formatGold(record.tesouro)}`,
     `**Arrecadação base:** ${formatGold(m.arrecadacaoBase)}${blockadeNote}`,
     `**Modificador de Lei:** ${formatLawModifier(m.modificadorLeiRate, m.modificadorLeiValor)}`,
-    `**Tributos recebidos:** ${formatGold(m.tributosRecebidos)}`,
+    `**Tributos recebidos:** ${formatGold(m.tributosRecebidos)} *(20% dos vassalos diretos)*`,
     `**Tributos pagos:** ${formatGold(m.tributosPagos)}${tributeNote}`,
     `**Manutenção militar:** ${formatGold(m.manutencaoMilitar)}`,
     `**Manutenção defensiva:** ${formatGold(m.manutencaoDefensiva)}`,
@@ -558,6 +667,8 @@ module.exports = {
   TROOP_UPKEEP_PER_100,
   getTierForValue,
   getDefenseUpkeep,
+  getAttributeClassification,
+  computeBaseRevenue,
   getLawModifierRate,
   getInvestmentStepCost,
   calculateInvestmentCost,

@@ -16,6 +16,8 @@ const MODAL_TRIGGER_PREFIXES = [
   'gestao-casa:btn:naomob',
   'gestao-casa:btn:eco',
   'gestao-casa:btn:invest',
+  'gestao-casa:btn:ships',
+  'gestao-casa:btn:staff-attrs',
 ];
 
 const UPDATE_IN_PLACE_PREFIXES = [
@@ -24,6 +26,9 @@ const UPDATE_IN_PLACE_PREFIXES = [
   'rp:wiz:skills-set',
   'rp:wiz:blessing-set',
   'rp:wiz:lord-toggle',
+  'gestao-casa:btn:submit-initial',
+  'gestao-casa:btn:staff-validate',
+  'gestao-casa:btn:staff-reopen',
   'gestao-casa:btn:close-week',
 ];
 

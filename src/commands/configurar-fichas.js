@@ -48,8 +48,8 @@ module.exports = {
         .addChannelOption((opt) =>
           opt
             .setName('chat_gestao_casas')
-            .setDescription('Canal (texto ou fórum) onde o bot cria automaticamente o tópico de gestão de cada Casa')
-            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildForum),
+            .setDescription('Canal de texto onde o bot cria automaticamente o tópico privado de gestão de cada Casa')
+            .addChannelTypes(ChannelType.GuildText),
         )
         .addRoleOption((opt) =>
           opt

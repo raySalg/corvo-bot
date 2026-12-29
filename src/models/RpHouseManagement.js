@@ -38,6 +38,12 @@ function fromRow(row) {
     isentoTributo: Boolean(row.isento_tributo),
     bloqueioNaval: Boolean(row.bloqueio_naval),
     semanasNegativas: Number(row.semanas_negativas ?? 0),
+    investedPoints: Number(row.invested_points ?? 0),
+    debtPenaltyPoints: Number(row.debt_penalty_points ?? 0),
+    weeklyInvestedPoints: Number(row.weekly_invested_points ?? 0),
+    staffBonusPoints: Number(row.staff_bonus_points ?? 0),
+    initialSubmitted: Boolean(row.initial_submitted),
+    initialValidated: Boolean(row.initial_validated),
     boardChannelId: row.board_channel_id ?? '',
     boardMessageId: row.board_message_id ?? '',
     updatedBy: row.updated_by ?? '',
@@ -77,6 +83,16 @@ function toRow(payload = {}) {
   if (payload.isentoTributo !== undefined) row.isento_tributo = Boolean(payload.isentoTributo);
   if (payload.bloqueioNaval !== undefined) row.bloqueio_naval = Boolean(payload.bloqueioNaval);
   if (payload.semanasNegativas !== undefined) row.semanas_negativas = Math.round(Number(payload.semanasNegativas) || 0);
+  if (payload.investedPoints !== undefined) row.invested_points = Math.max(0, Math.round(Number(payload.investedPoints) || 0));
+  if (payload.debtPenaltyPoints !== undefined) row.debt_penalty_points = Math.max(0, Math.round(Number(payload.debtPenaltyPoints) || 0));
+  if (payload.weeklyInvestedPoints !== undefined) {
+    row.weekly_invested_points = Math.max(0, Math.min(2, Math.round(Number(payload.weeklyInvestedPoints) || 0)));
+  }
+  if (payload.staffBonusPoints !== undefined) {
+    row.staff_bonus_points = Math.round(Number(payload.staffBonusPoints) || 0);
+  }
+  if (payload.initialSubmitted !== undefined) row.initial_submitted = Boolean(payload.initialSubmitted);
+  if (payload.initialValidated !== undefined) row.initial_validated = Boolean(payload.initialValidated);
   if (payload.boardChannelId !== undefined) row.board_channel_id = String(payload.boardChannelId ?? '');
   if (payload.boardMessageId !== undefined) row.board_message_id = String(payload.boardMessageId ?? '');
   if (payload.updatedBy !== undefined) row.updated_by = String(payload.updatedBy ?? '');
@@ -95,6 +111,15 @@ const RpHouseManagement = {
       .maybeSingle();
     throwIfSupabaseError(error, TABLE);
     return fromRow(data);
+  },
+
+  async listByGuild(guildId) {
+    const { data, error } = await getSupabaseClient()
+      .from(TABLE)
+      .select('*')
+      .eq('guild_id', String(guildId));
+    throwIfSupabaseError(error, TABLE);
+    return (data || []).map(fromRow);
   },
 
   async upsert(guildId, houseId, payload) {
