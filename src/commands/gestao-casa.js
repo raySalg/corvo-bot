@@ -11,7 +11,7 @@ const { sendEphemeral } = require('../utils/interactionReply');
 const { listRpHouses } = require('../services/rpHouses');
 const { hasSheetApproverPermission } = require('../services/rpConfigService');
 const {
-  checkSovereignAuthorization,
+  verifySovereignAuthorization,
   resolveHouseForMember,
   getHouseManagementRecord,
   buildFormattedSheetForHouse,
@@ -259,12 +259,15 @@ module.exports = {
       requireEdit: false,
     });
 
-    const isSovereign = checkSovereignAuthorization({
-      userId: interaction.user.id,
-      memberRoleIds: getMemberRoleIdSet(interaction.member),
-      house,
-      config,
-    }).ok;
+    const isSovereign = (
+      await verifySovereignAuthorization({
+        guild,
+        userId: interaction.user.id,
+        memberRoleIds: getMemberRoleIdSet(interaction.member),
+        house,
+        config,
+      })
+    ).ok;
 
     if (publico && interaction.channel?.isTextBased?.()) {
       const built = await buildFormattedSheetForHouse(guild.id, house, allHouses, interaction.user.id, {

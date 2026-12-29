@@ -30,6 +30,10 @@ const {
 } = require('./rpConfigService');
 const { refreshVacancyBoard } = require('./rpVacancyBoard');
 const { refreshBlessingsBoard } = require('./rpBlessingsBoard');
+const {
+  grantHouseThreadAccessQuietly,
+  refreshHouseBoardsByIdsQuietly,
+} = require('./rpHouseManagement');
 const { withKeyLock } = require('./rpMutex');
 const {
   SHEET_STATUSES,
@@ -1342,6 +1346,9 @@ async function approveSheet({
   }
 
   await refreshVacancyBoard(client, guildId).catch(() => {});
+  if (updated.wantsSovereign && updated.houseId) {
+    void grantHouseThreadAccessQuietly(client, guild, updated.houseId, updated.userId, { announce: true });
+  }
   await writeAuditLog(client, guildId, {
     actorId,
     targetUserId: updated.userId,
@@ -1897,6 +1904,7 @@ async function handleGuildMemberLeave(client, member) {
 
     await refreshVacancyBoard(client, guild.id).catch(() => {});
     void refreshBlessingsBoard(client, guild.id).catch(() => {});
+    void refreshHouseBoardsByIdsQuietly(client, guild.id, [...releasedHouseIds]);
 
     await writeAuditLog(client, guild.id, {
       actorId: 'system',
@@ -2409,6 +2417,11 @@ async function adminSetSovereign({ client, guild, actorId, targetUserId, isSover
   }
   await refreshWizardMessage(client, guildId, updated);
   await refreshVacancyBoard(client, guildId).catch(() => {});
+  if (want && sheet.houseId) {
+    void grantHouseThreadAccessQuietly(client, guild, sheet.houseId, targetUserId, { announce: true });
+  } else if (sheet.houseId) {
+    void refreshHouseBoardsByIdsQuietly(client, guildId, [sheet.houseId]);
+  }
   await writeAuditLog(client, guildId, {
     actorId,
     targetUserId,

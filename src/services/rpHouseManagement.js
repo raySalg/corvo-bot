@@ -3,6 +3,7 @@ const path = require('node:path');
 const {
   ChannelType,
   ThreadAutoArchiveDuration,
+  PermissionFlagsBits,
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
@@ -220,11 +221,51 @@ function checkSovereignAuthorization({ userId, memberRoleIds, house, config }) {
   if (registeredLordId && registeredLordId !== String(userId)) {
     return {
       ok: false,
+      blockedByRegisteredLord: registeredLordId,
       reason: `Apenas o soberano registrado de **${house.name}** (<@${registeredLordId}>) pode editar esta gestão.`,
     };
   }
 
   return { ok: true };
+}
+
+async function isRegisteredLordStillHoldingRoles(guild, house, config, registeredLordId) {
+  if (!guild || !registeredLordId) return true;
+  const leaderTitle = house.isRoyal ? 'Rei/Rainha' : 'Soberano/Soberana';
+  const requiredLeaderRoleId = String(config?.titleRoles?.[leaderTitle] || '').trim();
+  const houseRoleId = String(house.roleId || '').trim();
+  if (!requiredLeaderRoleId || !houseRoleId) return true;
+
+  const prevMember =
+    guild.members?.cache?.get(registeredLordId) ||
+    (guild.members?.fetch ? await guild.members.fetch(registeredLordId).catch(() => null) : null);
+  if (!prevMember) return false;
+  const prevRoles = getMemberRoleIdSet(prevMember);
+  return prevRoles.has(houseRoleId) && prevRoles.has(requiredLeaderRoleId);
+}
+
+async function verifySovereignAuthorization({ guild, userId, memberRoleIds, house, config }) {
+  const base = checkSovereignAuthorization({ userId, memberRoleIds, house, config });
+  if (base.ok || !base.blockedByRegisteredLord || !guild) return base;
+
+  const stillActive = await isRegisteredLordStillHoldingRoles(guild, house, config, base.blockedByRegisteredLord);
+  if (!stillActive) {
+    return { ok: true, supersededPreviousLordId: base.blockedByRegisteredLord };
+  }
+  return base;
+}
+
+function isStaffOrApproverMember(member, config) {
+  if (!member) return false;
+  if (
+    member.permissions?.has?.(PermissionFlagsBits.Administrator) ||
+    member.permissions?.has?.(PermissionFlagsBits.ManageGuild)
+  ) {
+    return true;
+  }
+  const approverRoleId = String(config?.approverRoleId || '').trim();
+  if (!approverRoleId) return false;
+  return getMemberRoleIdSet(member).has(approverRoleId);
 }
 
 function hasHousePlayers(house) {
@@ -293,9 +334,12 @@ async function resolveHouseForMember({ guildId, userId, member, requestedHouseId
       throw Object.assign(new Error('Casa não encontrada. Selecione uma opção da lista.'), { status: 404 });
     }
   } else {
-    const authorizedHouses = allHouses.filter(
-      (h) => checkSovereignAuthorization({ userId, memberRoleIds, house: h, config }).ok,
-    );
+    const guild = member?.guild || null;
+    const authorizedHouses = [];
+    for (const h of allHouses) {
+      const auth = await verifySovereignAuthorization({ guild, userId, memberRoleIds, house: h, config });
+      if (auth.ok) authorizedHouses.push(h);
+    }
 
     if (authorizedHouses.length === 1) {
       house = authorizedHouses[0];
@@ -333,7 +377,13 @@ async function resolveHouseForMember({ guildId, userId, member, requestedHouseId
   }
 
   if (requireEdit) {
-    const auth = checkSovereignAuthorization({ userId, memberRoleIds, house, config });
+    const auth = await verifySovereignAuthorization({
+      guild: member?.guild || null,
+      userId,
+      memberRoleIds,
+      house,
+      config,
+    });
     if (!auth.ok) {
       throw Object.assign(new Error(auth.reason), { status: 403 });
     }
@@ -412,6 +462,7 @@ async function resolveAutomaticIdentification(guildId, house, allHouses = [], ac
     return { ...hierarchy, resolvedLord: 'Sem Lorde' };
   }
 
+  const cleanActorId = actorId && actorId !== 'system' ? String(actorId).trim() : '';
   const active = Array.isArray(house.activeMembers) ? house.activeMembers : [];
   const pending = Array.isArray(house.pendingMembers) ? house.pendingMembers : [];
   const lordEntry =
@@ -419,12 +470,35 @@ async function resolveAutomaticIdentification(guildId, house, allHouses = [], ac
     pending.find((m) => Boolean(m?.isLord)) ||
     null;
 
-  let resolvedLord = String(lordEntry?.characterName || '').trim();
-  const lookupUserId = String(lordEntry?.userId || actorId || '').trim();
+  let resolvedLord = '';
 
-  if (!resolvedLord && lookupUserId && isDatabaseReady()) {
+  // Se um novo soberano assumiu por cargo antes da ficha anterior ser arquivada, prioriza a ficha ativa dele na Casa
+  if (cleanActorId && (!lordEntry || String(lordEntry.userId) !== cleanActorId)) {
+    const actorEntry =
+      active.find((m) => String(m?.userId) === cleanActorId) ||
+      pending.find((m) => String(m?.userId) === cleanActorId) ||
+      null;
+    if (actorEntry?.characterName?.trim()) {
+      resolvedLord = actorEntry.characterName.trim();
+    } else if (isDatabaseReady()) {
+      try {
+        const sheet = await CharacterSheet.findActiveByUser(guildId, cleanActorId);
+        if (sheet && String(sheet.houseId) === String(house.id) && sheet.identity?.name?.trim()) {
+          resolvedLord = sheet.identity.name.trim();
+        }
+      } catch {
+        // ignore sheet lookup failure
+      }
+    }
+  }
+
+  if (!resolvedLord) {
+    resolvedLord = String(lordEntry?.characterName || '').trim();
+  }
+
+  if (!resolvedLord && lordEntry?.userId && isDatabaseReady()) {
     try {
-      const sheet = await CharacterSheet.findActiveByUser(guildId, lookupUserId);
+      const sheet = await CharacterSheet.findActiveByUser(guildId, String(lordEntry.userId));
       if (sheet && String(sheet.houseId) === String(house.id) && sheet.identity?.name?.trim()) {
         resolvedLord = sheet.identity.name.trim();
       }
@@ -520,6 +594,9 @@ async function refreshHouseManagementBoard(
       if (channel?.isTextBased?.()) {
         if (channel.isThread?.() && channel.archived) {
           await channel.setArchived(false).catch(() => {});
+        }
+        if (channel.isThread?.() && actorId && actorId !== 'system') {
+          await channel.members.add(String(actorId)).catch(() => {});
         }
         const message = await channel.messages.fetch(record.boardMessageId).catch(() => null);
         if (message) {
@@ -1355,8 +1432,162 @@ function startHouseWeeklyScheduler(client) {
   console.log('[Corvo] Agendador semanal de Gestão de Casas ativo (Todo domingo às 00:00 America/Sao_Paulo).');
 }
 
+async function grantHouseThreadAccessQuietly(client, guild, houseId, userId, { announce = true } = {}) {
+  if (!client || !guild || !houseId || !userId) return { granted: false };
+  const guildId = String(guild.id);
+  const targetUserId = String(userId);
+  try {
+    const [allHouses, config, record] = await Promise.all([
+      listRpHouses(guildId),
+      getGuildRpConfig(guildId),
+      getHouseManagementRecord(guildId, houseId),
+    ]);
+    if (!record?.boardChannelId) return { granted: false, noThread: true };
+    const house = allHouses.find((h) => String(h.id) === String(houseId));
+    if (!house || house.noLord) return { granted: false };
+
+    const thread = await client.channels.fetch(record.boardChannelId).catch(() => null);
+    if (!thread?.isThread?.()) return { granted: false };
+
+    if (thread.archived) {
+      await thread.setArchived(false).catch(() => {});
+    }
+
+    const alreadyMember = Boolean(await thread.members.fetch(targetUserId).catch(() => null));
+    await thread.members.add(targetUserId).catch(() => {});
+
+    await refreshHouseManagementBoard(client, guildId, house, record, allHouses, {
+      actorId: targetUserId,
+      config,
+      allowCreate: false,
+    }).catch(() => {});
+
+    if (announce && !alreadyMember) {
+      const leaderTitle = house.isRoyal ? 'Rei/Rainha' : 'Soberano/Soberana';
+      await thread
+        .send({
+          content: `👑 <@${targetUserId}> recebeu o cargo de **${leaderTitle}** de **${house.name}** e agora tem acesso ao tópico e à ficha da Casa.`,
+        })
+        .catch(() => {});
+
+      await writeAuditLog(client, guildId, {
+        actorId: 'system',
+        targetUserId,
+        houseId: house.id,
+        action: 'HOUSE_MGMT_SOVEREIGN_ACCESS_GRANTED',
+        summary: `<@${targetUserId}> recebeu acesso automático ao tópico de gestão de **${house.name}** (<#${thread.id}>).`,
+      });
+    }
+
+    return { granted: true, alreadyMember, threadId: thread.id };
+  } catch {
+    return { granted: false };
+  }
+}
+
+async function syncHouseManagementAccessFromRoles(client, oldMember, newMember) {
+  const guild = newMember?.guild;
+  const userId = String(newMember?.id || '');
+  if (!client || !guild || !userId) return { granted: 0, revoked: 0 };
+
+  const oldRoleIds = getMemberRoleIdSet(oldMember);
+  const newRoleIds = getMemberRoleIdSet(newMember);
+  const oldWasPartial = Boolean(oldMember?.partial);
+
+  const [allHouses, config, mgmtMap] = await Promise.all([
+    listRpHouses(guild.id),
+    getGuildRpConfig(guild.id),
+    listGuildManagementMap(guild.id),
+  ]);
+
+  let granted = 0;
+  let revoked = 0;
+
+  for (const house of allHouses) {
+    if (house.noLord || !house.roleId) continue;
+    const record = mgmtMap.get(String(house.id));
+    if (!record?.boardChannelId) continue;
+
+    const leaderTitle = house.isRoyal ? 'Rei/Rainha' : 'Soberano/Soberana';
+    const leaderRoleId = String(config?.titleRoles?.[leaderTitle] || '').trim();
+    const houseRoleId = String(house.roleId || '').trim();
+    if (!leaderRoleId || !houseRoleId) continue;
+
+    const hadBoth = !oldWasPartial && oldRoleIds.has(houseRoleId) && oldRoleIds.has(leaderRoleId);
+    const hasBoth = newRoleIds.has(houseRoleId) && newRoleIds.has(leaderRoleId);
+
+    if (hasBoth && !hadBoth) {
+      const auth = await verifySovereignAuthorization({
+        guild,
+        userId,
+        memberRoleIds: newRoleIds,
+        house,
+        config,
+      });
+      if (!auth.ok) continue;
+
+      const res = await grantHouseThreadAccessQuietly(client, guild, house.id, userId, { announce: true });
+      if (res.granted && !res.alreadyMember) granted += 1;
+    } else if (hadBoth && !hasBoth) {
+      try {
+        const thread = await client.channels.fetch(record.boardChannelId).catch(() => null);
+        if (thread?.isThread?.()) {
+          if (!isStaffOrApproverMember(newMember, config)) {
+            if (thread.archived) await thread.setArchived(false).catch(() => {});
+            await thread.members.remove(userId).catch(() => {});
+            revoked += 1;
+          }
+        }
+        await refreshHouseManagementBoard(client, guild.id, house, record, allHouses, {
+          config,
+          allowCreate: false,
+        }).catch(() => {});
+      } catch {
+        // non-fatal
+      }
+    }
+  }
+
+  return { granted, revoked };
+}
+
+async function refreshHouseBoardsByIdsQuietly(client, guildId, houseIds = []) {
+  if (!client || !guildId || !Array.isArray(houseIds) || houseIds.length === 0) return;
+  try {
+    const [allHouses, mgmtMap] = await Promise.all([
+      listRpHouses(guildId),
+      listGuildManagementMap(guildId),
+    ]);
+    const refreshed = new Set();
+    for (const rawId of houseIds) {
+      const house = allHouses.find((h) => String(h.id) === String(rawId));
+      if (!house) continue;
+      const rec = mgmtMap.get(String(house.id));
+      if (rec?.boardChannelId && rec?.boardMessageId && !refreshed.has(String(house.id))) {
+        refreshed.add(String(house.id));
+        await refreshHouseManagementBoard(client, guildId, house, rec, allHouses, {
+          allowCreate: false,
+        }).catch(() => {});
+      }
+      const overlord = getDirectOverlordHouse(house, allHouses);
+      if (overlord && !refreshed.has(String(overlord.id))) {
+        const ovRec = mgmtMap.get(String(overlord.id));
+        if (ovRec?.boardChannelId && ovRec?.boardMessageId) {
+          refreshed.add(String(overlord.id));
+          await refreshHouseManagementBoard(client, guildId, overlord, ovRec, allHouses, {
+            allowCreate: false,
+          }).catch(() => {});
+        }
+      }
+    }
+  } catch {
+    // non-fatal
+  }
+}
+
 module.exports = {
   checkSovereignAuthorization,
+  verifySovereignAuthorization,
   hasHousePlayers,
   getDirectPlayableVassals,
   getDirectOverlordHouse,
@@ -1369,6 +1600,9 @@ module.exports = {
   buildFormattedSheetForHouse,
   ensureHouseManagementThread,
   refreshHouseManagementBoard,
+  grantHouseThreadAccessQuietly,
+  syncHouseManagementAccessFromRoles,
+  refreshHouseBoardsByIdsQuietly,
   setHouseWizardStep,
   updateHouseAttributes,
   submitInitialHouseSheet,

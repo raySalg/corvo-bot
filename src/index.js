@@ -20,7 +20,10 @@ const { startBoatosScheduler } = require('./services/boatosSchedule');
 const { startMessageScheduler } = require('./services/messageSchedule');
 const { startClimateScheduler } = require('./services/climateSchedule');
 const { startRpTtlWorker } = require('./services/rpTtlWorker');
-const { startHouseWeeklyScheduler } = require('./services/rpHouseManagement');
+const {
+  startHouseWeeklyScheduler,
+  syncHouseManagementAccessFromRoles,
+} = require('./services/rpHouseManagement');
 const { syncSlashCommands } = require('./services/commandSync');
 const {
   handleGuildMemberLeave,
@@ -144,6 +147,11 @@ client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
     await syncTitleFromRoles(client, newMember);
   } catch (error) {
     console.error('[Corvo] Erro ao sincronizar Título por cargo:', error.message ?? error);
+  }
+  try {
+    await syncHouseManagementAccessFromRoles(client, oldMember, newMember);
+  } catch (error) {
+    console.error('[Corvo] Erro ao sincronizar acesso de Gestão de Casas por cargo:', error.message ?? error);
   }
 });
 
