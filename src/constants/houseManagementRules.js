@@ -273,6 +273,272 @@ function formatHouseManagementSheet(house, record, { defaultSuserano = '', defau
   ].join('\n');
 }
 
+function normalizeKey(raw) {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function parsePtNumber(raw, { allowNegative = false } = {}) {
+  const cleaned = String(raw ?? '')
+    .trim()
+    .replace(/drag[oõ]es(?:\s+de\s+ouro)?/gi, '')
+    .replace(/soldados?/gi, '')
+    .replace(/\/100$/i, '')
+    .replace(/\./g, '')
+    .replace(/,/g, '.')
+    .replace(/\s+/g, '');
+  if (!cleaned || !/^-?\d+(?:\.\d+)?$/.test(cleaned)) return null;
+  const num = Math.round(Number(cleaned));
+  if (!Number.isFinite(num)) return null;
+  if (!allowNegative && num < 0) return null;
+  return num;
+}
+
+function parsePtBoolean(raw) {
+  const norm = normalizeKey(raw);
+  if (['sim', 's', 'true', '1', 'ativo', 'ativado', 'yes'].includes(norm)) return true;
+  if (['nao', 'n', 'false', '0', 'inativo', 'desativado', 'no', 'nenhum', ''].includes(norm)) return false;
+  return null;
+}
+
+function parseKeyValueLines(text) {
+  const map = new Map();
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const sepIdx = trimmed.indexOf(':');
+    if (sepIdx === -1) continue;
+    const key = normalizeKey(trimmed.slice(0, sepIdx));
+    const value = trimmed.slice(sepIdx + 1).trim();
+    if (key) map.set(key, value);
+  }
+  return map;
+}
+
+const ATTR_KEY_ALIASES = Object.freeze({
+  defesa: 'defesa',
+  def: 'defesa',
+  influencia: 'influencia',
+  inf: 'influencia',
+  lei: 'lei',
+  poder: 'poder',
+  pod: 'poder',
+  populacao: 'populacao',
+  pop: 'populacao',
+  riqueza: 'riqueza',
+  riq: 'riqueza',
+  terras: 'terras',
+  ter: 'terras',
+});
+
+function parseInvestmentLine(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed || ['nenhum', 'nao', 'não', '-'].includes(trimmed.toLowerCase())) {
+    return [];
+  }
+  const parts = trimmed
+    .split(/[|,;]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const items = [];
+  let totalPoints = 0;
+
+  for (const part of parts) {
+    const match = part.match(/^([a-zA-ZÀ-ÿ\s]+?)\s*\+?\s*(\d+)$/);
+    if (!match) {
+      throw Object.assign(
+        new Error(`Formato inválido em **Investimento semanal**: \`${part}\`. Use ex.: \`Defesa +1\` ou \`Defesa +1, Lei +1\`.`),
+        { status: 400 },
+      );
+    }
+    const attrKey = ATTR_KEY_ALIASES[normalizeKey(match[1])];
+    if (!attrKey) {
+      throw Object.assign(
+        new Error(`Atributo desconhecido em **Investimento semanal**: \`${match[1].trim()}\`.`),
+        { status: 400 },
+      );
+    }
+    if (!INVESTABLE_ATTRIBUTES.has(attrKey)) {
+      throw Object.assign(
+        new Error('**Influência** e **Terras** ficam fora da compra por investimento semanal (Sistemas → Casas).'),
+        { status: 400 },
+      );
+    }
+    const pts = Number(match[2]);
+    if (!Number.isInteger(pts) || pts < 1) {
+      throw Object.assign(new Error('Informe pelo menos +1 ponto no investimento semanal.'), { status: 400 });
+    }
+    totalPoints += pts;
+    items.push({ attributeKey: attrKey, points: pts });
+  }
+
+  if (totalPoints > MAX_WEEKLY_INVESTMENT_POINTS) {
+    throw Object.assign(
+      new Error(`Regra de Sistemas → Casas: máximo de **${MAX_WEEKLY_INVESTMENT_POINTS} pontos** por semana no investimento (informado: ${totalPoints}).`),
+      { status: 400 },
+    );
+  }
+
+  return items;
+}
+
+function parseHouseManagementForm({ identificacaoText, atributosText, militarText, economiaText, investimentoText }, currentRecord, house) {
+  const idMap = parseKeyValueLines(identificacaoText);
+  const attrMap = parseKeyValueLines(atributosText);
+  const milMap = parseKeyValueLines(militarText);
+  const ecoMap = parseKeyValueLines(economiaText);
+
+  // 1. Identificação
+  const sede = idMap.has('sede') ? idMap.get('sede').slice(0, 80) : house.seat || '';
+  const lorde = idMap.has('lorde') ? idMap.get('lorde').slice(0, 80) : house.lord || '';
+  const suserano = idMap.has('suserano') ? idMap.get('suserano').slice(0, 120) : currentRecord.suserano || '';
+  const vassalos = idMap.has('vassalos') ? idMap.get('vassalos').slice(0, 400) : currentRecord.vassalos || '';
+  let isentoTributo = Boolean(currentRecord.isentoTributo);
+  if (idMap.has('isento de tributo') || idMap.has('isento tributo')) {
+    const rawVal = idMap.get('isento de tributo') ?? idMap.get('isento tributo');
+    const parsedBool = parsePtBoolean(rawVal);
+    if (parsedBool === null) {
+      throw Object.assign(new Error('Em **Identificação**, use `Sim` ou `Não` em `Isento de tributo`.'), { status: 400 });
+    }
+    isentoTributo = parsedBool;
+  }
+
+  // 2. Atributos
+  const attrs = {
+    defesa: currentRecord.defesa,
+    influencia: currentRecord.influencia,
+    lei: currentRecord.lei,
+    poder: currentRecord.poder,
+    populacao: currentRecord.populacao,
+    riqueza: currentRecord.riqueza,
+    terras: currentRecord.terras,
+  };
+  for (const [k, rawVal] of attrMap.entries()) {
+    const key = ATTR_KEY_ALIASES[k];
+    if (!key) continue;
+    const val = parsePtNumber(rawVal);
+    if (val === null || val < 0 || val > 100) {
+      throw Object.assign(
+        new Error(`Valor inválido para **${ATTRIBUTE_LABELS[key]}**: \`${rawVal}\`. Use um número inteiro de **0 a 100**.`),
+        { status: 400 },
+      );
+    }
+    attrs[key] = val;
+  }
+
+  // 3. Força Militar (Mobilizada / Não mobilizada)
+  const troops = {
+    infantariaMob: currentRecord.infantariaMob,
+    infantariaNaoMob: currentRecord.infantariaNaoMob,
+    arqueirosMob: currentRecord.arqueirosMob,
+    arqueirosNaoMob: currentRecord.arqueirosNaoMob,
+    cavalariaMob: currentRecord.cavalariaMob,
+    cavalariaNaoMob: currentRecord.cavalariaNaoMob,
+    marinheirosMob: currentRecord.marinheirosMob,
+    marinheirosNaoMob: currentRecord.marinheirosNaoMob,
+    navios: currentRecord.navios,
+  };
+
+  const troopSpecs = [
+    ['infantaria', 'infantariaMob', 'infantariaNaoMob', 'Infantaria'],
+    ['arqueiros', 'arqueirosMob', 'arqueirosNaoMob', 'Arqueiros'],
+    ['cavalaria', 'cavalariaMob', 'cavalariaNaoMob', 'Cavalaria'],
+    ['marinheiros', 'marinheirosMob', 'marinheirosNaoMob', 'Marinheiros'],
+  ];
+
+  for (const [key, mobField, naoMobField, label] of troopSpecs) {
+    if (!milMap.has(key)) continue;
+    const rawVal = milMap.get(key);
+    const parts = rawVal.split(/[\/|]/).map((s) => s.trim());
+    if (parts.length !== 2) {
+      throw Object.assign(
+        new Error(`Em **Força Militar**, informe **${label}** no formato \`Mobilizada / Não mobilizada\` (ex.: \`1000 / 2000\`).`),
+        { status: 400 },
+      );
+    }
+    const mob = parsePtNumber(parts[0]);
+    const naoMob = parsePtNumber(parts[1]);
+    if (mob === null || naoMob === null) {
+      throw Object.assign(
+        new Error(`Valores inválidos em **${label}**: \`${rawVal}\`. Use números inteiros ≥ 0 no formato \`Mobilizada / Não mobilizada\`.`),
+        { status: 400 },
+      );
+    }
+    troops[mobField] = mob;
+    troops[naoMobField] = naoMob;
+  }
+
+  if (milMap.has('navios')) {
+    const navios = parsePtNumber(milMap.get('navios'));
+    if (navios === null) {
+      throw Object.assign(new Error(`Valor inválido em **Navios**: \`${milMap.get('navios')}\`.`), { status: 400 });
+    }
+    troops.navios = navios;
+  }
+
+  // 4. Economia
+  let tesouro = currentRecord.tesouro;
+  if (ecoMap.has('tesouro')) {
+    const val = parsePtNumber(ecoMap.get('tesouro'), { allowNegative: true });
+    if (val === null) {
+      throw Object.assign(new Error(`Valor inválido em **Tesouro**: \`${ecoMap.get('tesouro')}\`.`), { status: 400 });
+    }
+    tesouro = val;
+  }
+
+  let tributosRecebidos = currentRecord.tributosRecebidos;
+  if (ecoMap.has('tributos recebidos')) {
+    const val = parsePtNumber(ecoMap.get('tributos recebidos'));
+    if (val === null) {
+      throw Object.assign(new Error(`Valor inválido em **Tributos recebidos**: \`${ecoMap.get('tributos recebidos')}\`.`), { status: 400 });
+    }
+    tributosRecebidos = val;
+  }
+
+  let tributosPagosManual = currentRecord.tributosPagosManual;
+  if (ecoMap.has('tributos pagos')) {
+    const rawVal = ecoMap.get('tributos pagos');
+    const norm = normalizeKey(rawVal);
+    if (!norm || norm === 'auto' || norm === 'automatico') {
+      tributosPagosManual = null;
+    } else {
+      const val = parsePtNumber(rawVal);
+      if (val === null) {
+        throw Object.assign(
+          new Error(`Valor inválido em **Tributos pagos**: \`${rawVal}\`. Use \`Auto\` (20% da base / isento para Coroa) ou um número inteiro ≥ 0.`),
+          { status: 400 },
+        );
+      }
+      tributosPagosManual = val;
+    }
+  }
+
+  let bloqueioNaval = Boolean(currentRecord.bloqueioNaval);
+  if (ecoMap.has('bloqueio naval')) {
+    const parsedBool = parsePtBoolean(ecoMap.get('bloqueio naval'));
+    if (parsedBool === null) {
+      throw Object.assign(new Error('Em **Economia**, use `Sim` ou `Não` em `Bloqueio naval`.'), { status: 400 });
+    }
+    bloqueioNaval = parsedBool;
+  }
+
+  // 5. Investimento semanal opcional
+  const investments = parseInvestmentLine(investimentoText);
+
+  return {
+    identificacao: { sede, lorde, suserano, vassalos, isentoTributo },
+    attrs,
+    troops,
+    economia: { tesouro, tributosRecebidos, tributosPagosManual, bloqueioNaval },
+    investments,
+  };
+}
+
 module.exports = {
   HOUSE_INITIAL_POINTS_BUDGET,
   MAX_WEEKLY_INVESTMENT_POINTS,
@@ -295,4 +561,6 @@ module.exports = {
   formatInt,
   formatGold,
   formatHouseManagementSheet,
+  parseInvestmentLine,
+  parseHouseManagementForm,
 };

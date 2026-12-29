@@ -3,7 +3,7 @@ const { MessageFlags } = require('discord.js');
 /** Após deferReply, o Discord aguarda até 15 min pela resposta final (editReply). */
 const INTERACTION_FOLLOWUP_MS = 15 * 60 * 1000;
 
-const MODAL_COMMANDS = new Set(['embed']);
+const MODAL_COMMANDS = new Set(['embed', 'gestao-casa']);
 
 const MODAL_TRIGGER_PREFIXES = [
   'rp:wiz:name',
@@ -28,7 +28,6 @@ const EPHEMERAL_DEFER_COMMANDS = new Set([
   'configurar-fichas',
   'vagas-bencaos',
   'gerenciar-ficha',
-  'gestao-casa',
   'reparar-sistema',
   'fila-pendente',
   'meu-personagem',
