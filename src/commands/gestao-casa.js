@@ -27,6 +27,7 @@ const {
   updateHouseTroops,
   updateHouseEconomy,
   closeHouseWeek,
+  revertHouseWeek,
 } = require('../services/rpHouseManagement');
 const {
   MAX_WEEKLY_INVESTMENT_POINTS,
@@ -122,6 +123,31 @@ function buildSectionModal(section, house, record) {
       );
   }
 
+  if (section === 'staff-troops') {
+    return new ModalBuilder()
+      .setCustomId(`gestao-casa:modal:staff-troops:${house.id}`)
+      .setTitle(`Ajuste Tropas Staff — ${titlePrefix}`.slice(0, 45))
+      .addComponents(
+        shortInput('infantaria', 'Infantaria (Mobilizada / Não mobilizada)', `${record.infantariaMob} / ${record.infantariaNaoMob}`, {
+          maxLength: 25,
+          placeholder: 'Ex.: 18000 / 5000',
+        }),
+        shortInput('arqueiros', 'Arqueiros (Mobilizados / Não mobilizados)', `${record.arqueirosMob} / ${record.arqueirosNaoMob}`, {
+          maxLength: 25,
+          placeholder: 'Ex.: 10000 / 2000',
+        }),
+        shortInput('cavalaria', 'Cavalaria (Mobilizada / Não mobilizada)', `${record.cavalariaMob} / ${record.cavalariaNaoMob}`, {
+          maxLength: 25,
+          placeholder: 'Ex.: 4000 / 1000',
+        }),
+        shortInput('marinheiros', 'Marinheiros (Mobilizados / Não mobilizados)', `${record.marinheirosMob} / ${record.marinheirosNaoMob}`, {
+          maxLength: 25,
+          placeholder: 'Ex.: 4000 / 1000',
+        }),
+        shortInput('navios', 'Navios (frota atual)', record.navios, { maxLength: 8 }),
+      );
+  }
+
   if (section === 'invest') {
     const remaining = Math.max(0, MAX_WEEKLY_INVESTMENT_POINTS - (record.weeklyInvestedPoints || 0));
     return new ModalBuilder()
@@ -177,6 +203,22 @@ function parseIntField(raw, label, { min = 0, max = Number.MAX_SAFE_INTEGER, all
     );
   }
   return num;
+}
+
+function parseTroopPair(raw, label) {
+  const parts = String(raw || '')
+    .split(/[\/|]/)
+    .map((s) => s.trim());
+  if (parts.length !== 2) {
+    throw Object.assign(
+      new Error(`Informe **${label}** no formato \`Mobilizada / Não mobilizada\` (ex.: \`10000 / 2000\`).`),
+      { status: 400 },
+    );
+  }
+  return {
+    mob: parseIntField(parts[0], `${label} (mobilizada)`, { min: 0, max: 100000 }),
+    naoMob: parseIntField(parts[1], `${label} (não mobilizada)`, { min: 0, max: 100000 }),
+  };
 }
 
 function getMemberRoleIdSet(member) {
@@ -329,6 +371,11 @@ module.exports = {
       return;
     }
 
+    if (section === 'cancel-action') {
+      await interaction.editReply({ content: 'Ação cancelada.', components: [] });
+      return;
+    }
+
     const guild =
       interaction.guild ||
       (interaction.guildId ? await interaction.client.guilds.fetch(interaction.guildId).catch(() => null) : null);
@@ -430,6 +477,49 @@ module.exports = {
     }
 
     if (section === 'close-week') {
+      const built = await buildFormattedSheetForHouse(guild.id, house, allHouses, interaction.user.id, {
+        readOnly: true,
+      });
+      if (!built.record.initialValidated) {
+        await sendEphemeral(interaction, '### Erro\nA Ficha Inicial precisa ser validada pela Staff antes de fechar a semana.');
+        return;
+      }
+      const curWeek = Math.max(1, Number(built.record.weekNumber) || 1);
+      const nextWeek = curWeek + 1;
+      const nextTesouro = built.record.tesouro + built.metrics.saldoSemanal;
+      const nextNeg = nextTesouro < 0 ? (built.record.semanasNegativas || 0) + 1 : 0;
+
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId(`gestao-casa:btn:confirm-close-week:${house.id}`)
+          .setLabel(`✅ Confirmar (${curWeek}ª → ${nextWeek}ª Semana)`)
+          .setStyle(ButtonStyle.Success),
+        new ButtonBuilder()
+          .setCustomId(`gestao-casa:btn:cancel-action:${house.id}`)
+          .setLabel('Cancelar')
+          .setStyle(ButtonStyle.Secondary),
+      );
+
+      const lines = [
+        `### ⚠️ Confirmar Fechamento — ${house.name}`,
+        `Deseja realmente fechar a **${curWeek}ª Semana** e avançar para a **${nextWeek}ª Semana**?`,
+        '',
+        `• **Tesouro atual:** ${formatGold(built.record.tesouro)}`,
+        `• **Saldo semanal:** ${formatGold(built.metrics.saldoSemanal, { signed: true })}`,
+        `• **Tesouro após fechamento:** ${formatGold(nextTesouro)}`,
+        `• **Investimentos semanais:** serão liberados (**0/${MAX_WEEKLY_INVESTMENT_POINTS} pts**)`,
+      ];
+      if (nextNeg >= 2) {
+        lines.push(`• ⚠️ **Atenção:** ${nextNeg}ª semana negativa consecutiva — aplicará **−5 Influência**.`);
+      } else if (nextNeg === 1) {
+        lines.push('• ⚠️ **Atenção:** a Casa ficará com tesouro negativo (1ª semana em dívida).');
+      }
+
+      await sendEphemeral(interaction, { content: lines.join('\n'), components: [row] });
+      return;
+    }
+
+    if (section === 'confirm-close-week') {
       const result = await closeHouseWeek({
         client: interaction.client,
         guildId: guild.id,
@@ -438,26 +528,72 @@ module.exports = {
         applyDebtPenalty: true,
         allHouses,
       });
-      const built = await buildFormattedSheetForHouse(guild.id, house, allHouses, interaction.user.id, {
-        readOnly: false,
-      });
-      await interaction.editReply({
-        content: '',
-        embeds: [built.embed],
-        components: built.components,
-      });
 
       const notes = [
-        `✅ **Semana fechada!** Saldo aplicado: **${formatGold(result.saldoAplicado, { signed: true })}** • Novo Tesouro: **${formatGold(result.record.tesouro)}** • Investimentos liberados (**0/${MAX_WEEKLY_INVESTMENT_POINTS} pts**).`,
+        `✅ **${result.previousWeekNumber}ª Semana fechada → agora na ${result.weekNumber}ª Semana!**`,
+        `• **Saldo aplicado:** ${formatGold(result.saldoAplicado, { signed: true })}`,
+        `• **Novo Tesouro:** ${formatGold(result.record.tesouro)}`,
+        `• **Investimentos liberados:** 0/${MAX_WEEKLY_INVESTMENT_POINTS} pts`,
       ];
       if (result.lostInfluence > 0) {
         notes.push(
-          `⚠️ Penalidade de endividamento (${result.semanasNegativas}ª semana negativa): **−${result.lostInfluence} Influência**.`,
+          `• ⚠️ Penalidade de endividamento (${result.semanasNegativas}ª semana negativa): **−${result.lostInfluence} Influência**.`,
         );
       } else if (result.semanasNegativas === 1) {
-        notes.push('⚠️ 1ª semana com tesouro negativo (2 semanas negativas consecutivas causam −5 INF/semana).');
+        notes.push('• ⚠️ 1ª semana com tesouro negativo (2 semanas negativas consecutivas causam −5 INF/semana).');
       }
-      await sendEphemeral(interaction, notes.join('\n'));
+      await interaction.editReply({ content: notes.join('\n'), components: [] });
+      return;
+    }
+
+    if (section === 'staff-revert-week') {
+      const record = await getHouseManagementRecord(guild.id, house.id);
+      const snap = record.previousWeekSnapshot;
+      if (!snap) {
+        await sendEphemeral(
+          interaction,
+          '### Indisponível\nNão há fechamento semanal anterior registrado para reverter nesta Casa.',
+        );
+        return;
+      }
+      const fromWeek = Math.max(1, Number(record.weekNumber) || 1);
+      const toWeek = Math.max(1, Number(snap.weekNumber) || 1);
+
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId(`gestao-casa:btn:staff-confirm-revert-week:${house.id}`)
+          .setLabel(`↩️ Confirmar (${fromWeek}ª → ${toWeek}ª Semana)`)
+          .setStyle(ButtonStyle.Danger),
+        new ButtonBuilder()
+          .setCustomId(`gestao-casa:btn:cancel-action:${house.id}`)
+          .setLabel('Cancelar')
+          .setStyle(ButtonStyle.Secondary),
+      );
+
+      const lines = [
+        `### ⚠️ Confirmar Reversão de Semana — ${house.name}`,
+        `Deseja reverter o último fechamento de **${fromWeek}ª Semana** de volta para **${toWeek}ª Semana**?`,
+        '',
+        `• **Tesouro:** ${formatGold(record.tesouro)} → **${formatGold(snap.tesouro)}**`,
+        `• **Investimentos usados na semana:** ${snap.weeklyInvestedPoints || 0}/${MAX_WEEKLY_INVESTMENT_POINTS} pts`,
+        `• **Influência:** ${record.influencia} → **${snap.influencia}**`,
+      ];
+      await sendEphemeral(interaction, { content: lines.join('\n'), components: [row] });
+      return;
+    }
+
+    if (section === 'staff-confirm-revert-week') {
+      const result = await revertHouseWeek({
+        client: interaction.client,
+        guildId: guild.id,
+        house,
+        staffActorId: interaction.user.id,
+        allHouses,
+      });
+      await interaction.editReply({
+        content: `↩️ **Semana revertida com sucesso (${result.fromWeek}ª → ${result.toWeek}ª Semana)!**\n• **Tesouro restaurado:** ${formatGold(result.previousTesouro)} → **${formatGold(result.restoredTesouro)}**.`,
+        components: [],
+      });
       return;
     }
 
@@ -603,9 +739,38 @@ module.exports = {
         house,
         actorId: interaction.user.id,
         tesouro,
+        isStaffOverride: true,
         allHouses,
       });
       notes.push(`✅ Tesouro ajustado pela Staff: **${formatGold(result.record.tesouro)}**.`);
+    } else if (section === 'staff-troops') {
+      const inf = parseTroopPair(interaction.fields.getTextInputValue('infantaria'), 'Infantaria');
+      const arq = parseTroopPair(interaction.fields.getTextInputValue('arqueiros'), 'Arqueiros');
+      const cav = parseTroopPair(interaction.fields.getTextInputValue('cavalaria'), 'Cavalaria');
+      const mar = parseTroopPair(interaction.fields.getTextInputValue('marinheiros'), 'Marinheiros');
+      const navios = parseIntField(interaction.fields.getTextInputValue('navios'), 'Navios', { min: 0, max: 10000 });
+      result = await updateHouseTroops({
+        client: interaction.client,
+        guildId: guild.id,
+        house,
+        actorId: interaction.user.id,
+        isStaffOverride: true,
+        patch: {
+          infantariaMob: inf.mob,
+          infantariaNaoMob: inf.naoMob,
+          arqueirosMob: arq.mob,
+          arqueirosNaoMob: arq.naoMob,
+          cavalariaMob: cav.mob,
+          cavalariaNaoMob: cav.naoMob,
+          marinheirosMob: mar.mob,
+          marinheirosNaoMob: mar.naoMob,
+          navios,
+        },
+        allHouses,
+      });
+      notes.push(
+        `✅ Tropas e frota ajustadas pela Staff (**${formatInt(result.metrics.totalTropas)}/${formatInt(result.metrics.capacidadeMilitar)}** soldados • **${formatInt(result.record.navios)}** navios).`,
+      );
     } else if (section === 'invest') {
       const rawAttr = interaction.fields.getTextInputValue('atributo').trim();
       const normAttr = rawAttr

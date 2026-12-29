@@ -99,6 +99,8 @@ function defaultManagementRecord(guildId, houseId) {
     initialSubmitted: false,
     initialValidated: false,
     wizardStep: 'identificacao',
+    weekNumber: 1,
+    previousWeekSnapshot: null,
     lastWeeklyCloseKey: '',
     boardChannelId: '',
     boardMessageId: '',
@@ -150,6 +152,9 @@ function normalizeRecord(raw, guildId, houseId) {
     initialSubmitted: Boolean(raw.initialSubmitted),
     initialValidated: Boolean(raw.initialValidated),
     wizardStep: String(raw.wizardStep || 'identificacao'),
+    weekNumber: Math.max(1, Math.round(Number(raw.weekNumber) || 1)),
+    previousWeekSnapshot:
+      raw.previousWeekSnapshot && typeof raw.previousWeekSnapshot === 'object' ? raw.previousWeekSnapshot : null,
     lastWeeklyCloseKey: String(raw.lastWeeklyCloseKey ?? ''),
     boardChannelId: String(raw.boardChannelId ?? ''),
     boardMessageId: String(raw.boardMessageId ?? ''),
@@ -915,6 +920,10 @@ async function validateInitialHouseSheet({ client, guildId, house, staffActorId,
       initialValidated: true,
       initialSubmitted: false,
       wizardStep: 'semanal',
+      weekNumber: 1,
+      previousWeekSnapshot: null,
+      weeklyInvestedPoints: 0,
+      semanasNegativas: 0,
       updatedBy: String(staffActorId),
     });
 
@@ -1167,10 +1176,18 @@ async function buyHouseShips({ client, guildId, house, actorId, quantity, allHou
   });
 }
 
-async function updateHouseTroops({ client, guildId, house, actorId, patch, allHouses = null }) {
+async function updateHouseTroops({
+  client,
+  guildId,
+  house,
+  actorId,
+  patch,
+  isStaffOverride = false,
+  allHouses = null,
+}) {
   return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
     const current = await getHouseManagementRecord(guildId, house.id);
-    if (current.initialValidated && patch.navios !== undefined && patch.navios > current.navios) {
+    if (!isStaffOverride && current.initialValidated && patch.navios !== undefined && patch.navios > current.navios) {
       throw Object.assign(
         new Error(
           `Para adquirir novos navios após a Ficha Inicial, use **🚢 Comprar Navios** (${formatGold(SHIP_ACQUISITION_COST)} por embarcação).`,
@@ -1192,14 +1209,18 @@ async function updateHouseTroops({ client, guildId, house, actorId, patch, allHo
     }
 
     const saved = await saveHouseManagementRecord(guildId, house.id, candidate);
-    const ctx = await getSheetContext(guildId, house, saved, allHouses, actorId);
-    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { actorId });
+    const boardActorId = isStaffOverride ? '' : actorId;
+    const ctx = await getSheetContext(guildId, house, saved, allHouses, boardActorId);
+    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, {
+      actorId: boardActorId,
+      allowCreate: !isStaffOverride,
+    });
 
     await writeAuditLog(client, guildId, {
       actorId,
       houseId: house.id,
-      action: 'HOUSE_MGMT_TROOPS',
-      summary: `<@${actorId}> atualizou forças militares de **${house.name}** (Mob: ${formatInt(ctx.metrics.totalMobilizado)} / Não mob: ${formatInt(ctx.metrics.totalNaoMobilizado)} / Navios: ${formatInt(saved.navios)}).`,
+      action: isStaffOverride ? 'HOUSE_MGMT_STAFF_TROOPS' : 'HOUSE_MGMT_TROOPS',
+      summary: `${isStaffOverride ? 'Staff ' : ''}<@${actorId}> atualizou forças militares de **${house.name}** (Mob: ${formatInt(ctx.metrics.totalMobilizado)} / Não mob: ${formatInt(ctx.metrics.totalNaoMobilizado)} / Navios: ${formatInt(saved.navios)}).`,
     });
 
     return {
@@ -1219,6 +1240,7 @@ async function updateHouseEconomy({
   tesouro,
   somarTesouro,
   bloqueioNaval,
+  isStaffOverride = false,
   allHouses = null,
 }) {
   return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
@@ -1235,8 +1257,12 @@ async function updateHouseEconomy({
       updatedBy: String(actorId),
     });
 
-    const ctx = await getSheetContext(guildId, house, saved, allHouses, actorId);
-    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { actorId });
+    const boardActorId = isStaffOverride ? '' : actorId;
+    const ctx = await getSheetContext(guildId, house, saved, allHouses, boardActorId);
+    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, {
+      actorId: boardActorId,
+      allowCreate: !isStaffOverride,
+    });
 
     if (bloqueioNaval !== undefined && Boolean(bloqueioNaval) !== Boolean(current.bloqueioNaval)) {
       void refreshOverlordBoardQuietly(client, guildId, house, ctx.houses);
@@ -1292,6 +1318,19 @@ async function closeHouseWeek({
       );
     }
 
+    const currentWeek = Math.max(1, Number(current.weekNumber) || 1);
+    const snapshot = {
+      weekNumber: currentWeek,
+      tesouro: current.tesouro,
+      semanasNegativas: current.semanasNegativas,
+      weeklyInvestedPoints: current.weeklyInvestedPoints,
+      influencia: current.influencia,
+      debtPenaltyPoints: current.debtPenaltyPoints,
+      lastWeeklyCloseKey: current.lastWeeklyCloseKey,
+      closedAt: new Date().toISOString(),
+      closedBy: String(actorId),
+    };
+
     const nextTesouro = current.tesouro + preCtx.metrics.saldoSemanal;
     const nextNegativeWeeks = nextTesouro < 0 ? current.semanasNegativas + 1 : 0;
     const lostInfluence =
@@ -1302,6 +1341,8 @@ async function closeHouseWeek({
       tesouro: nextTesouro,
       semanasNegativas: nextNegativeWeeks,
       weeklyInvestedPoints: 0,
+      weekNumber: currentWeek + 1,
+      previousWeekSnapshot: snapshot,
       lastWeeklyCloseKey: weeklyCloseKey || current.lastWeeklyCloseKey,
       influencia: Math.max(0, current.influencia - lostInfluence),
       debtPenaltyPoints: current.debtPenaltyPoints + lostInfluence,
@@ -1318,18 +1359,158 @@ async function closeHouseWeek({
       actorId,
       houseId: house.id,
       action: 'HOUSE_MGMT_CLOSE_WEEK',
-      summary: `${actorId === 'system' ? 'Fechamento automático (domingo 00h)' : `<@${actorId}> fechou a semana`} de **${house.name}** (Saldo: ${formatGold(preCtx.metrics.saldoSemanal, { signed: true })}; Tesouro: ${formatGold(nextTesouro)}${lostInfluence ? `; −${lostInfluence} INF por dívida` : ''}).`,
+      summary: `${actorId === 'system' ? 'Fechamento automático (domingo 00h)' : `<@${actorId}> fechou a ${currentWeek}ª semana`} de **${house.name}** (${currentWeek}ª → ${saved.weekNumber}ª; Saldo: ${formatGold(preCtx.metrics.saldoSemanal, { signed: true })}; Tesouro: ${formatGold(nextTesouro)}${lostInfluence ? `; −${lostInfluence} INF por dívida` : ''}).`,
     });
 
     return {
       skipped: false,
       record: saved,
+      previousWeekNumber: currentWeek,
+      weekNumber: saved.weekNumber,
       saldoAplicado: preCtx.metrics.saldoSemanal,
       lostInfluence,
       semanasNegativas: nextNegativeWeeks,
       board,
       content: ctx.content,
     };
+  });
+}
+
+async function revertHouseWeek({ client, guildId, house, staffActorId, allHouses = null }) {
+  return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
+    const current = await getHouseManagementRecord(guildId, house.id);
+    if (!current.initialValidated) {
+      throw Object.assign(new Error('Esta Casa ainda está na Ficha Inicial e não possui fechamento para reverter.'), {
+        status: 400,
+      });
+    }
+    const snap = current.previousWeekSnapshot;
+    if (!snap || typeof snap !== 'object') {
+      throw Object.assign(
+        new Error('Não há fechamento semanal anterior disponível para reversão nesta Casa.'),
+        { status: 400 },
+      );
+    }
+
+    const fromWeek = Math.max(1, Number(current.weekNumber) || 1);
+    const toWeek = Math.max(1, Math.round(Number(snap.weekNumber) || 1));
+
+    const saved = await saveHouseManagementRecord(guildId, house.id, {
+      ...current,
+      weekNumber: toWeek,
+      tesouro: Math.round(Number(snap.tesouro) || 0),
+      semanasNegativas: Math.max(0, Math.round(Number(snap.semanasNegativas) || 0)),
+      weeklyInvestedPoints: Math.max(
+        0,
+        Math.min(MAX_WEEKLY_INVESTMENT_POINTS, Math.round(Number(snap.weeklyInvestedPoints) || 0)),
+      ),
+      influencia: Math.max(0, Math.min(100, Math.round(Number(snap.influencia) || current.influencia))),
+      debtPenaltyPoints: Math.max(0, Math.round(Number(snap.debtPenaltyPoints) || 0)),
+      lastWeeklyCloseKey: String(snap.lastWeeklyCloseKey || ''),
+      previousWeekSnapshot: null,
+      updatedBy: String(staffActorId),
+    });
+
+    const ctx = await getSheetContext(guildId, house, saved, allHouses);
+    const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { allowCreate: false });
+
+    if (client && saved.boardChannelId) {
+      const thread = await client.channels.fetch(saved.boardChannelId).catch(() => null);
+      if (thread?.isTextBased?.()) {
+        if (thread.isThread?.() && thread.archived) {
+          await thread.setArchived(false).catch(() => {});
+        }
+        await thread
+          .send(
+            `↩️ **Fechamento revertido pela Staff** (<@${staffActorId}>): **${fromWeek}ª Semana → ${toWeek}ª Semana** • Tesouro restaurado para **${formatGold(saved.tesouro)}**.`,
+          )
+          .catch(() => {});
+      }
+    }
+
+    await writeAuditLog(client, guildId, {
+      actorId: staffActorId,
+      houseId: house.id,
+      action: 'HOUSE_MGMT_REVERT_WEEK',
+      summary: `Staff <@${staffActorId}> reverteu a semana de **${house.name}** (${fromWeek}ª → ${toWeek}ª; Tesouro: ${formatGold(current.tesouro)} → ${formatGold(saved.tesouro)}).`,
+    });
+
+    return {
+      record: saved,
+      fromWeek,
+      toWeek,
+      previousTesouro: current.tesouro,
+      restoredTesouro: saved.tesouro,
+      board,
+      content: ctx.content,
+    };
+  });
+}
+
+async function resetHouseManagementSheet({
+  client,
+  guildId,
+  house,
+  staffActorId,
+  keepThread = true,
+  allHouses = null,
+}) {
+  return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
+    const current = await getHouseManagementRecord(guildId, house.id);
+    const oldChannelId = current.boardChannelId || '';
+    const oldMessageId = current.boardMessageId || '';
+
+    const fresh = defaultManagementRecord(guildId, house.id);
+    const saved = await saveHouseManagementRecord(guildId, house.id, {
+      ...fresh,
+      boardChannelId: keepThread ? oldChannelId : '',
+      boardMessageId: keepThread ? oldMessageId : '',
+      updatedBy: String(staffActorId),
+    });
+
+    const ctx = await getSheetContext(guildId, house, saved, allHouses);
+    let board = { updated: false, created: false, channelId: saved.boardChannelId, messageId: saved.boardMessageId };
+
+    if (keepThread && oldChannelId && oldMessageId) {
+      board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { allowCreate: false });
+      if (client) {
+        const thread = await client.channels.fetch(oldChannelId).catch(() => null);
+        if (thread?.isTextBased?.()) {
+          if (thread.isThread?.() && thread.archived) {
+            await thread.setArchived(false).catch(() => {});
+          }
+          await thread
+            .send(
+              `🔄 **Ficha da Casa resetada pela Staff** (<@${staffActorId}>). A Casa retornou para a **Etapa 1/4 (Ficha Inicial — 300 pts)**.`,
+            )
+            .catch(() => {});
+        }
+      }
+    } else if (!keepThread && client && oldChannelId) {
+      const thread = await client.channels.fetch(oldChannelId).catch(() => null);
+      if (thread?.isThread?.()) {
+        if (!thread.archived) {
+          await thread
+            .send(`🔄 **Ficha da Casa resetada e tópico encerrado pela Staff** (<@${staffActorId}>).`)
+            .catch(() => {});
+          await thread.setLocked(true).catch(() => {});
+          await thread.setArchived(true).catch(() => {});
+        }
+      }
+    }
+
+    if (current.riqueza > 0) {
+      void refreshOverlordBoardQuietly(client, guildId, house, ctx.houses);
+    }
+
+    await writeAuditLog(client, guildId, {
+      actorId: staffActorId,
+      houseId: house.id,
+      action: 'HOUSE_MGMT_RESET',
+      summary: `Staff <@${staffActorId}> resetou a ficha de gestão de **${house.name}** (${keepThread ? 'mantendo tópico' : 'encerrando tópico'}).`,
+    });
+
+    return { record: saved, board, content: ctx.content };
   });
 }
 
@@ -1376,7 +1557,8 @@ async function runSundayHouseManagementUpdates(client, weekKey) {
                     await thread.setArchived(false).catch(() => {});
                   }
                   const lines = [
-                    `📅 **Atualização Semanal Automática (Domingo 00h — ${house.name})**`,
+                    `📅 **Atualização Semanal Automática — ${res.record.weekNumber}ª Semana (Domingo 00h — ${house.name})**`,
+                    `• **Fechamento concluído:** ${res.previousWeekNumber}ª → **${res.record.weekNumber}ª Semana**`,
                     `• **Saldo aplicado:** ${formatGold(res.saldoAplicado, { signed: true })}`,
                     `• **Tesouro atualizado:** ${formatGold(res.record.tesouro)}`,
                     `• **Investimentos semanais:** liberados (**0/${MAX_WEEKLY_INVESTMENT_POINTS} pts**)`,
@@ -1620,6 +1802,8 @@ module.exports = {
   updateHouseTroops,
   updateHouseEconomy,
   closeHouseWeek,
+  revertHouseWeek,
+  resetHouseManagementSheet,
   runSundayHouseManagementUpdates,
   startHouseWeeklyScheduler,
 };

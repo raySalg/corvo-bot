@@ -17,6 +17,7 @@ const MODAL_TRIGGER_PREFIXES = [
   'gestao-casa:btn:invest',
   'gestao-casa:btn:ships',
   'gestao-casa:btn:staff-eco',
+  'gestao-casa:btn:staff-troops',
   'gestao-casa:btn:staff-attrs',
 ];
 
@@ -33,7 +34,11 @@ const UPDATE_IN_PLACE_PREFIXES = [
   'gestao-casa:btn:submit-initial',
   'gestao-casa:btn:staff-validate',
   'gestao-casa:btn:staff-reopen',
-  'gestao-casa:btn:close-week',
+  'gestao-casa:btn:confirm-close-week',
+  'gestao-casa:btn:staff-confirm-revert-week',
+  'gestao-casa:btn:cancel-action',
+  'resetar-ficha-casa:btn:confirm',
+  'resetar-ficha-casa:btn:cancel',
 ];
 
 const EPHEMERAL_DEFER_COMMANDS = new Set([
@@ -45,6 +50,7 @@ const EPHEMERAL_DEFER_COMMANDS = new Set([
   'vagas-bencaos',
   'gerenciar-ficha',
   'gestao-casa',
+  'resetar-ficha-casa',
   'reparar-sistema',
   'fila-pendente',
   'meu-personagem',

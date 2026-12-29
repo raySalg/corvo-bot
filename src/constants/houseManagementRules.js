@@ -900,6 +900,8 @@ function buildHouseWizardEmbedAndComponents(
     }
   } else {
     // Etapa Final: Atualização Semanal (Economia, Tributação & Investimento de 2 pontos/semana)
+    const weekNumber = Math.max(1, Number(record.weekNumber) || 1);
+    const hasRevertSnapshot = Boolean(record.previousWeekSnapshot);
     const weeklyUsed = record.weeklyInvestedPoints || 0;
     const weeklyRemaining = Math.max(0, MAX_WEEKLY_INVESTMENT_POINTS - weeklyUsed);
     const blockedByFinance = record.tesouro < 0 || m.saldoSemanal < 0;
@@ -922,9 +924,9 @@ function buildHouseWizardEmbedAndComponents(
 
     embed = new EmbedBuilder()
       .setColor(blockedByFinance ? 0xe74c3c : 0xd4af37)
-      .setTitle(`🏰 ${house.name} — Atualização Semanal`)
+      .setTitle(`🏰 ${house.name} — ${weekNumber}ª Semana (Atualização Semanal)`)
       .setDescription(
-        `Ficha inicial validada. Acompanhe a economia, tributos dos vassalos com jogadores e invista até **${MAX_WEEKLY_INVESTMENT_POINTS} pontos por semana**.`,
+        `📅 **${weekNumber}ª Semana** • Ficha inicial validada. Acompanhe a economia, tributos dos vassalos com jogadores e invista até **${MAX_WEEKLY_INVESTMENT_POINTS} pontos por semana**.`,
       )
       .addFields(
         { name: '👑 IDENTIFICAÇÃO', value: identFieldValue },
@@ -937,7 +939,7 @@ function buildHouseWizardEmbedAndComponents(
         },
       )
       .setFooter({
-        text: `Atualização Semanal • ${record.semanasNegativas > 0 ? `Semanas em dívida: ${record.semanasNegativas} (−5 INF a partir da 2ª)` : 'Situação fiscal regular'}`,
+        text: `${weekNumber}ª Semana • Atualização Semanal • ${record.semanasNegativas > 0 ? `Semanas em dívida: ${record.semanasNegativas} (−5 INF a partir da 2ª)` : 'Situação fiscal regular'}`,
       })
       .setTimestamp();
 
@@ -968,8 +970,17 @@ function buildHouseWizardEmbedAndComponents(
             .setLabel('📅 Fechar Semana')
             .setStyle(ButtonStyle.Success),
           new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:staff-revert-week:${house.id}`)
+            .setLabel('↩️ Reverter Semana')
+            .setStyle(ButtonStyle.Secondary)
+            .setDisabled(!hasRevertSnapshot),
+          new ButtonBuilder()
             .setCustomId(`gestao-casa:btn:staff-eco:${house.id}`)
             .setLabel('💰 Ajuste Tesouro (Staff)')
+            .setStyle(ButtonStyle.Danger),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:staff-troops:${house.id}`)
+            .setLabel('⚔️ Ajuste Tropas (Staff)')
             .setStyle(ButtonStyle.Danger),
           new ButtonBuilder()
             .setCustomId(`gestao-casa:btn:staff-attrs:${house.id}`)

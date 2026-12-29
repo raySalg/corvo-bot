@@ -45,6 +45,11 @@ function fromRow(row) {
     initialSubmitted: Boolean(row.initial_submitted),
     initialValidated: Boolean(row.initial_validated),
     wizardStep: row.wizard_step ?? 'identificacao',
+    weekNumber: Math.max(1, Number(row.week_number ?? 1)),
+    previousWeekSnapshot:
+      row.previous_week_snapshot && typeof row.previous_week_snapshot === 'object'
+        ? row.previous_week_snapshot
+        : null,
     lastWeeklyCloseKey: row.last_weekly_close_key ?? '',
     boardChannelId: row.board_channel_id ?? '',
     boardMessageId: row.board_message_id ?? '',
@@ -96,6 +101,12 @@ function toRow(payload = {}) {
   if (payload.initialSubmitted !== undefined) row.initial_submitted = Boolean(payload.initialSubmitted);
   if (payload.initialValidated !== undefined) row.initial_validated = Boolean(payload.initialValidated);
   if (payload.wizardStep !== undefined) row.wizard_step = String(payload.wizardStep || 'identificacao');
+  if (payload.weekNumber !== undefined) {
+    row.week_number = Math.max(1, Math.round(Number(payload.weekNumber) || 1));
+  }
+  if (payload.previousWeekSnapshot !== undefined) {
+    row.previous_week_snapshot = payload.previousWeekSnapshot || null;
+  }
   if (payload.lastWeeklyCloseKey !== undefined) row.last_weekly_close_key = String(payload.lastWeeklyCloseKey ?? '');
   if (payload.boardChannelId !== undefined) row.board_channel_id = String(payload.boardChannelId ?? '');
   if (payload.boardMessageId !== undefined) row.board_message_id = String(payload.boardMessageId ?? '');
