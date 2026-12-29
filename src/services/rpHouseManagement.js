@@ -17,6 +17,7 @@ const { getSaoPauloParts } = require('./exportSchedule');
 const { withKeyLock } = require('./rpMutex');
 const {
   HOUSE_INITIAL_POINTS_BUDGET,
+  INITIAL_TREASURY_WEEKS,
   MAX_WEEKLY_INVESTMENT_POINTS,
   TRIBUTE_RATE,
   SHIP_ACQUISITION_COST,
@@ -896,32 +897,37 @@ async function validateInitialHouseSheet({ client, guildId, house, staffActorId,
   return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
     const current = await getHouseManagementRecord(guildId, house.id);
     const expectedBudget = getExpectedAttributeBudget(current);
-    const metrics = computeHouseMetrics(current, house);
-    if (metrics.totalAtributos !== expectedBudget) {
+    const preCtx = await getSheetContext(guildId, house, current, allHouses);
+    if (preCtx.metrics.totalAtributos !== expectedBudget) {
       throw Object.assign(
         new Error(
-          `A Ficha Inicial precisa fechar exatamente em **${expectedBudget} pontos** antes de validar (atual: **${metrics.totalAtributos}/${expectedBudget}**).`,
+          `A Ficha Inicial precisa fechar exatamente em **${expectedBudget} pontos** antes de validar (atual: **${preCtx.metrics.totalAtributos}/${expectedBudget}**).`,
         ),
         { status: 400 },
       );
     }
 
+    const initialTreasury = preCtx.metrics.saldoSemanal * INITIAL_TREASURY_WEEKS;
+
     const saved = await saveHouseManagementRecord(guildId, house.id, {
       ...current,
+      tesouro: initialTreasury,
       initialValidated: true,
       initialSubmitted: false,
       wizardStep: 'semanal',
       updatedBy: String(staffActorId),
     });
 
-    const ctx = await getSheetContext(guildId, house, saved, allHouses);
+    const ctx = await getSheetContext(guildId, house, saved, preCtx.houses);
     const board = await refreshHouseManagementBoard(client, guildId, house, saved, ctx.houses, { allowCreate: false });
 
     if (client && saved.boardChannelId) {
       const thread = await client.channels.fetch(saved.boardChannelId).catch(() => null);
       if (thread?.isTextBased?.()) {
         await thread
-          .send(`✅ **Ficha Inicial validada** por <@${staffActorId}>! A Casa agora está na fase de **Atualização Semanal**.`)
+          .send(
+            `✅ **Ficha Inicial validada** por <@${staffActorId}>!\n• **Tesouro inicial creditado (1º mês = saldo semanal × ${INITIAL_TREASURY_WEEKS}):** ${formatGold(initialTreasury)}\n• A Casa agora está na fase de **Atualização Semanal**.`,
+          )
           .catch(() => {});
       }
     }
@@ -930,10 +936,10 @@ async function validateInitialHouseSheet({ client, guildId, house, staffActorId,
       actorId: staffActorId,
       houseId: house.id,
       action: 'HOUSE_MGMT_VALIDATED',
-      summary: `<@${staffActorId}> validou a Ficha Inicial de **${house.name}**.`,
+      summary: `<@${staffActorId}> validou a Ficha Inicial de **${house.name}** (Tesouro inicial 1º mês: ${formatGold(initialTreasury)}).`,
     });
 
-    return { record: saved, board, content: ctx.content };
+    return { record: saved, initialTreasury, board, content: ctx.content };
   });
 }
 

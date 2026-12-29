@@ -34,7 +34,6 @@ const {
   ATTRIBUTE_LABELS,
   ATTR_KEY_ALIASES,
   parsePtNumber,
-  parsePtBoolean,
   formatGold,
   formatInt,
 } = require('../constants/houseManagementRules');
@@ -114,15 +113,12 @@ function buildSectionModal(section, house, record) {
       );
   }
 
-  if (section === 'eco') {
+  if (section === 'staff-eco') {
     return new ModalBuilder()
-      .setCustomId(`gestao-casa:modal:eco:${house.id}`)
-      .setTitle(`${record.initialValidated ? 'Economia Semanal' : 'Tesouro Inicial'} — ${titlePrefix}`.slice(0, 45))
+      .setCustomId(`gestao-casa:modal:staff-eco:${house.id}`)
+      .setTitle(`Ajuste Tesouro Staff — ${titlePrefix}`.slice(0, 45))
       .addComponents(
         shortInput('tesouro', 'Tesouro (dragões de ouro)', record.tesouro, { maxLength: 16 }),
-        shortInput('bloqueioNaval', 'Bloqueio naval ≥3 dias? (Sim ou Não)', record.bloqueioNaval ? 'Sim' : 'Não', {
-          maxLength: 10,
-        }),
       );
   }
 
@@ -404,7 +400,7 @@ module.exports = {
     }
 
     if (section === 'staff-validate') {
-      await validateInitialHouseSheet({
+      const validated = await validateInitialHouseSheet({
         client: interaction.client,
         guildId: guild.id,
         house,
@@ -412,7 +408,7 @@ module.exports = {
         allHouses,
       });
       await interaction.editReply({
-        content: `✅ **Ficha Inicial de ${house.name} aprovada por <@${interaction.user.id}>!** O painel fixado foi atualizado para **Atualização Semanal**.`,
+        content: `✅ **Ficha Inicial de ${house.name} aprovada por <@${interaction.user.id}>!** Tesouro inicial (1º mês = saldo semanal × 4): **${formatGold(validated.initialTreasury)}**. O painel fixado foi atualizado para **Atualização Semanal**.`,
         components: [],
       });
       return;
@@ -595,26 +591,21 @@ module.exports = {
       notes.push(
         `✅ Tropas não mobilizadas atualizadas (**${formatInt(result.metrics.totalTropas)}/${formatInt(result.metrics.capacidadeMilitar)}** soldados alocados).`,
       );
-    } else if (section === 'eco') {
+    } else if (section === 'staff-eco') {
       const tesouro = parseIntField(interaction.fields.getTextInputValue('tesouro'), 'Tesouro', {
         min: -1_000_000_000,
         max: 1_000_000_000,
         allowNegative: true,
       });
-      const bloqueioNaval = parsePtBoolean(interaction.fields.getTextInputValue('bloqueioNaval'));
-      if (bloqueioNaval === null) {
-        throw Object.assign(new Error('Em **Bloqueio naval**, informe `Sim` ou `Não`.'), { status: 400 });
-      }
       result = await updateHouseEconomy({
         client: interaction.client,
         guildId: guild.id,
         house,
         actorId: interaction.user.id,
         tesouro,
-        bloqueioNaval,
         allHouses,
       });
-      notes.push(`✅ Economia atualizada! Tesouro: **${formatGold(result.record.tesouro)}**.`);
+      notes.push(`✅ Tesouro ajustado pela Staff: **${formatGold(result.record.tesouro)}**.`);
     } else if (section === 'invest') {
       const rawAttr = interaction.fields.getTextInputValue('atributo').trim();
       const normAttr = rawAttr

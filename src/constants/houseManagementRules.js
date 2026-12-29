@@ -1,6 +1,7 @@
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 
 const HOUSE_INITIAL_POINTS_BUDGET = 300;
+const INITIAL_TREASURY_WEEKS = 4;
 const WIZARD_STEPS = Object.freeze(['identificacao', 'atributos', 'exercito', 'revisao', 'semanal']);
 const MAX_WEEKLY_INVESTMENT_POINTS = 2;
 const BASE_REVENUE_PER_WEALTH = 2000;
@@ -712,8 +713,12 @@ function buildHouseWizardEmbedAndComponents(
 
   const tributeNote = m.isTributeExempt ? ' *(isenta — Coroa)*' : ' *(20% da base)*';
   const blockadeNote = record.bloqueioNaval ? ' *(bloqueio naval −20%)*' : '';
+  const initialTreasuryPreview = m.saldoSemanal * INITIAL_TREASURY_WEEKS;
+  const tesouroLine = record.initialValidated
+    ? `**Tesouro:** ${formatGold(record.tesouro)}`
+    : `**Tesouro inicial (1º mês — automático na aprovação):** ${formatGold(initialTreasuryPreview)} *(Saldo semanal × ${INITIAL_TREASURY_WEEKS})*`;
   const economyFieldValue = [
-    `**Tesouro:** ${formatGold(record.tesouro)}`,
+    tesouroLine,
     `**Arrecadação base:** ${formatGold(m.arrecadacaoBase)}${blockadeNote}`,
     `**Modificador de Lei:** ${formatLawModifier(m.modificadorLeiRate, m.modificadorLeiValor)}`,
     `**Tributos recebidos:** ${formatGold(m.tributosRecebidos)} *(20% dos vassalos com jogadores)*`,
@@ -803,9 +808,10 @@ function buildHouseWizardEmbedAndComponents(
       .addFields(
         { name: '⚔️ FORÇA MILITAR', value: armyFieldValue },
         {
-          name: '💰 Prévia de Manutenção & Tesouro',
+          name: '💰 Prévia de Manutenção & Tesouro (1º Mês)',
           value: [
-            `**Tesouro inicial:** ${formatGold(record.tesouro)}`,
+            `**Tesouro inicial (calculado na aprovação):** ${formatGold(initialTreasuryPreview)} *(Saldo semanal × ${INITIAL_TREASURY_WEEKS})*`,
+            `**Saldo semanal estimado:** ${formatGold(m.saldoSemanal, { signed: true })}`,
             `**Manutenção militar:** ${formatGold(m.manutencaoMilitar)}/sem`,
             `**Manutenção defensiva:** ${formatGold(m.manutencaoDefensiva)}/sem`,
             `**Manutenção naval:** ${formatGold(m.manutencaoNaval)}/sem`,
@@ -826,10 +832,6 @@ function buildHouseWizardEmbedAndComponents(
             .setCustomId(`gestao-casa:btn:naomob:${house.id}`)
             .setLabel('🛡️ Não Mobilizadas')
             .setStyle(ButtonStyle.Primary),
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:eco:${house.id}`)
-            .setLabel('💰 Tesouro Inicial')
-            .setStyle(ButtonStyle.Secondary),
         ),
         new ActionRowBuilder().addComponents(
           new ButtonBuilder()
@@ -881,10 +883,6 @@ function buildHouseWizardEmbedAndComponents(
           new ButtonBuilder()
             .setCustomId(`gestao-casa:btn:naomob:${house.id}`)
             .setLabel('🛡️ Não Mobilizadas')
-            .setStyle(ButtonStyle.Secondary),
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:eco:${house.id}`)
-            .setLabel('💰 Tesouro')
             .setStyle(ButtonStyle.Secondary),
         ),
         new ActionRowBuilder().addComponents(
@@ -963,16 +961,16 @@ function buildHouseWizardEmbedAndComponents(
             .setCustomId(`gestao-casa:btn:naomob:${house.id}`)
             .setLabel('🛡️ Não Mobilizadas')
             .setStyle(ButtonStyle.Secondary),
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:eco:${house.id}`)
-            .setLabel('💰 Economia')
-            .setStyle(ButtonStyle.Secondary),
         ),
         new ActionRowBuilder().addComponents(
           new ButtonBuilder()
             .setCustomId(`gestao-casa:btn:close-week:${house.id}`)
             .setLabel('📅 Fechar Semana')
             .setStyle(ButtonStyle.Success),
+          new ButtonBuilder()
+            .setCustomId(`gestao-casa:btn:staff-eco:${house.id}`)
+            .setLabel('💰 Ajuste Tesouro (Staff)')
+            .setStyle(ButtonStyle.Danger),
           new ButtonBuilder()
             .setCustomId(`gestao-casa:btn:staff-attrs:${house.id}`)
             .setLabel('🛠️ Ajuste Staff (INF/TER)')
@@ -987,6 +985,7 @@ function buildHouseWizardEmbedAndComponents(
 
 module.exports = {
   HOUSE_INITIAL_POINTS_BUDGET,
+  INITIAL_TREASURY_WEEKS,
   WIZARD_STEPS,
   MAX_WEEKLY_INVESTMENT_POINTS,
   BASE_REVENUE_PER_WEALTH,

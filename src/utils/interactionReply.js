@@ -14,9 +14,9 @@ const MODAL_TRIGGER_PREFIXES = [
   'gestao-casa:btn:attrs2',
   'gestao-casa:btn:mob',
   'gestao-casa:btn:naomob',
-  'gestao-casa:btn:eco',
   'gestao-casa:btn:invest',
   'gestao-casa:btn:ships',
+  'gestao-casa:btn:staff-eco',
   'gestao-casa:btn:staff-attrs',
 ];
 
