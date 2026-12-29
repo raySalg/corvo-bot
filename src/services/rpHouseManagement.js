@@ -17,6 +17,8 @@ const { getSaoPauloParts } = require('./exportSchedule');
 const { withKeyLock } = require('./rpMutex');
 const {
   HOUSE_INITIAL_POINTS_BUDGET,
+  isCrownAppanageHouse,
+  getHouseInitialPointsBudget,
   INITIAL_TREASURY_WEEKS,
   MIN_TREASURY_LIMIT,
   LOW_TREASURY_WARNING_THRESHOLD,
@@ -290,12 +292,19 @@ function getDirectPlayableVassals(house, allHouses = []) {
     return allHouses.filter((h) => {
       if (!h.playable || !hasHousePlayers(h) || h.id === house.id) return false;
       if (h.sovereign && !h.isRoyal) return true;
+      if (isCrownAppanageHouse(h)) return true;
       return house.regionId && house.regionId !== 'none' && h.regionId === house.regionId && !h.sovereign;
     });
   }
   if (house.sovereign && house.regionId && house.regionId !== 'none') {
     return allHouses.filter(
-      (h) => h.regionId === house.regionId && h.playable && hasHousePlayers(h) && !h.sovereign && h.id !== house.id,
+      (h) =>
+        h.regionId === house.regionId &&
+        h.playable &&
+        hasHousePlayers(h) &&
+        !h.sovereign &&
+        !isCrownAppanageHouse(h) &&
+        h.id !== house.id,
     );
   }
   return [];
@@ -303,7 +312,7 @@ function getDirectPlayableVassals(house, allHouses = []) {
 
 function getDirectOverlordHouse(house, allHouses = []) {
   if (!house || house.isRoyal) return null;
-  if (house.sovereign) {
+  if (house.sovereign || isCrownAppanageHouse(house)) {
     return allHouses.find((h) => h.isRoyal && h.id !== house.id) || null;
   }
   if (house.regionId && house.regionId !== 'none') {
@@ -317,7 +326,7 @@ function getDefaultHierarchyLabels(house, allHouses = []) {
   let defaultSuserano = '';
   if (house.isRoyal) {
     defaultSuserano = 'Nenhum (Coroa)';
-  } else if (house.sovereign) {
+  } else if (house.sovereign || isCrownAppanageHouse(house)) {
     defaultSuserano = overlord ? `${overlord.name} (Coroa)` : 'Coroa';
   } else if (overlord) {
     defaultSuserano = overlord.name;
@@ -476,11 +485,12 @@ async function saveHouseManagementRecord(guildId, houseId, nextRecord) {
   return normalizeRecord(saved, guildId, houseId);
 }
 
-function getExpectedAttributeBudget(record) {
+function getExpectedAttributeBudget(record, house = null) {
+  const base = house ? getHouseInitialPointsBudget(house) : HOUSE_INITIAL_POINTS_BUDGET;
   const invested = Math.max(0, Math.round(Number(record?.investedPoints) || 0));
   const debtPenalty = Math.max(0, Math.round(Number(record?.debtPenaltyPoints) || 0));
   const staffBonus = Math.round(Number(record?.staffBonusPoints) || 0);
-  return Math.max(0, HOUSE_INITIAL_POINTS_BUDGET + invested + staffBonus - debtPenalty);
+  return Math.max(0, base + invested + staffBonus - debtPenalty);
 }
 
 function assertTreasuryAboveFloor({ record, metrics, house, isInitialPhase = !record.initialValidated }) {
@@ -575,7 +585,7 @@ async function getSheetContext(guildId, house, record, allHouses = null, actorId
   mgmtMap.set(String(house.id), record);
   const autoTributosRecebidos = computeAutoReceivedTributes(house, houses, mgmtMap);
   const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
-  const expectedBudget = getExpectedAttributeBudget(record);
+  const expectedBudget = getExpectedAttributeBudget(record, house);
   const wizard = buildHouseWizardEmbedAndComponents(house, record, {
     ...ident,
     autoTributosRecebidos,
@@ -740,7 +750,7 @@ async function setHouseWizardStep({ client, guildId, house, actorId, step, allHo
     }
 
     if (step === 'exercito' || step === 'revisao') {
-      const expectedBudget = getExpectedAttributeBudget(current);
+      const expectedBudget = getExpectedAttributeBudget(current, house);
       const metrics = computeHouseMetrics(current, house);
       if (metrics.totalAtributos !== expectedBudget || current.poder > current.populacao) {
         const diff = expectedBudget - metrics.totalAtributos;
@@ -816,7 +826,7 @@ async function updateHouseAttributes({ client, guildId, house, actorId, patch, a
       );
     }
 
-    const expectedBudget = getExpectedAttributeBudget(candidate);
+    const expectedBudget = getExpectedAttributeBudget(candidate, house);
     const candidateMetrics = computeHouseMetrics(candidate, house);
     if (candidateMetrics.totalAtributos > expectedBudget) {
       const excess = candidateMetrics.totalAtributos - expectedBudget;
@@ -879,7 +889,7 @@ async function submitInitialHouseSheet({ client, guildId, house, actorId, config
     if (current.initialValidated) {
       throw Object.assign(new Error('A Ficha Inicial desta Casa já foi validada pela Staff.'), { status: 400 });
     }
-    const expectedBudget = getExpectedAttributeBudget(current);
+    const expectedBudget = getExpectedAttributeBudget(current, house);
     const metrics = computeHouseMetrics(current, house);
     if (metrics.totalAtributos !== expectedBudget) {
       const diff = expectedBudget - metrics.totalAtributos;
@@ -956,7 +966,7 @@ async function submitInitialHouseSheet({ client, guildId, house, actorId, config
 async function validateInitialHouseSheet({ client, guildId, house, staffActorId, allHouses = null }) {
   return withKeyLock(`house-mgmt:${guildId}:${house.id}`, async () => {
     const current = await getHouseManagementRecord(guildId, house.id);
-    const expectedBudget = getExpectedAttributeBudget(current);
+    const expectedBudget = getExpectedAttributeBudget(current, house);
     const preCtx = await getSheetContext(guildId, house, current, allHouses);
     if (preCtx.metrics.totalAtributos !== expectedBudget) {
       throw Object.assign(
@@ -1097,7 +1107,7 @@ async function investHouseAttribute({
     }
 
     const preCtx = await getSheetContext(guildId, house, current, allHouses, actorId);
-    const expectedBudget = getExpectedAttributeBudget(current);
+    const expectedBudget = getExpectedAttributeBudget(current, house);
     if (preCtx.metrics.totalAtributos !== expectedBudget) {
       const diff = expectedBudget - preCtx.metrics.totalAtributos;
       throw Object.assign(
@@ -1386,7 +1396,7 @@ async function closeHouseWeek({
     }
 
     const preCtx = await getSheetContext(guildId, house, current, allHouses, actorId);
-    const expectedBudget = getExpectedAttributeBudget(current);
+    const expectedBudget = getExpectedAttributeBudget(current, house);
     if (preCtx.metrics.totalAtributos !== expectedBudget) {
       const diff = expectedBudget - preCtx.metrics.totalAtributos;
       throw Object.assign(
@@ -1569,7 +1579,7 @@ async function resetHouseManagementSheet({
           }
           await thread
             .send(
-              `🔄 **Ficha da Casa resetada pela Staff** (<@${staffActorId}>). A Casa retornou para a **Etapa 1/4 (Ficha Inicial — 300 pts)**.`,
+              `🔄 **Ficha da Casa resetada pela Staff** (<@${staffActorId}>). A Casa retornou para a **Etapa 1/4 (Ficha Inicial — ${getHouseInitialPointsBudget(house)} pts)**.`,
             )
             .catch(() => {});
         }

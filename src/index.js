@@ -29,7 +29,10 @@ const {
   handleGuildMemberLeave,
   syncTitleFromRoles,
 } = require('./services/rpSheetService');
-const { welcomeNewMemberInPlayerGuide } = require('./commands/guia-jogador');
+const {
+  welcomeNewMemberInPlayerGuide,
+  startPlayerGuideWelcomeCleanup,
+} = require('./commands/guia-jogador');
 const { connectDatabase } = require('./config/database');
 
 const GATEWAY_WARN_MS = 90_000;
@@ -98,12 +101,14 @@ client.once(Events.ClientReady, (readyClient) => {
       await startClimateScheduler(readyClient);
       startRpTtlWorker(readyClient);
       startHouseWeeklyScheduler(readyClient);
+      startPlayerGuideWelcomeCleanup(readyClient);
       setStartupPhase('ready');
     } catch (error) {
       setStartupPhase('supabase_failed');
       console.error('[Corvo] Supabase indisponível — agendamento TXT não persistirá:', error.message ?? error);
       startRpTtlWorker(readyClient);
       startHouseWeeklyScheduler(readyClient);
+      startPlayerGuideWelcomeCleanup(readyClient);
     }
   })();
 });

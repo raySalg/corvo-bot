@@ -11,6 +11,26 @@ const {
   hasSheetApproverPermission,
 } = require('../services/rpConfigService');
 
+const WELCOME_PREFIX = '🐦‍⬛ Seja muito bem-vindo(a),';
+const WELCOME_DELETE_AFTER_MS = 60 * 60 * 1000;
+const WELCOME_CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+const scheduledDeleteIds = new Set();
+let welcomeCleanupTimer = null;
+
+function scheduleMessageDeletion(message, delayMs = WELCOME_DELETE_AFTER_MS) {
+  if (!message?.id || typeof message.delete !== 'function') return;
+  const msgId = String(message.id);
+  if (scheduledDeleteIds.has(msgId)) return;
+  scheduledDeleteIds.add(msgId);
+
+  const safeDelay = Math.max(0, Number(delayMs) || 0);
+  const timer = setTimeout(() => {
+    scheduledDeleteIds.delete(msgId);
+    void message.delete().catch(() => {});
+  }, safeDelay);
+  if (typeof timer.unref === 'function') timer.unref();
+}
+
 function buildPlayerGuideEmbeds() {
   const embedInicio = new EmbedBuilder()
     .setColor(0xd4af37)
@@ -60,7 +80,7 @@ function buildPlayerGuideEmbeds() {
         name: '📋 Ficha Inicial em 4 Etapas',
         value: [
           '• **Etapa 1/4 — Identificação:** Casa, Sede, Lorde, Suserano e Vassalos com jogadores são preenchidos automaticamente.',
-          '• **Etapa 2/4 — Atributos (300 pts):** distribua exatamente **300 pontos** entre os 7 atributos (`0–100`, lembrando que **Poder ≤ População**).',
+          '• **Etapa 2/4 — Atributos (300 pts):** distribua exatamente **300 pontos** entre os 7 atributos (`0–100`, **Poder ≤ População**) *(150 pts para Pedra do Dragão e Solarestival)*.',
           '• **Etapa 3/4 — Exército & Mobilização:** separe suas tropas entre **Mobilizadas** *(100% manutenção, prontidão imediata)* e **Não Mobilizadas** *(50% manutenção, 5 dias OFF)*, respeitando `Poder × 1.000`, além dos **Navios**.',
           '• **Etapa 4/4 — Revisão & Aprovação:** confira tudo e clique em **Finalizar e Chamar Aprovador**. Ao aprovar, o bot credita automaticamente o **Tesouro inicial do 1º mês** (`Saldo semanal × 4`).',
         ].join('\n'),
@@ -119,15 +139,63 @@ async function welcomeNewMemberInPlayerGuide(client, member) {
     : '**Guia do Jogador**';
 
   const payload = {
-    content: `🐦‍⬛ Seja muito bem-vindo(a), <@${userId}>! Confira o ${guideRef} acima para escolher sua Casa e começar sua jornada em Westeros.`,
+    content: `${WELCOME_PREFIX} <@${userId}>! Confira o ${guideRef} acima para escolher sua Casa e começar sua jornada em Westeros.`,
     allowedMentions: { users: [userId] },
   };
   if (config.startHereMessageId) {
     payload.reply = { messageReference: config.startHereMessageId, failIfNotExists: false };
   }
 
-  await channel.send(payload);
-  return { sent: true, channelId: channel.id };
+  const sent = await channel.send(payload);
+  scheduleMessageDeletion(sent, WELCOME_DELETE_AFTER_MS);
+  return { sent: true, channelId: channel.id, messageId: sent?.id || '' };
+}
+
+async function cleanupExpiredPlayerGuideWelcomes(client, nowMs = Date.now()) {
+  if (!client?.isReady?.() || !client.user?.id) return { deleted: 0, scheduled: 0 };
+  let deleted = 0;
+  let scheduled = 0;
+
+  for (const guild of client.guilds.cache.values()) {
+    try {
+      const config = await getGuildRpConfig(guild.id);
+      if (!config.startHereChannelId) continue;
+      const channel = await client.channels.fetch(config.startHereChannelId).catch(() => null);
+      if (!channel?.isTextBased?.() || !channel.messages?.fetch) continue;
+
+      const messages = await channel.messages.fetch({ limit: 50 }).catch(() => null);
+      if (!messages) continue;
+
+      for (const msg of messages.values()) {
+        if (msg.author?.id !== client.user.id) continue;
+        if (config.startHereMessageId && msg.id === config.startHereMessageId) continue;
+        if (Array.isArray(msg.embeds) && msg.embeds.length > 0) continue;
+        if (!String(msg.content || '').startsWith(WELCOME_PREFIX)) continue;
+
+        const ageMs = nowMs - (msg.createdTimestamp || 0);
+        if (ageMs >= WELCOME_DELETE_AFTER_MS) {
+          await msg.delete().catch(() => {});
+          deleted += 1;
+        } else {
+          scheduleMessageDeletion(msg, WELCOME_DELETE_AFTER_MS - ageMs);
+          scheduled += 1;
+        }
+      }
+    } catch {
+      // non-fatal
+    }
+  }
+
+  return { deleted, scheduled };
+}
+
+function startPlayerGuideWelcomeCleanup(client) {
+  if (welcomeCleanupTimer) clearInterval(welcomeCleanupTimer);
+  welcomeCleanupTimer = setInterval(() => {
+    void cleanupExpiredPlayerGuideWelcomes(client);
+  }, WELCOME_CLEANUP_INTERVAL_MS);
+  if (typeof welcomeCleanupTimer.unref === 'function') welcomeCleanupTimer.unref();
+  void cleanupExpiredPlayerGuideWelcomes(client);
 }
 
 module.exports = {
@@ -187,11 +255,14 @@ module.exports = {
     }
 
     const autoNote = marcarNovatos
-      ? '\n• Novos jogadores que entrarem no servidor serão marcados automaticamente neste guia.'
+      ? '\n• Novos jogadores que entrarem no servidor serão marcados automaticamente neste guia (mensagem apagada após 1h).'
       : '';
     await sendEphemeral(interaction, `✅ **Guia do Jogador** publicado com sucesso em <#${targetChannel.id}>!${autoNote}`);
   },
 
+  WELCOME_DELETE_AFTER_MS,
   buildPlayerGuideEmbeds,
   welcomeNewMemberInPlayerGuide,
+  cleanupExpiredPlayerGuideWelcomes,
+  startPlayerGuideWelcomeCleanup,
 };

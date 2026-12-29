@@ -1,6 +1,7 @@
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 
 const HOUSE_INITIAL_POINTS_BUDGET = 300;
+const CROWN_APPANAGE_INITIAL_POINTS_BUDGET = 150;
 const INITIAL_TREASURY_WEEKS = 4;
 const MIN_TREASURY_LIMIT = -2_000_000;
 const LOW_TREASURY_WARNING_THRESHOLD = 100_000;
@@ -659,6 +660,32 @@ function parseHouseManagementForm({ identificacaoText, atributosText, militarTex
   };
 }
 
+function normalizeHouseText(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function isCrownAppanageHouse(house) {
+  if (!house) return false;
+  const loc = normalizeHouseText(house.locationId);
+  if (loc === 'summerhall' || loc === 'dragonstone') return true;
+  const name = normalizeHouseText(house.name);
+  const seat = normalizeHouseText(house.seat);
+  return (
+    name.includes('solarestival') ||
+    seat.includes('solarestival') ||
+    name.includes('pedra do dragao') ||
+    seat.includes('pedra do dragao')
+  );
+}
+
+function getHouseInitialPointsBudget(house) {
+  return isCrownAppanageHouse(house) ? CROWN_APPANAGE_INITIAL_POINTS_BUDGET : HOUSE_INITIAL_POINTS_BUDGET;
+}
+
 function buildHouseWizardEmbedAndComponents(
   house,
   record,
@@ -667,7 +694,7 @@ function buildHouseWizardEmbedAndComponents(
     defaultSuserano = '',
     defaultVassalos = '',
     autoTributosRecebidos = null,
-    expectedBudget = HOUSE_INITIAL_POINTS_BUDGET,
+    expectedBudget = getHouseInitialPointsBudget(house),
     readOnly = false,
   } = {},
 ) {
@@ -748,7 +775,7 @@ function buildHouseWizardEmbedAndComponents(
       .setColor(0xd4af37)
       .setTitle(`Etapa 1/4 — 👑 Identificação · ${house.name}`)
       .setDescription(
-        'A identificação da Casa foi preenchida automaticamente pela ficha do chefe da Casa e pelo sistema de casas. Confira abaixo e avance para distribuir os **300 pontos de atributos**.',
+        `A identificação da Casa foi preenchida automaticamente pela ficha do chefe da Casa e pelo sistema de casas. Confira abaixo e avance para distribuir os **${expectedBudget} pontos de atributos**.`,
       )
       .addFields({ name: '👑 IDENTIFICAÇÃO', value: identFieldValue })
       .setFooter({ text: 'Etapa 1 de 4 • Ficha Inicial da Casa' })
@@ -759,7 +786,7 @@ function buildHouseWizardEmbedAndComponents(
         new ActionRowBuilder().addComponents(
           new ButtonBuilder()
             .setCustomId(`gestao-casa:btn:step-attrs:${house.id}`)
-            .setLabel('Avançar → 📊 Atributos (300 pts)')
+            .setLabel(`Avançar → 📊 Atributos (${expectedBudget} pts)`)
             .setStyle(ButtonStyle.Primary),
         ),
       );
@@ -775,7 +802,7 @@ function buildHouseWizardEmbedAndComponents(
 
     embed = new EmbedBuilder()
       .setColor(exactAttrs ? 0x2e8b57 : 0xe67e22)
-      .setTitle(`Etapa 2/4 — 📊 Atributos (300 pts) · ${house.name}`)
+      .setTitle(`Etapa 2/4 — 📊 Atributos (${expectedBudget} pts) · ${house.name}`)
       .setDescription(
         `Distribua exatamente **${expectedBudget} pontos** entre os 7 atributos (\`0–100\`, **Poder ≤ População**).\n\n${statusLine}`,
       )
@@ -1012,6 +1039,9 @@ function buildHouseWizardEmbedAndComponents(
 
 module.exports = {
   HOUSE_INITIAL_POINTS_BUDGET,
+  CROWN_APPANAGE_INITIAL_POINTS_BUDGET,
+  isCrownAppanageHouse,
+  getHouseInitialPointsBudget,
   INITIAL_TREASURY_WEEKS,
   MIN_TREASURY_LIMIT,
   LOW_TREASURY_WARNING_THRESHOLD,
