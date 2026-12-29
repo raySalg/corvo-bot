@@ -206,12 +206,16 @@ function formatLawModifier(rate, value) {
   return `${pctSign}${pct}% (${valSign}${formatInt(value)} dragões de ouro)`;
 }
 
-function formatHouseManagementSheet(house, record, { defaultSuserano = '', defaultVassalos = '' } = {}) {
+function formatHouseManagementSheet(
+  house,
+  record,
+  { resolvedLord = '', defaultSuserano = '', defaultVassalos = '' } = {},
+) {
   const m = computeHouseMetrics(record, house);
   const sede = house.seat || 'Não definida';
-  const lorde = house.noLord ? 'Sem Lorde' : house.lord || 'Não definido';
-  const suserano = record.suserano || defaultSuserano || (house.isRoyal ? 'Nenhum (Coroa)' : 'Não definido');
-  const vassalos = record.vassalos || defaultVassalos || 'Nenhum';
+  const lorde = house.noLord ? 'Sem Lorde' : resolvedLord || house.lord || 'Não definido';
+  const suserano = defaultSuserano || (house.isRoyal ? 'Nenhum (Coroa)' : 'Nenhum');
+  const vassalos = defaultVassalos || 'Nenhum';
 
   const tributeNote = m.hasManualTribute
     ? ' *(manual)*'
@@ -561,6 +565,9 @@ module.exports = {
   formatInt,
   formatGold,
   formatHouseManagementSheet,
+  parsePtNumber,
+  parsePtBoolean,
+  ATTR_KEY_ALIASES,
   parseInvestmentLine,
   parseHouseManagementForm,
 };

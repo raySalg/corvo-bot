@@ -3,13 +3,19 @@ const { MessageFlags } = require('discord.js');
 /** Após deferReply, o Discord aguarda até 15 min pela resposta final (editReply). */
 const INTERACTION_FOLLOWUP_MS = 15 * 60 * 1000;
 
-const MODAL_COMMANDS = new Set(['embed', 'gestao-casa']);
+const MODAL_COMMANDS = new Set(['embed']);
 
 const MODAL_TRIGGER_PREFIXES = [
   'rp:wiz:name',
   'rp:wiz:attr-modal-btn',
   'rp:wiz:secrets',
   'rp:triage:reject',
+  'gestao-casa:btn:attrs1',
+  'gestao-casa:btn:attrs2',
+  'gestao-casa:btn:mob',
+  'gestao-casa:btn:naomob',
+  'gestao-casa:btn:eco',
+  'gestao-casa:btn:invest',
 ];
 
 const UPDATE_IN_PLACE_PREFIXES = [
@@ -18,6 +24,7 @@ const UPDATE_IN_PLACE_PREFIXES = [
   'rp:wiz:skills-set',
   'rp:wiz:blessing-set',
   'rp:wiz:lord-toggle',
+  'gestao-casa:btn:close-week',
 ];
 
 const EPHEMERAL_DEFER_COMMANDS = new Set([
@@ -28,6 +35,7 @@ const EPHEMERAL_DEFER_COMMANDS = new Set([
   'configurar-fichas',
   'vagas-bencaos',
   'gerenciar-ficha',
+  'gestao-casa',
   'reparar-sistema',
   'fila-pendente',
   'meu-personagem',

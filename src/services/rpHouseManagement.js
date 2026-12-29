@@ -3,6 +3,7 @@ const path = require('node:path');
 const { ChannelType, ThreadAutoArchiveDuration } = require('discord.js');
 const { isDatabaseReady } = require('../config/database');
 const { RpHouseManagement } = require('../models/RpHouseManagement');
+const { CharacterSheet } = require('../models/CharacterSheet');
 const { listRpHouses, getRpHouseById, updateRpHouse } = require('./rpHouses');
 const { getGuildRpConfig, writeAuditLog } = require('./rpConfigService');
 const { withKeyLock } = require('./rpMutex');
@@ -312,12 +313,46 @@ async function saveHouseManagementRecord(guildId, houseId, nextRecord) {
   return normalizeRecord(saved, guildId, houseId);
 }
 
+async function resolveAutomaticIdentification(guildId, house, allHouses = [], actorId = '') {
+  const hierarchy = getDefaultHierarchyLabels(house, allHouses);
+  if (house.noLord) {
+    return { ...hierarchy, resolvedLord: 'Sem Lorde' };
+  }
+
+  const active = Array.isArray(house.activeMembers) ? house.activeMembers : [];
+  const pending = Array.isArray(house.pendingMembers) ? house.pendingMembers : [];
+  const lordEntry =
+    active.find((m) => Boolean(m?.isLord)) ||
+    pending.find((m) => Boolean(m?.isLord)) ||
+    null;
+
+  let resolvedLord = String(lordEntry?.characterName || '').trim();
+  const lookupUserId = String(lordEntry?.userId || actorId || '').trim();
+
+  if (!resolvedLord && lookupUserId && isDatabaseReady()) {
+    try {
+      const sheet = await CharacterSheet.findActiveByUser(guildId, lookupUserId);
+      if (sheet && String(sheet.houseId) === String(house.id) && sheet.identity?.name?.trim()) {
+        resolvedLord = sheet.identity.name.trim();
+      }
+    } catch {
+      // ignore sheet lookup failure and fallback to house.lord
+    }
+  }
+
+  if (!resolvedLord) {
+    resolvedLord = String(house.lord || '').trim();
+  }
+
+  return { ...hierarchy, resolvedLord };
+}
+
 async function refreshHouseManagementBoard(client, guildId, house, record, allHouses = null, { actorId = '', config = null } = {}) {
   if (!client) return { updated: false, created: false };
 
   const houses = allHouses || (await listRpHouses(guildId));
-  const hierarchy = getDefaultHierarchyLabels(house, houses);
-  const content = formatHouseManagementSheet(house, record, hierarchy).slice(0, 2000);
+  const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
+  const content = formatHouseManagementSheet(house, record, ident).slice(0, 2000);
 
   if (record?.boardChannelId && record?.boardMessageId) {
     try {
@@ -417,16 +452,16 @@ async function ensureHouseManagementThread({ client, guildId, house, actorId, co
   });
 }
 
-async function buildFormattedSheetForHouse(guildId, house, allHouses = null) {
+async function buildFormattedSheetForHouse(guildId, house, allHouses = null, actorId = '') {
   const [record, houses] = await Promise.all([
     getHouseManagementRecord(guildId, house.id),
     allHouses ? Promise.resolve(allHouses) : listRpHouses(guildId),
   ]);
-  const hierarchy = getDefaultHierarchyLabels(house, houses);
+  const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
   return {
     record,
     metrics: computeHouseMetrics(record, house),
-    content: formatHouseManagementSheet(house, record, hierarchy),
+    content: formatHouseManagementSheet(house, record, ident),
   };
 }
 
@@ -552,7 +587,7 @@ async function updateHouseAttributes({ client, guildId, house, actorId, patch, a
     const saved = await saveHouseManagementRecord(guildId, house.id, candidate);
     const houses = allHouses || (await listRpHouses(guildId));
     const board = await refreshHouseManagementBoard(client, guildId, house, saved, houses, { actorId });
-    const hierarchy = getDefaultHierarchyLabels(house, houses);
+    const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
 
     await writeAuditLog(client, guildId, {
       actorId,
@@ -565,7 +600,7 @@ async function updateHouseAttributes({ client, guildId, house, actorId, patch, a
       record: saved,
       metrics,
       board,
-      content: formatHouseManagementSheet(house, saved, hierarchy),
+      content: formatHouseManagementSheet(house, saved, ident),
     };
   });
 }
@@ -611,7 +646,7 @@ async function investHouseAttribute({
 
     const houses = allHouses || (await listRpHouses(guildId));
     const board = await refreshHouseManagementBoard(client, guildId, house, saved, houses, { actorId });
-    const hierarchy = getDefaultHierarchyLabels(house, houses);
+    const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
 
     await writeAuditLog(client, guildId, {
       actorId,
@@ -624,7 +659,7 @@ async function investHouseAttribute({
       record: saved,
       investment: calc,
       board,
-      content: formatHouseManagementSheet(house, saved, hierarchy),
+      content: formatHouseManagementSheet(house, saved, ident),
     };
   });
 }
@@ -647,7 +682,7 @@ async function updateHouseTroops({ client, guildId, house, actorId, patch, allHo
     const saved = await saveHouseManagementRecord(guildId, house.id, candidate);
     const houses = allHouses || (await listRpHouses(guildId));
     const board = await refreshHouseManagementBoard(client, guildId, house, saved, houses, { actorId });
-    const hierarchy = getDefaultHierarchyLabels(house, houses);
+    const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
 
     await writeAuditLog(client, guildId, {
       actorId,
@@ -660,7 +695,7 @@ async function updateHouseTroops({ client, guildId, house, actorId, patch, allHo
       record: saved,
       metrics,
       board,
-      content: formatHouseManagementSheet(house, saved, hierarchy),
+      content: formatHouseManagementSheet(house, saved, ident),
     };
   });
 }
@@ -767,7 +802,7 @@ async function updateHouseEconomy({
 
     const houses = allHouses || (await listRpHouses(guildId));
     const board = await refreshHouseManagementBoard(client, guildId, house, saved, houses, { actorId });
-    const hierarchy = getDefaultHierarchyLabels(house, houses);
+    const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
 
     await writeAuditLog(client, guildId, {
       actorId,
@@ -780,7 +815,7 @@ async function updateHouseEconomy({
       record: saved,
       metrics: computeHouseMetrics(saved, house),
       board,
-      content: formatHouseManagementSheet(house, saved, hierarchy),
+      content: formatHouseManagementSheet(house, saved, ident),
     };
   });
 }
@@ -804,7 +839,7 @@ async function closeHouseWeek({ client, guildId, house, actorId, applyDebtPenalt
 
     const houses = allHouses || (await listRpHouses(guildId));
     const board = await refreshHouseManagementBoard(client, guildId, house, saved, houses, { actorId });
-    const hierarchy = getDefaultHierarchyLabels(house, houses);
+    const ident = await resolveAutomaticIdentification(guildId, house, houses, actorId);
 
     await writeAuditLog(client, guildId, {
       actorId,
@@ -819,7 +854,7 @@ async function closeHouseWeek({ client, guildId, house, actorId, applyDebtPenalt
       lostInfluence,
       semanasNegativas: nextNegativeWeeks,
       board,
-      content: formatHouseManagementSheet(house, saved, hierarchy),
+      content: formatHouseManagementSheet(house, saved, ident),
     };
   });
 }
@@ -953,6 +988,7 @@ async function applyHouseManagementForm({
 module.exports = {
   checkSovereignAuthorization,
   getDefaultHierarchyLabels,
+  resolveAutomaticIdentification,
   resolveHouseForMember,
   getHouseManagementRecord,
   buildFormattedSheetForHouse,
