@@ -201,7 +201,6 @@ async function provisionServerSetup(guild, options = {}) {
     vacanciesChannelId: petitionsChannel.id,
     registrationChannelId: registrationChannel.id,
     auditLogChannelId: '',
-    startHereChannelId: '',
     staffQueueChannelId: '',
   };
 

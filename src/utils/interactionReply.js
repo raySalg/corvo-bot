@@ -50,6 +50,8 @@ const EPHEMERAL_DEFER_COMMANDS = new Set([
   'vagas-bencaos',
   'gerenciar-ficha',
   'gestao-casa',
+  'guia-jogador',
+  'guia-staff',
   'resetar-ficha-casa',
   'reparar-sistema',
   'fila-pendente',

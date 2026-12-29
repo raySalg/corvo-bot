@@ -29,6 +29,7 @@ const {
   handleGuildMemberLeave,
   syncTitleFromRoles,
 } = require('./services/rpSheetService');
+const { welcomeNewMemberInPlayerGuide } = require('./commands/guia-jogador');
 const { connectDatabase } = require('./config/database');
 
 const GATEWAY_WARN_MS = 90_000;
@@ -130,6 +131,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
     `[Corvo] Interação via Gateway: type=${interaction.type} command=${interaction.commandName ?? interaction.customId ?? '-'}`,
   );
   await routeInteraction(interaction, commands);
+});
+
+client.on(Events.GuildMemberAdd, async (member) => {
+  try {
+    await welcomeNewMemberInPlayerGuide(client, member);
+  } catch (error) {
+    console.error('[Corvo] Erro ao marcar novo jogador no guia:', error.message ?? error);
+  }
 });
 
 client.on(Events.GuildMemberRemove, async (member) => {

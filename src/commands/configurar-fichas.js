@@ -215,7 +215,6 @@ module.exports = {
       const current = await getGuildRpConfig(guild.id);
       const patch = {
         auditLogChannelId: '',
-        startHereChannelId: '',
         staffQueueChannelId: '',
       };
 
