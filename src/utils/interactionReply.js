@@ -34,7 +34,6 @@ const UPDATE_IN_PLACE_PREFIXES = [
   'gestao-casa:btn:submit-initial',
   'gestao-casa:btn:staff-validate',
   'gestao-casa:btn:staff-reopen',
-  'gestao-casa:btn:confirm-close-week',
   'gestao-casa:btn:staff-confirm-revert-week',
   'gestao-casa:btn:cancel-action',
   'resetar-ficha-casa:btn:confirm',

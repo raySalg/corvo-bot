@@ -939,7 +939,7 @@ function buildHouseWizardEmbedAndComponents(
     const investStatus = blockedByFinance
       ? '🚫 **Investimentos bloqueados:** Casa com saldo semanal negativo ou endividada.'
       : weeklyRemaining === 0
-        ? `✅ **Limite semanal utilizado (${weeklyUsed}/${MAX_WEEKLY_INVESTMENT_POINTS} pts).** Feche a semana para liberar novos investimentos.`
+        ? `✅ **Limite semanal utilizado (${weeklyUsed}/${MAX_WEEKLY_INVESTMENT_POINTS} pts).** Novos investimentos liberam domingo às 00h.`
         : `🟢 **Disponível:** até **${weeklyRemaining} ponto${weeklyRemaining === 1 ? '' : 's'}** nesta semana (${weeklyUsed}/${MAX_WEEKLY_INVESTMENT_POINTS} usados).`;
 
     embed = new EmbedBuilder()
@@ -985,10 +985,6 @@ function buildHouseWizardEmbedAndComponents(
             .setStyle(ButtonStyle.Secondary),
         ),
         new ActionRowBuilder().addComponents(
-          new ButtonBuilder()
-            .setCustomId(`gestao-casa:btn:close-week:${house.id}`)
-            .setLabel('📅 Fechar Semana')
-            .setStyle(ButtonStyle.Success),
           new ButtonBuilder()
             .setCustomId(`gestao-casa:btn:staff-revert-week:${house.id}`)
             .setLabel('↩️ Reverter Semana')

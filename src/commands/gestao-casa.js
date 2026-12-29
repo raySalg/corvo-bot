@@ -9,9 +9,10 @@ const {
 } = require('discord.js');
 const { sendEphemeral } = require('../utils/interactionReply');
 const { listRpHouses } = require('../services/rpHouses');
-const { hasSheetApproverPermission } = require('../services/rpConfigService');
+const { getGuildRpConfig, hasSheetApproverPermission } = require('../services/rpConfigService');
 const {
   verifySovereignAuthorization,
+  isMemberOfHouse,
   resolveHouseForMember,
   getHouseManagementRecord,
   buildFormattedSheetForHouse,
@@ -26,12 +27,10 @@ const {
   buyHouseShips,
   updateHouseTroops,
   updateHouseEconomy,
-  closeHouseWeek,
   revertHouseWeek,
 } = require('../services/rpHouseManagement');
 const {
   MAX_WEEKLY_INVESTMENT_POINTS,
-  MIN_TREASURY_LIMIT,
   LOW_TREASURY_WARNING_THRESHOLD,
   LOW_TREASURY_WARNING_TEXT,
   SHIP_ACQUISITION_COST,
@@ -245,15 +244,12 @@ function buildThreadLinkRow(guildId, channelId) {
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('gestao-casa')
-    .setDescription('Abre o tópico privado de gestão da sua Casa em etapas (ou visualiza a ficha de uma Casa).')
+    .setDescription('Abre o tópico privado de gestão da sua Casa (ou visualiza a ficha da sua própria Casa).')
     .addStringOption((opt) =>
       opt
         .setName('casa')
-        .setDescription('Casa (opcional — identifica automaticamente a Casa que você governa)')
+        .setDescription('Casa (opcional — detectada automaticamente; Staff pode escolher qualquer Casa)')
         .setAutocomplete(true),
-    )
-    .addBooleanOption((opt) =>
-      opt.setName('publico').setDescription('Exibir a ficha publicamente neste chat? (padrão: somente você)'),
     ),
 
   async autocomplete(interaction) {
@@ -263,9 +259,15 @@ module.exports = {
       return;
     }
     const query = String(focused.value || '').toLowerCase();
-    const houses = await listRpHouses(interaction.guildId);
+    const [houses, config] = await Promise.all([
+      listRpHouses(interaction.guildId),
+      getGuildRpConfig(interaction.guildId),
+    ]);
+    const isStaff = hasSheetApproverPermission(interaction, config);
+    const memberRoleIds = getMemberRoleIdSet(interaction.member);
     const filtered = houses
       .filter((h) => h.playable)
+      .filter((h) => isStaff || isMemberOfHouse(interaction.user.id, memberRoleIds, h))
       .filter(
         (h) =>
           !query ||
@@ -290,7 +292,6 @@ module.exports = {
     }
 
     const requestedHouseId = interaction.options.getString('casa') || '';
-    const publico = interaction.options.getBoolean('publico') === true;
 
     const { house, allHouses, config } = await resolveHouseForMember({
       guildId: guild.id,
@@ -309,15 +310,6 @@ module.exports = {
         config,
       })
     ).ok;
-
-    if (publico && interaction.channel?.isTextBased?.()) {
-      const built = await buildFormattedSheetForHouse(guild.id, house, allHouses, interaction.user.id, {
-        readOnly: true,
-      });
-      await interaction.channel.send({ embeds: [built.embed] });
-      await sendEphemeral(interaction, `Ficha de gestão de **${house.name}** exibida no chat.`);
-      return;
-    }
 
     if (isSovereign) {
       const ensured = await ensureHouseManagementThread({
@@ -476,86 +468,6 @@ module.exports = {
         content: `🔓 **Ajuste solicitado por <@${interaction.user.id}>.** A Ficha Inicial de **${house.name}** foi reaberta para edição no painel fixado.`,
         components: [],
       });
-      return;
-    }
-
-    if (section === 'close-week') {
-      const built = await buildFormattedSheetForHouse(guild.id, house, allHouses, interaction.user.id, {
-        readOnly: true,
-      });
-      if (!built.record.initialValidated) {
-        await sendEphemeral(interaction, '### Erro\nA Ficha Inicial precisa ser validada pela Staff antes de fechar a semana.');
-        return;
-      }
-      const curWeek = Math.max(1, Number(built.record.weekNumber) || 1);
-      const nextWeek = curWeek + 1;
-      const nextTesouro = built.record.tesouro + built.metrics.saldoSemanal;
-      if (nextTesouro < MIN_TREASURY_LIMIT) {
-        await sendEphemeral(
-          interaction,
-          `### ❌ Fechamento Vetado\nO tesouro atingiria **${formatGold(nextTesouro)}**, abaixo do limite mínimo permitido de **${formatGold(MIN_TREASURY_LIMIT)}**. Reduza tropas/despesas antes de fechar a semana.`,
-        );
-        return;
-      }
-      const nextNeg = nextTesouro < 0 ? (built.record.semanasNegativas || 0) + 1 : 0;
-
-      const row = new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId(`gestao-casa:btn:confirm-close-week:${house.id}`)
-          .setLabel(`✅ Confirmar (${curWeek}ª → ${nextWeek}ª Semana)`)
-          .setStyle(ButtonStyle.Success),
-        new ButtonBuilder()
-          .setCustomId(`gestao-casa:btn:cancel-action:${house.id}`)
-          .setLabel('Cancelar')
-          .setStyle(ButtonStyle.Secondary),
-      );
-
-      const lines = [
-        `### ⚠️ Confirmar Fechamento — ${house.name}`,
-        `Deseja realmente fechar a **${curWeek}ª Semana** e avançar para a **${nextWeek}ª Semana**?`,
-        '',
-        `• **Tesouro atual:** ${formatGold(built.record.tesouro)}`,
-        `• **Saldo semanal:** ${formatGold(built.metrics.saldoSemanal, { signed: true })}`,
-        `• **Tesouro após fechamento:** ${formatGold(nextTesouro)}`,
-        `• **Investimentos semanais:** serão liberados (**0/${MAX_WEEKLY_INVESTMENT_POINTS} pts**)`,
-      ];
-      if (nextTesouro <= LOW_TREASURY_WARNING_THRESHOLD) {
-        lines.push(`• ⚠️ **AVISO:** Tesouro próximo de zero ou negativo (≤ ${formatGold(LOW_TREASURY_WARNING_THRESHOLD)}). **${LOW_TREASURY_WARNING_TEXT}**`);
-      }
-      if (nextNeg >= 2) {
-        lines.push(`• ⚠️ **Atenção:** ${nextNeg}ª semana negativa consecutiva — aplicará **−5 Influência**.`);
-      } else if (nextNeg === 1) {
-        lines.push('• ⚠️ **Atenção:** a Casa ficará com tesouro negativo (1ª semana em dívida).');
-      }
-
-      await sendEphemeral(interaction, { content: lines.join('\n'), components: [row] });
-      return;
-    }
-
-    if (section === 'confirm-close-week') {
-      const result = await closeHouseWeek({
-        client: interaction.client,
-        guildId: guild.id,
-        house,
-        actorId: interaction.user.id,
-        applyDebtPenalty: true,
-        allHouses,
-      });
-
-      const notes = [
-        `✅ **${result.previousWeekNumber}ª Semana fechada → agora na ${result.weekNumber}ª Semana!**`,
-        `• **Saldo aplicado:** ${formatGold(result.saldoAplicado, { signed: true })}`,
-        `• **Novo Tesouro:** ${formatGold(result.record.tesouro)}`,
-        `• **Investimentos liberados:** 0/${MAX_WEEKLY_INVESTMENT_POINTS} pts`,
-      ];
-      if (result.lostInfluence > 0) {
-        notes.push(
-          `• ⚠️ Penalidade de endividamento (${result.semanasNegativas}ª semana negativa): **−${result.lostInfluence} Influência**.`,
-        );
-      } else if (result.semanasNegativas === 1) {
-        notes.push('• ⚠️ 1ª semana com tesouro negativo (2 semanas negativas consecutivas causam −5 INF/semana).');
-      }
-      await interaction.editReply({ content: notes.join('\n'), components: [] });
       return;
     }
 

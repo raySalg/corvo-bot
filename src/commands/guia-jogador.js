@@ -46,7 +46,7 @@ function buildPlayerGuideEmbeds() {
     .setColor(0x5865f2)
     .setTitle('🏰 Guia de Gestão de Casas — `/gestao-casa`')
     .setDescription(
-      'Se você é **Soberano(a)** ou **Rei/Rainha** de uma Casa, o comando `/gestao-casa` é o seu quartel-general! Outros jogadores também podem usar `/gestao-casa casa:<nome>` para consultar a ficha de qualquer Casa.',
+      'Se você é **Soberano(a)** ou **Rei/Rainha** de uma Casa, o comando `/gestao-casa` é o seu quartel-general! Membros comuns também podem usar `/gestao-casa` para consultar a ficha da própria Casa.',
     )
     .addFields(
       {
@@ -73,10 +73,8 @@ function buildPlayerGuideEmbeds() {
     .addFields(
       {
         name: '📅 Fechamento Semanal (1ª Semana, 2ª Semana...)',
-        value: [
-          '• Todo **domingo às 00h** o bot atualiza a ficha automaticamente no tópico privado da Casa, somando o saldo semanal ao tesouro e renovando seus investimentos.',
-          '• Também existe o botão **`📅 Fechar Semana`** (com dupla confirmação) caso precise fechar manualmente.',
-        ].join('\n'),
+        value:
+          'Todo **domingo às 00h** o bot fecha a semana automaticamente no tópico privado da Casa, somando o saldo semanal ao tesouro, avançando a semana e renovando seus investimentos.',
       },
       {
         name: '📈 Investimentos & Frota Naval',

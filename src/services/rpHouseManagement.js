@@ -329,9 +329,21 @@ function getDefaultHierarchyLabels(house, allHouses = []) {
   return { defaultSuserano, defaultVassalos };
 }
 
+function isMemberOfHouse(userId, memberRoleIds, house) {
+  if (!house) return false;
+  const uid = String(userId || '');
+  const active = Array.isArray(house.activeMembers) ? house.activeMembers : [];
+  const pending = Array.isArray(house.pendingMembers) ? house.pendingMembers : [];
+  if (active.some((m) => String(m?.userId) === uid) || pending.some((m) => String(m?.userId) === uid)) {
+    return true;
+  }
+  return Boolean(house.roleId && memberRoleIds.has(String(house.roleId)));
+}
+
 async function resolveHouseForMember({ guildId, userId, member, requestedHouseId = '', requireEdit = false }) {
   const [allHouses, config] = await Promise.all([listRpHouses(guildId), getGuildRpConfig(guildId)]);
   const memberRoleIds = getMemberRoleIdSet(member);
+  const isStaff = isStaffOrApproverMember(member, config);
 
   let house = null;
   if (requestedHouseId) {
@@ -341,6 +353,12 @@ async function resolveHouseForMember({ guildId, userId, member, requestedHouseId
       null;
     if (!house) {
       throw Object.assign(new Error('Casa não encontrada. Selecione uma opção da lista.'), { status: 404 });
+    }
+    if (!requireEdit && !isStaff && !isMemberOfHouse(userId, memberRoleIds, house)) {
+      throw Object.assign(
+        new Error('Acesso negado: você só pode visualizar a gestão da sua própria Casa.'),
+        { status: 403 },
+      );
     }
   } else {
     const guild = member?.guild || null;
@@ -373,8 +391,12 @@ async function resolveHouseForMember({ guildId, userId, member, requestedHouseId
         house = memberHouse;
       } else {
         throw Object.assign(
-          new Error('Informe o campo `casa` para visualizar a gestão da Casa desejada.'),
-          { status: 400 },
+          new Error(
+            isStaff
+              ? 'Informe o campo `casa` para visualizar a gestão da Casa desejada.'
+              : 'Você não pertence a nenhuma Casa no momento. Só é possível visualizar a gestão da sua própria Casa.',
+          ),
+          { status: isStaff ? 400 : 403 },
         );
       }
     } else {
@@ -1842,6 +1864,7 @@ async function refreshHouseBoardsByIdsQuietly(client, guildId, houseIds = []) {
 module.exports = {
   checkSovereignAuthorization,
   verifySovereignAuthorization,
+  isMemberOfHouse,
   hasHousePlayers,
   getDirectPlayableVassals,
   getDirectOverlordHouse,
